@@ -5,6 +5,10 @@ import { formatHp } from '~/engine/config'
 import { useMetaStore } from '~/stores/useMetaStore'
 import { useRunStore } from '~/stores/useRunStore'
 
+const emit = defineEmits<{
+  (e: 'open-options'): void
+}>()
+
 const runStore = useRunStore()
 const metaStore = useMetaStore()
 
@@ -117,21 +121,23 @@ function stepTier(delta: number) {
       </div>
 
       <!-- Primary Actions -->
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-stretch justify-center gap-3">
         <UButton
-          size="xl"
+          size="lg"
           color="primary"
           icon="i-material-symbols-play-arrow"
+          class="min-h-11"
           @click="runStore.startNewRun()"
         >
           New Run
         </UButton>
         <UButton
           v-if="runStore.hasSavedRun"
-          size="xl"
+          size="lg"
           color="neutral"
           variant="soft"
           icon="i-material-symbols-resume"
+          class="min-h-11"
           @click="runStore.resumeSavedRun()"
         >
           Resume (R{{ runStore.savedRun?.round }})
@@ -141,6 +147,7 @@ function stepTier(delta: number) {
           color="neutral"
           variant="outline"
           icon="i-material-symbols-bar-chart"
+          class="min-h-11"
           @click="statsOpen = true"
         >
           Stats
@@ -150,9 +157,20 @@ function stepTier(delta: number) {
           color="neutral"
           variant="outline"
           icon="i-material-symbols-menu-book"
+          class="min-h-11"
           @click="compendiumOpen = true"
         >
           Compendium
+        </UButton>
+        <UButton
+          size="lg"
+          color="neutral"
+          variant="outline"
+          icon="i-material-symbols-settings"
+          class="min-h-11"
+          @click="emit('open-options')"
+        >
+          Options
         </UButton>
       </div>
 

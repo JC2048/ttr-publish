@@ -13,8 +13,8 @@ export const ENGRAVINGS = [
     description: '{mult:+3 Mult} when scored.',
     visual: {
       icon: 'i-material-symbols-local-fire-department',
-      bgClass: 'bg-rose-600/25',
-      borderClass: 'border-rose-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-rose-400'
     },
     onScore(ctx) {
@@ -29,8 +29,8 @@ export const ENGRAVINGS = [
     description: 'Permanently gains {base:+5 Base} every time this piece scores.',
     visual: {
       icon: 'i-material-symbols-explore',
-      bgClass: 'bg-sky-600/25',
-      borderClass: 'border-sky-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-sky-400'
     },
     onScore(ctx) {
@@ -55,8 +55,8 @@ export const ENGRAVINGS = [
     description: 'Heal {hp:+1 HP} if this piece scores.',
     visual: {
       icon: 'i-material-symbols-favorite',
-      bgClass: 'bg-emerald-700/25',
-      borderClass: 'border-emerald-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-emerald-400'
     },
     onScore(ctx) {
@@ -74,8 +74,8 @@ export const ENGRAVINGS = [
     description: 'Deals {dmg:25} flat follow-up damage when cleared (score or Wipe).',
     visual: {
       icon: 'i-material-symbols-electric-bolt',
-      bgClass: 'bg-orange-600/25',
-      borderClass: 'border-orange-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-orange-400'
     },
     onPieceCleared(ctx) {
@@ -97,8 +97,8 @@ export const ENGRAVINGS = [
     description: 'Retriggers the Tile directly beneath it {count:1} extra time per cycle.',
     visual: {
       icon: 'i-material-symbols-waves',
-      bgClass: 'bg-indigo-600/30',
-      borderClass: 'border-indigo-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-indigo-300'
     },
     onScore(ctx) {
@@ -113,8 +113,8 @@ export const ENGRAVINGS = [
     description: '{chance:1-in-3} chance for {base:+25 Base} and {chance:1-in-5} chance for {coins:+4 Coins}.',
     visual: {
       icon: 'i-material-symbols-casino',
-      bgClass: 'bg-purple-600/30',
-      borderClass: 'border-purple-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-purple-400'
     },
     onScore(ctx) {
@@ -134,8 +134,8 @@ export const ENGRAVINGS = [
     description: 'On score, advance Player Gauge by {count:+25%}.',
     visual: {
       icon: 'i-material-symbols-bolt',
-      bgClass: 'bg-sky-700/30',
-      borderClass: 'border-sky-300',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-yellow-300'
     },
     onScore(ctx) {
@@ -150,8 +150,8 @@ export const ENGRAVINGS = [
     description: 'On score, slow Enemy Speed by {dmg:10%} (stackable up to {dmg:80%}) until the enemy acts.',
     visual: {
       icon: 'i-material-symbols-ac-unit',
-      bgClass: 'bg-cyan-700/30',
-      borderClass: 'border-cyan-300',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-cyan-300'
     },
     onScore(ctx) {
@@ -181,8 +181,8 @@ export const ENGRAVINGS = [
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-casino',
-      bgClass: 'bg-purple-600/30',
-      borderClass: 'border-purple-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-purple-300'
     },
     onScore(ctx) {
@@ -201,8 +201,8 @@ export const ENGRAVINGS = [
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-explore',
-      bgClass: 'bg-sky-600/25',
-      borderClass: 'border-sky-400',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-slate-300',
       iconColorClass: 'text-sky-300'
     },
     onScore(ctx) {

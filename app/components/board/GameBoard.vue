@@ -249,7 +249,12 @@ function onCellClick(cell: CellIndex) {
     runStore.shopInstallPendingTile(cell)
     return
   }
-  if (props.mode !== 'combat' || playbackStore.isPlaying) return
+  if (interaction.activeTrickUid.value && interaction.trickTargetMode.value === 'TILE_CELL') {
+    runStore.activateTrick(interaction.activeTrickUid.value, { cell })
+    return
+  }
+  if (props.mode !== 'combat') return
+  if (playbackStore.isPlaying && !playbackStore.allowEarlyInput) return
   if (interaction.activeTrickUid.value) {
     const mode = interaction.trickTargetMode.value
     if (mode === 'ENEMY_CELL') {
@@ -344,6 +349,14 @@ function onBeaconDragEnd() {
 }
 
 function onBeaconDrop(targetLineId: LineId) {
+  const shopOfferUid = interaction.draggingShopBeaconOfferUid.value
+  if (shopOfferUid && props.mode === 'shop') {
+    interaction.draggingShopBeaconOfferUid.value = null
+    if (activeBeacons.value[targetLineId] === null) {
+      runStore.shopBuyOffer(shopOfferUid, targetLineId)
+    }
+    return
+  }
   const from = interaction.draggingBeaconLine.value
   onBeaconDragEnd()
   if (!runStore.canSwapBeacons) return
@@ -459,14 +472,18 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Click-to-Sell / Drag-to-Sell Beacon Zone (Combat, Shop, Prep, Pack Open) -->
+    <!-- V6 UX #4: Larger & positioned upwards outside the shrunk board in SHOP -->
     <button
       v-if="activeSellBeaconLine"
       type="button"
       data-sell-zone="beacon"
-      class="absolute left-1/2 -top-10 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl border-2 border-dashed px-4 py-1 text-xs font-black uppercase tracking-wider shadow-2xl backdrop-blur-md transition-all cursor-pointer whitespace-nowrap"
-      :class="beaconSellZoneHovered
-        ? 'border-amber-300 bg-amber-500/35 text-amber-100 scale-105'
-        : 'border-amber-400/85 bg-slate-950/95 text-amber-300 hover:bg-amber-950/80'"
+      class="absolute left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed font-black uppercase tracking-wider shadow-2xl backdrop-blur-md transition-all cursor-pointer whitespace-nowrap"
+      :class="[
+        mode === 'shop' ? '-top-20 min-w-[220px] px-6 py-3 text-sm' : '-top-10 px-4 py-1 text-xs',
+        beaconSellZoneHovered
+          ? 'border-amber-300 bg-amber-500/35 text-amber-100 scale-105'
+          : 'border-amber-400/85 bg-slate-950/95 text-amber-300 hover:bg-amber-950/80'
+      ]"
       @click="sellActiveBeacon"
       @dragover.prevent="beaconSellZoneHovered = true"
       @dragleave="beaconSellZoneHovered = false"
@@ -515,7 +532,7 @@ onBeforeUnmount(() => {
             :selected="selectedBeaconLine === lineId"
             :item-tag="activeBeacons[lineId]?.beaconTag"
             :pop-seq="beaconPopSeq(lineId)"
-            :active-glow="beaconActiveGlow(lineId) || (Boolean(runStore.run?.shop?.pendingBeaconDefId) && activeBeacons[lineId] === null)"
+            :active-glow="beaconActiveGlow(lineId) || ((Boolean(runStore.run?.shop?.pendingBeaconDefId) || Boolean(interaction.draggingShopBeaconOfferUid.value)) && activeBeacons[lineId] === null)"
             :suppress-floating-tooltip="true"
           />
         </div>
@@ -695,6 +712,14 @@ onBeforeUnmount(() => {
               :pop-seq="cellPopSeq((rIdx * 3 + cIdx - 1) as CellIndex)"
               :suppress-floating-tooltip="true"
             />
+            <!-- V6 Obsidian Hourglass Charge Indicator (hidden once spent) -->
+            <span
+              v-if="(grid[rIdx * 3 + cIdx - 1]!.tempMaterial ?? grid[rIdx * 3 + cIdx - 1]!.material) === 'obsidian' && !grid[rIdx * 3 + cIdx - 1]!.obsidianSurviveUsed"
+              class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
+              title="Obsidian survive charge active"
+            >
+              <UIcon name="i-material-symbols-hourglass-top" class="text-xs text-purple-300" />
+            </span>
           </div>
 
           <!-- Shift+1..9 Key Number Overlay -->

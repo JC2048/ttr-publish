@@ -1,8 +1,8 @@
 import { advanceToNextActor, getEffectiveSpeeds, predictNextActors } from './actionGauge'
 import {
   BASE_ROUND_HP,
-  HP_CURVE_MULTIPLIERS,
   ROUND_AI_DEPTH,
+  ROUND_HP_TABLES,
   getEffectiveConfig,
   getEndlessEnemyHp,
   type GameConfig
@@ -12,8 +12,13 @@ import {
   calculateWipePreview,
   countPermanentBagPieces,
   createUid,
+  getDiscardCap,
+  getEffectiveBossRuleId,
   getEffectiveMaterial,
-  isCharmActive
+  isCharmActive,
+  notifyEnemyRemovedUnscored,
+  notifyGlassShattered,
+  tryNegateBossSealCrackLock
 } from './effects'
 import {
   getBeaconDef,
@@ -69,9 +74,7 @@ export function getRoundSpec(round: number, configOrTier: GameConfig | number = 
     12: 'Final Boss'
   }
   const idx = Math.min(11, Math.max(0, round - 1))
-  const r12Base = BASE_ROUND_HP[11]!
-  const r12Mult = HP_CURVE_MULTIPLIERS[config.hpCurveTier][11]!
-  const r12Hp = Math.round(r12Base * r12Mult)
+  const r12Hp = ROUND_HP_TABLES[config.hpCurveTier][11]!
 
   if (round >= 1 && round <= 12) {
     const baseHp = BASE_ROUND_HP[idx]!
@@ -96,15 +99,10 @@ export function getRoundSpec(round: number, configOrTier: GameConfig | number = 
 
 export function getEnemyMaxHpForRun(round: number, difficultyTier = 0): number {
   const config = getEffectiveConfig(difficultyTier)
-  const r12Base = BASE_ROUND_HP[11]!
-  const r12Mult = HP_CURVE_MULTIPLIERS[config.hpCurveTier][11]!
-  const r12Hp = Math.round(r12Base * r12Mult)
+  const r12Hp = ROUND_HP_TABLES[config.hpCurveTier][11]!
 
   if (round >= 1 && round <= 12) {
-    const idx = round - 1
-    const base = BASE_ROUND_HP[idx]!
-    const mult = HP_CURVE_MULTIPLIERS[config.hpCurveTier][idx]!
-    return Math.max(1, Math.round(base * mult))
+    return ROUND_HP_TABLES[config.hpCurveTier][round - 1]!
   }
   return getEndlessEnemyHp(round, r12Hp)
 }
@@ -119,7 +117,7 @@ function clonePieceForCombat(piece: PieceInstance): PieceInstance {
     ...piece,
     placedThisTurn: false,
     movedThisTurn: false,
-    obsidianWipeUsed: false,
+    obsidianSurviveUsed: false,
     tempMaterial: undefined,
     runtime: piece.runtime ? { ...piece.runtime } : {}
   }
@@ -150,7 +148,7 @@ function syncRunFromCombat(run: RunState, state: CombatState): void {
     tempMaterial: undefined,
     placedThisTurn: false,
     movedThisTurn: false,
-    obsidianWipeUsed: false
+    obsidianSurviveUsed: false
   }))
   // Deduplicate by uid defensively
   const seen = new Set<string>()
@@ -192,6 +190,7 @@ export function drawOnePiece(
   }
   const [drawn] = state.drawPile.splice(pickIdx, 1)
   if (!drawn) return null
+  drawn.obsidianSurviveUsed = false
   state.hand[targetSlot] = drawn
   events.push({ type: 'PIECE_DRAWN', pieceUid: drawn.uid, slotIndex: targetSlot })
   return drawn
@@ -247,13 +246,15 @@ export function finishCombatVictory(run: RunState, state: CombatState, events: G
     Math.floor(Math.max(0, projectedCoinsAfterUpkeep) / interestStep)
   )
   const bossBonus = spec.isBoss ? config.economy.bossClearBonus : 0
+  const sessionBonus = Math.max(0, 5 - state.scoringSessions)
   run.lastRoundClear = {
     round: run.round,
     rentalUpkeep,
     baseReward: config.economy.baseClearReward,
     interestReward: interest,
+    sessionBonusReward: sessionBonus,
     bonusReward: bossBonus,
-    totalReward: config.economy.baseClearReward + interest + bossBonus,
+    totalReward: config.economy.baseClearReward + interest + sessionBonus + bossBonus,
     overkillBanked: overkill,
     isBossRound: spec.isBoss,
     bossRuleCleared: state.bossRule,
@@ -316,12 +317,16 @@ export function initCombat(run: RunState): EngineActionResult {
     enemySpeedPenaltyTurns: 0,
     enemySlowActionsRemaining: 0,
     enemyChillStacks: 0,
-    discardsRemaining: config.baseDiscardsPerRound,
+    discardsRemaining: getDiscardCap({ charms: run.charms }, config),
     solarDialLineId: null,
     solarDialTurns: 0,
     consecutivePlayerActions: 0,
     enemyTurnsTakenThisRound: 0,
     gaugeAdvanceUsedThisScore: 0,
+    scoringSessions: 0,
+    forksThisRound: 0,
+    runicTabletEngraving: null,
+    censorsSealUsedThisRound: false,
     wipeCountThisFight: 0,
     wipeBasePlayerOverride: bossDef?.wipeBasePlayerOverride ?? null,
     wipeBossPctOverride: bossDef?.wipeBossPctOverride ?? null,
@@ -375,8 +380,9 @@ export function initCombat(run: RunState): EngineActionResult {
 
   const baseCtx = makeBaseCtx(run, state, events)
 
-  // Boss combat start hook (e.g., Gatekeeper seals center)
-  bossDef?.onCombatStart?.(baseCtx)
+  // Boss combat start hook (e.g., Gatekeeper seals center — disabled if Heckler's Mask active)
+  const effectiveBossAtStart = getBossRuleDef(getEffectiveBossRuleId(state))
+  effectiveBossAtStart?.onCombatStart?.(baseCtx)
 
   // Charm combat start hooks (e.g., Pocket Watch, Volatile Foundry, Aegis Generator)
   for (const charm of state.charms) {
@@ -411,6 +417,13 @@ function dispatchNextActor(run: RunState, state: CombatState, events: GameEvent[
   if (step.actor === 'player') {
     state.subPhase = 'PLAYER_INPUT'
     state.consecutivePlayerActions += 1
+    if (state.consecutivePlayerActions === 2) {
+      const cbCtx = makeBaseCtx(run, state, events)
+      for (const charm of state.charms) {
+        if (!isCharmActive(state, charm.uid)) continue
+        getCharmDef(charm.defId)?.onConsecutivePlayerTurns?.(cbCtx, charm)
+      }
+    }
   } else {
     state.subPhase = 'AI_THINKING'
     state.consecutivePlayerActions = 0
@@ -538,10 +551,9 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
       }
 
       const matDef = getPieceUpgrade(getEffectiveMaterial(piece))
-      if (matDef?.survivesFirstWipe && !piece.obsidianWipeUsed) {
-        piece.obsidianWipeUsed = true
-        state.enemyHp -= 20
-        events.push({ type: 'ENEMY_DAMAGED', amount: 20, remainingHp: Math.max(0, state.enemyHp), source: 'Obsidian Wipe', cell })
+      if (matDef?.survivesFirstClearOrWipe && !piece.obsidianSurviveUsed) {
+        piece.obsidianSurviveUsed = true
+        events.push({ type: 'TRIGGER_BADGE', source: 'Obsidian', label: 'Survived Wipe', cell, tone: 'count' })
         continue
       }
 
@@ -556,8 +568,12 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
 
       if (!piece.isAnchor && !piece.isVolatile) {
         piece.tempMaterial = undefined
+        piece.obsidianSurviveUsed = false
         state.discardPile.push(piece)
       }
+    } else {
+      // Enemy O removed by Board Wipe (unscored) -> Vulture Claw hook
+      notifyEnemyRemovedUnscored(run, state, config, events)
     }
 
     state.grid[cell] = null
@@ -735,6 +751,17 @@ export function placePlayerPiece(
       const p = state.grid[cell]
       if (!p) continue
       if (p.owner === 'enemy' && !includeEnemyOs) continue
+      if (p.owner === 'player') {
+        const matDef = getPieceUpgrade(getEffectiveMaterial(p))
+        if (matDef?.survivesFirstClearOrWipe && !p.obsidianSurviveUsed) {
+          p.obsidianSurviveUsed = true
+          events.push({ type: 'TRIGGER_BADGE', source: 'Obsidian', label: 'Survived Clear', cell, tone: 'count' })
+          continue
+        }
+      } else {
+        // Enemy O removed by Shattering (unscored)
+        notifyEnemyRemovedUnscored(run, state, config, events)
+      }
       clearedRecords.push({ cell, piece: p })
       state.grid[cell] = null
       events.push({ type: 'PIECE_CLEARED', cell, pieceUid: p.uid, reason: 'score' })
@@ -779,17 +806,19 @@ export function placePlayerPiece(
           if (rollChance(1, 3, state, run.rngState, { isHazard: true, hasGuidingStar })) {
             shattered = true
             events.push({ type: 'PIECE_SHATTERED', pieceUid: clearedPiece.uid, reason: 'Glass shattered!' })
+            notifyGlassShattered(run, state, config, events)
           }
         }
       }
 
       if (!shattered) {
         clearedPiece.tempMaterial = undefined
+        clearedPiece.obsidianSurviveUsed = false
         state.discardPile.push(clearedPiece)
       }
     }
 
-    const bossDef = getBossRuleDef(state.bossRule)
+    const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
     for (const line of linesToClean) {
       const lineClearedPieces = clearedRecords.filter(r => line.cells.includes(r.cell) && r.piece.owner === 'player')
       const lcCtx = { ...baseCtx, line, clearedPieces: lineClearedPieces }
@@ -848,7 +877,10 @@ export function placePlayerPiece(
       if (!p) continue
       if (p.owner === 'player' && !p.isAnchor && !p.isVolatile) {
         p.tempMaterial = undefined
+        p.obsidianSurviveUsed = false
         state.discardPile.push(p)
+      } else if (p.owner === 'enemy') {
+        notifyEnemyRemovedUnscored(run, state, config, events)
       }
       state.grid[cell] = null
       events.push({ type: 'PIECE_CLEARED', cell, pieceUid: p.uid, reason: 'score' })
@@ -914,7 +946,7 @@ export function placePlayerPiece(
       })
       if (state.bossRule === 'sovereign' && sRes.totalDamage >= Math.ceil(state.enemyMaxHp * 0.4)) {
         const unlockable = state.charms.filter(c => !state.lockedCharmUids.includes(c.uid))
-        if (unlockable.length > 0) {
+        if (unlockable.length > 0 && !tryNegateBossSealCrackLock(run, state, config, events, 'Charm Lock')) {
           const picked = pickRandom(unlockable, run.rngState)
           if (picked) {
             state.lockedCharmUids.push(picked.uid)
@@ -979,8 +1011,18 @@ export function placePlayerPiece(
 
   // Stage 3: Snapshot copy targets BEFORE scoring & reset per-score gauge advance cap
   state.gaugeAdvanceUsedThisScore = 0
+  state.scoringSessions += 1
   const snapshots = resolveCopySnapshots(state)
-  const forkMult = 1 + config.forkBonusStep * Math.max(0, completedLines.length - 1)
+  let forkBonusAdd = 0
+  if (completedLines.length > 1) {
+    state.forksThisRound += 1
+    for (const c of state.charms) {
+      if (!isCharmActive(state, c.uid)) continue
+      const cd = getCharmDef(c.defId)
+      if (cd?.forkBonusAdd) forkBonusAdd += cd.forkBonusAdd
+    }
+  }
+  const forkMult = 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, completedLines.length - 1)
   events.push({ type: 'LINE_DETECTED', lines: completedLines, forkMult })
 
   // Stage 4: Score each completed line sequentially
@@ -1033,7 +1075,7 @@ export function placePlayerPiece(
     // Sovereign boss rule: single hit >= 40% of Boss Max HP locks 1 random unlocked Charm until Wipe
     if (state.bossRule === 'sovereign' && result.totalDamage >= Math.ceil(state.enemyMaxHp * 0.4)) {
       const unlockable = state.charms.filter(c => !state.lockedCharmUids.includes(c.uid))
-      if (unlockable.length > 0) {
+      if (unlockable.length > 0 && !tryNegateBossSealCrackLock(run, state, config, events, 'Charm Lock')) {
         const picked = pickRandom(unlockable, run.rngState)
         if (picked) {
           state.lockedCharmUids.push(picked.uid)
@@ -1142,7 +1184,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
     playerSpeed: speeds.playerSpeed,
     enemySpeed: speeds.enemySpeed,
     goal: config.actionGaugeGoal
-  })
+  }, run.rngState)
 
   if (aiCell === null) {
     if (isBoardFull(state)) {
@@ -1269,7 +1311,7 @@ export function useTrick(
   if (!can.ok) return { ok: false, error: can.reason ?? 'Cannot use trick', events: [] }
 
   // Nullifier boss: playing a Trick costs $2 (disabled if coins < 2).
-  const bossDef = getBossRuleDef(state.bossRule)
+  const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
   const trickTax = bossDef?.trickCoinCost ?? 0
   if (trickTax > 0 && state.coins < trickTax) {
     return { ok: false, error: `Nullifier requires $${trickTax} to play a Trick`, events: [] }
@@ -1292,6 +1334,9 @@ export function useTrick(
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue
     getCharmDef(charm.defId)?.onTrickPlayed?.(ctx, charm)
+    if (def.trickGroup === 'engraving_imbue') {
+      getCharmDef(charm.defId)?.onEngravingApplied?.({ run, state, item: charm, events })
+    }
   }
 
   // Guard: if player triggers a line using a trick (not in vertical slice tricks, safe check)
@@ -1307,7 +1352,7 @@ export function discardAllHand(run: RunState): EngineActionResult {
   if (state.subPhase !== 'PLAYER_INPUT') {
     return { ok: false, error: 'Can only discard on player turn', events: [] }
   }
-  if (state.bossRule === 'miser') {
+  if (getEffectiveBossRuleId(state) === 'miser') {
     return { ok: false, error: 'Miser disables Discard All this combat', events: [] }
   }
   if (state.discardsRemaining <= 0) {

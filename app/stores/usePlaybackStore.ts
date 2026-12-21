@@ -72,6 +72,8 @@ export const usePlaybackStore = defineStore('playback', () => {
   const sfx = useSoundEffects()
 
   const isPlaying = ref(false)
+  /** V6 UX #2: True during AI-only placement animation so player can act immediately without waiting. */
+  const allowEarlyInput = ref(false)
   const displayGrid = ref<(PieceInstance | null)[] | null>(null)
   const displayPlayerGauge = ref<number | null>(null)
   const displayEnemyGauge = ref<number | null>(null)
@@ -710,7 +712,8 @@ export const usePlaybackStore = defineStore('playback', () => {
 
   async function enqueue(
     events: GameEvent[],
-    snapshot?: PlaybackSnapshot
+    snapshot?: PlaybackSnapshot,
+    opts?: { allowEarlyInput?: boolean }
   ): Promise<void> {
     if (events.length === 0) return
 
@@ -740,6 +743,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     displayVolatileCount.value = snapshot?.initialVolatileCount ?? null
 
     isPlaying.value = true
+    allowEarlyInput.value = Boolean(opts?.allowEarlyInput)
     const rate = speedRate()
     // 2-beat cadence: Triggerer Jumps (260ms) -> Corresponding Change Occurs -> Hold before next!
     const jumpLeadMs = 260
@@ -751,6 +755,7 @@ export const usePlaybackStore = defineStore('playback', () => {
         currentTimeline = null
         resetDisplaysToLive()
         isPlaying.value = false
+        allowEarlyInput.value = false
         activePopTarget.value = null
         highlightedCells.value = []
         const done = currentResolve
@@ -831,6 +836,7 @@ export const usePlaybackStore = defineStore('playback', () => {
 
   return {
     isPlaying,
+    allowEarlyInput,
     displayGrid,
     displayPlayerGauge,
     displayEnemyGauge,

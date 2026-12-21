@@ -9,6 +9,12 @@ const open = defineModel<boolean>('open', { default: false })
 const metaStore = useMetaStore()
 const runStore = useRunStore()
 const compendiumOpen = ref(false)
+const compendiumUnlockedFeedback = ref(false)
+
+function onUnlockAllCompendium() {
+  metaStore.unlockAllCompendiumEntries()
+  compendiumUnlockedFeedback.value = true
+}
 
 const speedOptions: readonly PlaybackSpeed[] = ['1x', '2x', '4x']
 
@@ -82,6 +88,22 @@ const previewDigits = computed(() => {
           </UButton>
         </div>
 
+        <!-- Dev Unlock All Compendium Entries -->
+        <div class="flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-950/15 px-3 py-2.5">
+          <div>
+            <div class="text-xs font-bold text-amber-200">Unlock All Compendium Entries</div>
+            <div class="text-[10px] text-slate-400">Dev bypass to reveal all catalog items</div>
+          </div>
+          <UButton
+            size="xs"
+            :color="compendiumUnlockedFeedback ? 'warning' : 'neutral'"
+            variant="soft"
+            @click="onUnlockAllCompendium"
+          >
+            {{ compendiumUnlockedFeedback ? 'Unlocked' : 'Unlock All' }}
+          </UButton>
+        </div>
+
         <!-- Grid Key Layout (Shift + 1-9) -->
         <div>
           <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
@@ -137,6 +159,10 @@ const previewDigits = computed(() => {
           >
             Return to Title
           </UButton>
+        </div>
+
+        <div class="text-center text-[10px] text-slate-500">
+          © 2026 By JC2048 · Licensed under MITNC-1.0
         </div>
       </div>
     </template>

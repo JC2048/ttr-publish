@@ -1,5 +1,13 @@
 import { defineStore } from 'pinia'
 import { useStorage } from '@vueuse/core'
+import { BEACONS } from '~/data/beacons'
+import { BOSS_RULES } from '~/data/bosses'
+import { CHARMS } from '~/data/charms'
+import { ENGRAVINGS } from '~/data/engravings'
+import { MATERIALS } from '~/data/materials'
+import { TILES } from '~/data/tiles'
+import { TRICKS } from '~/data/tricks'
+import { VOLATILES } from '~/data/volatiles'
 import { getPieceUpgrade } from '~/engine/factories'
 import { LINE_ORDER, type GridKeyLayout, type RunState } from '~/engine/types'
 
@@ -192,6 +200,23 @@ export const useMetaStore = defineStore('meta', () => {
     return tier <= meta.value.highestUnlockedTier
   }
 
+  function unlockAllCompendiumEntries() {
+    meta.value.compendium.unlocked = {
+      materials: MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id),
+      engravings: ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id),
+      volatiles: VOLATILES.map(v => v.id),
+      volatileVariants: [
+        ...MATERIALS.filter(m => getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id),
+        ...ENGRAVINGS.filter(e => getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id)
+      ],
+      tiles: TILES.map(t => t.id),
+      beacons: BEACONS.map(b => b.id),
+      charms: CHARMS.map(c => c.id),
+      tricks: TRICKS.map(t => t.id),
+      bosses: BOSS_RULES.map(b => b.id)
+    }
+  }
+
   function discoverItem(category: CompendiumCategory, id: string | null | undefined) {
     if (!id) return
     const list = meta.value.compendium.unlocked[category]
@@ -297,6 +322,7 @@ export const useMetaStore = defineStore('meta', () => {
     toggleMute,
     setUnlockAllTiersForPlaytest,
     isTierUnlocked,
+    unlockAllCompendiumEntries,
     discoverItem,
     discoverPieceUpgrades,
     incrementItemUsage,

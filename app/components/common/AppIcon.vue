@@ -303,16 +303,11 @@ onBeforeUnmount(() => {
       <UIcon v-if="!plainRect" :name="visual.icon" class="relative z-10" :class="[iconSizeClass, visual.iconColorClass]" />
     </button>
 
-    <!-- Top-Left: Volatile flame pip or Locked indicator (strict non-overlapping corner anchor) -->
+    <!-- Top-Left: Locked indicator (strict non-overlapping corner anchor) -->
     <UIcon
       v-if="locked"
       name="i-material-symbols-lock"
       class="pointer-events-none absolute -top-1.5 -left-1.5 z-20 text-xs text-red-400 bg-slate-950 rounded-full p-0.5"
-    />
-    <UIcon
-      v-else-if="volatile || effectiveKind === 'volatile'"
-      name="i-material-symbols-local-fire-department"
-      class="pointer-events-none absolute -top-1.5 -left-1.5 z-20 text-sm text-orange-400 drop-shadow"
     />
 
     <!-- Top-Right: Live scaled stat badge (semantic color) -->

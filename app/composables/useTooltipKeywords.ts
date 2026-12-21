@@ -106,6 +106,14 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     tag: 'Beacon Tag',
     headerClass: 'text-rose-300',
     description: '{chance:1-in-5} hazardous chance to break whenever it scores or is triggered externally.'
+  },
+  {
+    key: 'fork',
+    pattern: /\bForks?\b/g,
+    title: 'Fork',
+    tag: 'Keyword',
+    headerClass: 'text-indigo-300',
+    description: 'Completing {count:2} or more lines simultaneously with a single placement. Grants a cumulative Fork multiplier bonus ({mult:×1.5} for 2 lines, {mult:×2.0} for 3 lines).'
   }
 ]
 

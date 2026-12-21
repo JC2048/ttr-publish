@@ -17,7 +17,7 @@ export const STANDARD_LINES: Readonly<Record<LineId, readonly [CellIndex, CellIn
 export const CORNER_CELLS: readonly CellIndex[] = [0, 2, 6, 8] as const
 export const EDGE_CELLS: readonly CellIndex[] = [1, 3, 5, 7] as const
 
-export type MaterialId = 'iron' | 'gold' | 'glass' | 'jade' | 'obsidian' | 'neon' | 'clear_jade' | 'fiberglass'
+export type MaterialId = 'steel' | 'gold' | 'glass' | 'jade' | 'obsidian' | 'neon' | 'amber' | 'copper' | 'clear_jade' | 'fiberglass'
 export type EngravingId =
   | 'blazing'
   | 'wandering'
@@ -82,7 +82,7 @@ export interface PieceInstance {
   placedThisTurn?: boolean
   movedThisTurn?: boolean
   placedTurn?: number
-  obsidianWipeUsed?: boolean
+  obsidianSurviveUsed?: boolean
   /** Plain JSON metadata for upgrade-specific counters. */
   runtime?: JsonRecord
 }
@@ -184,6 +184,10 @@ export interface CombatState {
   consecutivePlayerActions: number
   enemyTurnsTakenThisRound: number
   gaugeAdvanceUsedThisScore: number
+  scoringSessions: number
+  forksThisRound: number
+  runicTabletEngraving: EngravingId | null
+  censorsSealUsedThisRound: boolean
   wipeCountThisFight: number
   wipeBasePlayerOverride: number | null
   wipeBossPctOverride: number | null
@@ -269,6 +273,7 @@ export interface RoundClearSummary {
   rentalUpkeep: number
   baseReward: number
   interestReward: number
+  sessionBonusReward: number
   bonusReward: number
   totalReward: number
   overkillBanked: number
@@ -324,6 +329,7 @@ export type TrickTargetMode =
   | 'TWO_OCCUPIED_CELLS'
   | 'HAND_PIECE'
   | 'BAG_PIECE'
+  | 'TILE_CELL'
 
 export interface TrickTargetPayload {
   cell?: CellIndex

@@ -45,6 +45,7 @@ export interface ScorePieceCtx extends HookBaseCtx {
 
 export interface ScoreLineCtx extends HookBaseCtx {
   line: CompletedLine
+  lineCount: number
   pieces: { cell: CellIndex; piece: PieceInstance }[]
   addBase: (amount: number, source: string) => void
   addMult: (amount: number, source: string) => void
@@ -105,7 +106,10 @@ export interface PieceUpgradeDef {
   description: string
   visual: VisualToken
   isWildMaterial?: boolean
-  survivesFirstWipe?: boolean
+  survivesFirstClearOrWipe?: boolean
+  cannotCompleteLine?: boolean
+  triggersConnectedCopperTiles?: boolean
+  excludeFromVolatile?: boolean
   volatileOnly?: boolean
   cannotShatter?: boolean
   isPlainRect?: boolean
@@ -168,8 +172,16 @@ export interface CharmDef {
   blacklistedForCopy?: boolean
   enablesTorus?: boolean
   trayCapBonus?: number
+  discardBonus?: number
+  forkBonusAdd?: number
   damageCap?: number
   interestStepOverride?: number
+  disablesMinorBoss?: boolean
+  negatesBossSealCrackLock?: boolean
+  amberEngravingRetriggers?: number
+  firstEngravingRetrigger?: boolean
+  jadeGrowthMult?: number
+  clearJadeBonusMult?: number
   visual: VisualToken
   initRuntime?: () => JsonRecord
   getSellValue?: (item: OwnedItemState, config: GameConfig) => number
@@ -177,9 +189,15 @@ export interface CharmDef {
   onEnemyTurnTaken?: (ctx: HookBaseCtx, item: OwnedItemState) => void
   onTurnElapsed?: (ctx: HookBaseCtx, item: OwnedItemState, actor: 'player' | 'enemy') => void
   onTrickPlayed?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onEngravingApplied?: (ctx: { run: RunState; state: CombatState | null; item: OwnedItemState; events?: GameEvent[] }) => void
+  onGlassShattered?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onEnemyRemovedUnscored?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onShopReroll?: (ctx: ShopEnterCtx) => void
+  onConsecutivePlayerTurns?: (ctx: HookBaseCtx, item: OwnedItemState) => void
   onItemSold?: (ctx: { run: RunState; state: CombatState | null; item: OwnedItemState; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; events?: GameEvent[] }) => void
   getSpeedModifiers?: (state: CombatState, item: OwnedItemState) => { playerSpeed?: number; enemySpeed?: number }
   onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState) => void
+  onScorePiece?: (ctx: ScorePieceCtx, item: OwnedItemState) => void
   getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
   onVolatileScoredClear?: (ctx: PieceClearedCtx, item: OwnedItemState) => void
   onBoardWipe?: (ctx: BoardWipeCtx, item: OwnedItemState) => void
@@ -200,9 +218,11 @@ export interface TrickDef {
   cost: number
   trickGroup: TrickGroup
   targetMode: TrickTargetMode
+  usableInShop?: boolean
   visual: VisualToken
   canUse: (run: RunState, target?: TrickTargetPayload) => { ok: boolean; reason?: string }
   execute: (ctx: HookBaseCtx, target?: TrickTargetPayload) => { ok: boolean; error?: string }
+  executeInShop?: (run: RunState, target?: TrickTargetPayload) => { ok: boolean; error?: string }
 }
 
 export interface BossRoundEntry {

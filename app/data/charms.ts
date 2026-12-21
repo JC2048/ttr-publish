@@ -1,13 +1,32 @@
+import { advancePlayerGauge, getEffectiveSpeeds } from '../engine/actionGauge'
 import {
+  addCoins,
   addVolatileToTray,
+  countPermanentMaterial,
   createVolatilePiece,
+  getCombinedOwnedSellValue,
   getEffectiveMaterial,
+  getMaterialMatches,
   getUniqueEngravingsInPermanentBag,
-  isPlainPiece
+  getVolatileTrayCap,
+  isPlainPiece,
+  notifyEnemyRemovedUnscored,
+  withPerRoundCap
 } from '../engine/effects'
 import { defineCharm } from '../engine/factories'
 import { pickRandom } from '../engine/rng'
-import type { VolatileId } from '../engine/types'
+import { CORNER_CELLS, type CellIndex, type EngravingId, type VolatileId } from '../engine/types'
+
+const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
+  'blazing',
+  'wandering',
+  'vampiric',
+  'jagged',
+  'resonant',
+  'fated',
+  'swift',
+  'chilling'
+] as const
 
 const ALL_VOLATILE_IDS: readonly VolatileId[] = [
   'smoldering',
@@ -28,7 +47,7 @@ export const CHARMS = [
     id: 'wooden_cross',
     name: 'Wooden Cross',
     category: 'Charm · Additive',
-    description: '{base:+15 Base} for every X currently on the board when scoring.',
+    description: '{base:+15 Base} for every plain X (no Material or Engraving) currently on the board when scoring.',
     rarity: 'common',
     cost: 4,
     copyable: true,
@@ -39,8 +58,8 @@ export const CHARMS = [
       iconColorClass: 'text-sky-300'
     },
     onScoreLine(ctx) {
-      const xCount = ctx.state.grid.filter(p => p?.owner === 'player').length
-      if (xCount > 0) ctx.addBase(15 * xCount, 'Wooden Cross')
+      const plainXCount = ctx.state.grid.filter(p => p?.owner === 'player' && isPlainPiece(p)).length
+      if (plainXCount > 0) ctx.addBase(15 * plainXCount, 'Wooden Cross')
     }
   }),
   defineCharm({
@@ -372,20 +391,18 @@ export const CHARMS = [
     id: 'pocket_watch',
     name: 'Pocket Watch',
     category: 'Charm · Tempo',
-    description: 'Start every combat with Player Gauge at {count:50%}.',
+    description: 'Advance Player Action Gauge by {count:+20%} whenever a line is scored.',
     rarity: 'common',
     cost: 3,
-    copyable: false,
-    blacklistedForCopy: true,
+    copyable: true,
     visual: {
       icon: 'i-material-symbols-schedule',
       bgClass: 'bg-sky-950/85',
       borderClass: 'border-sky-400',
       iconColorClass: 'text-sky-200'
     },
-    onCombatStart(ctx) {
-      ctx.state.playerGauge = Math.max(ctx.state.playerGauge, 50)
-      ctx.events.push({ type: 'GAUGE_MODIFIED', target: 'player', delta: 50, value: ctx.state.playerGauge, source: 'Pocket Watch' })
+    onScoreLine(ctx) {
+      advancePlayerGauge(ctx.state, 20, ctx.config, ctx.events, 'Pocket Watch', { fromLineScore: true })
     }
   }),
   defineCharm({
@@ -630,6 +647,953 @@ export const CHARMS = [
     getLiveBadge(item) {
       const m = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
       return m > 0 ? `+${m}` : undefined
+    }
+  }),
+  // =========================================================================
+  // V6 CHARM EXPANSION (42 net new Charms; Gravity Core kept for Center Pin)
+  // =========================================================================
+  // A. Basic & Positional (4 new)
+  defineCharm({
+    id: 'chalk_slate',
+    name: 'Chalk Slate',
+    category: 'Charm · Additive',
+    description: '{base:+20 Base} on every scored line.',
+    rarity: 'common',
+    cost: 3,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-edit',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-300'
+    },
+    onScoreLine(ctx) {
+      ctx.addBase(20, 'Chalk Slate')
+    }
+  }),
+  defineCharm({
+    id: 'red_ribbon',
+    name: 'Red Ribbon',
+    category: 'Charm · Additive',
+    description: '{mult:+3 Mult} on every scored line (fixed, does not grow).',
+    rarity: 'common',
+    cost: 4,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-bookmark',
+      bgClass: 'bg-rose-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-rose-300'
+    },
+    onScoreLine(ctx) {
+      ctx.addMult(3, 'Red Ribbon')
+    }
+  }),
+  defineCharm({
+    id: 'corner_stamp',
+    name: 'Corner Stamp',
+    category: 'Charm · Positional',
+    description: '{base:+15 Base} for each corner cell (0, 2, 6, 8) in the scored line.',
+    rarity: 'common',
+    cost: 4,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-crop-free',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-300'
+    },
+    onScoreLine(ctx) {
+      const count = ctx.line.cells.filter(c => CORNER_CELLS.includes(c)).length
+      if (count > 0) ctx.addBase(15 * count, 'Corner Stamp')
+    }
+  }),
+  defineCharm({
+    id: 'even_scale',
+    name: 'Even Scale',
+    category: 'Charm · Mult',
+    description: '{mult:×1.5 Mult} on horizontal rows and vertical columns (non-diagonals).',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-balance',
+      bgClass: 'bg-rose-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-rose-300'
+    },
+    onScoreLine(ctx) {
+      if (!ctx.line.isDiagonal) ctx.mulMult(1.5, 'Even Scale')
+    }
+  }),
+  // B. Currency & Economy (5)
+  defineCharm({
+    id: 'bullion_bar',
+    name: 'Bullion Bar',
+    category: 'Charm · Economy',
+    description: '{base:+1 Base} for every {coins:$1} you currently hold.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-savings',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300'
+    },
+    onScoreLine(ctx) {
+      const bonus = Math.max(0, ctx.state.coins)
+      if (bonus > 0) ctx.addBase(bonus, 'Bullion Bar')
+    }
+  }),
+  defineCharm({
+    id: 'gilded_boot',
+    name: 'Gilded Boot',
+    category: 'Charm · Economy',
+    description: '{mult:+×0.1 Mult} for every {coins:$3} you currently hold (starts at ×1.0).',
+    rarity: 'rare',
+    cost: 7,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-steps',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300'
+    },
+    onScoreLine(ctx) {
+      const steps = Math.floor(Math.max(0, ctx.state.coins) / 3)
+      if (steps > 0) ctx.mulMult(Number((1 + steps * 0.1).toFixed(2)), 'Gilded Boot')
+    }
+  }),
+  defineCharm({
+    id: 'merchants_receipt',
+    name: "Merchant's Receipt",
+    category: 'Charm · Growth',
+    description: 'Permanently gains {mult:+0.5 Mult} every time you reroll the Shop.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    initRuntime: () => ({ bonusMult: 0 }),
+    visual: {
+      icon: 'i-material-symbols-receipt-long',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300',
+      badgeColorClass: 'text-rose-400'
+    },
+    onShopReroll(ctx) {
+      const cur = typeof ctx.item.runtime.bonusMult === 'number' ? ctx.item.runtime.bonusMult : 0
+      ctx.item.runtime.bonusMult = Number((cur + 0.5).toFixed(2))
+    },
+    onScoreLine(ctx, item) {
+      const m = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
+      if (m > 0) ctx.addMult(m, "Merchant's Receipt")
+    },
+    getLiveBadge(item) {
+      const m = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
+      return m > 0 ? `+${m}` : undefined
+    }
+  }),
+  defineCharm({
+    id: 'coin_purse',
+    name: 'Coin Purse',
+    category: 'Charm · Economy',
+    description: 'Earn {coins:+$1} when scoring a line if you hold {coins:$15} or less (max {coins:$3}/round).',
+    rarity: 'common',
+    cost: 4,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-wallet',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300'
+    },
+    onScoreLine(ctx) {
+      if (ctx.state.coins <= 15) {
+        withPerRoundCap(ctx.state, 'coin_purse', 3, () => {
+          addCoins(ctx.state, 1, ctx.events, 'Coin Purse')
+        }, { respectFatigue: true })
+      }
+    }
+  }),
+  defineCharm({
+    id: 'luxury_monogram',
+    name: 'Luxury Monogram',
+    category: 'Charm · Economy',
+    description: 'Spends {coins:$2} when you score a line; if paid, that line gains {mult:×2.0 Mult}.',
+    rarity: 'rare',
+    cost: 7,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-workspace-premium',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-amber-300'
+    },
+    onScoreLine(ctx) {
+      if (ctx.state.coins >= 2) {
+        addCoins(ctx.state, -2, ctx.events, 'Luxury Monogram', true)
+        ctx.mulMult(2, 'Luxury Monogram')
+      }
+    }
+  }),
+  // C. Speed & Action Gauge (5)
+  defineCharm({
+    id: 'spurred_heel',
+    name: 'Spurred Heel',
+    category: 'Charm · Tempo',
+    description: 'Player Base Speed {count:+15%} (100% → 115%).',
+    rarity: 'common',
+    cost: 4,
+    copyable: false,
+    blacklistedForCopy: true,
+    visual: {
+      icon: 'i-material-symbols-sprint',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-300'
+    },
+    getSpeedModifiers() {
+      return { playerSpeed: 15 }
+    }
+  }),
+  defineCharm({
+    id: 'lead_anklet',
+    name: 'Lead Anklet',
+    category: 'Charm · Tradeoff',
+    description: 'Player Base Speed {dmg:-20%} (100% → 80%), but all scored lines gain {mult:×1.5 Mult}.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-fitness-center',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-slate-300'
+    },
+    getSpeedModifiers() {
+      return { playerSpeed: -20 }
+    },
+    onScoreLine(ctx) {
+      ctx.mulMult(1.5, 'Lead Anklet')
+    }
+  }),
+  defineCharm({
+    id: 'tachometer_dial',
+    name: 'Tachometer Dial',
+    category: 'Charm · Tempo',
+    description: '{mult:+2 Mult} for every {count:15%} speed advantage you hold over the enemy (floored).',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-speed',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-300'
+    },
+    onScoreLine(ctx) {
+      const { playerSpeed, enemySpeed } = getEffectiveSpeeds(ctx.state)
+      const diff = playerSpeed - enemySpeed
+      const steps = Math.floor(Math.max(0, diff) / 15)
+      if (steps > 0) ctx.addMult(steps * 2, 'Tachometer Dial')
+    }
+  }),
+  defineCharm({
+    id: 'stopwatch_chain',
+    name: 'Stopwatch Chain',
+    category: 'Charm · Growth',
+    description: 'Permanently gains {base:+8 Base} whenever you take {count:2+} consecutive turns before the enemy acts.',
+    rarity: 'rare',
+    cost: 6,
+    copyable: true,
+    initRuntime: () => ({ bonusBase: 0 }),
+    visual: {
+      icon: 'i-material-symbols-timer',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-300',
+      badgeColorClass: 'text-sky-400'
+    },
+    onConsecutivePlayerTurns(ctx, item) {
+      if (ctx.state.fatigueActive) return
+      const cur = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      item.runtime.bonusBase = cur + 8
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Stopwatch Chain', label: 'Grew +8 Base', value: 8, tone: 'base' })
+    },
+    onScoreLine(ctx, item) {
+      const b = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      if (b > 0) ctx.addBase(b, 'Stopwatch Chain')
+    },
+    getLiveBadge(item) {
+      const b = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      return b > 0 ? `+${b}` : undefined
+    }
+  }),
+  defineCharm({
+    id: 'sandglass_pendant',
+    name: 'Sandglass Pendant',
+    category: 'Charm · Counterplay',
+    description: 'Enemy Base Speed {dmg:-10%}; while enemy is slowed by Chilling, scored lines gain {base:+20 Base} and {mult:+5 Mult}.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-hourglass-bottom',
+      bgClass: 'bg-cyan-950/80',
+      borderClass: 'border-cyan-400',
+      iconColorClass: 'text-cyan-300'
+    },
+    getSpeedModifiers() {
+      return { enemySpeed: -10 }
+    },
+    onScoreLine(ctx) {
+      if (ctx.state.enemyChillStacks > 0) {
+        ctx.addBase(20, 'Sandglass Pendant')
+        ctx.addMult(5, 'Sandglass Pendant')
+      }
+    }
+  }),
+  // D. Fork (4)
+  defineCharm({
+    id: 'tuning_fork',
+    name: 'Tuning Fork',
+    category: 'Charm · Fork',
+    description: 'Adds {mult:+×1.0 Mult} to the Fork bonus (2 lines = ×2.5, 3 lines = ×3.0).',
+    rarity: 'common',
+    cost: 4,
+    copyable: false,
+    blacklistedForCopy: true,
+    forkBonusAdd: 1,
+    visual: {
+      icon: 'i-material-symbols-call-split',
+      bgClass: 'bg-indigo-950/80',
+      borderClass: 'border-indigo-400',
+      iconColorClass: 'text-indigo-300'
+    }
+  }),
+  defineCharm({
+    id: 'crossroad_sign',
+    name: 'Crossroad Sign',
+    category: 'Charm · Fork',
+    description: 'When scoring a Fork, the shared pivot piece retriggers {count:1} extra time in each completed line.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    visual: {
+      icon: 'i-material-symbols-fork-right',
+      bgClass: 'bg-indigo-950/80',
+      borderClass: 'border-indigo-400',
+      iconColorClass: 'text-indigo-300'
+    }
+  }),
+  defineCharm({
+    id: 'split_coin',
+    name: 'Split Coin',
+    category: 'Charm · Fork',
+    description: 'Scoring a Fork grants {coins:+$3} (max {coins:$6}/round) and refunds {count:1} Discard All (max {count:1}/round).',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-paid',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-indigo-400',
+      iconColorClass: 'text-amber-300'
+    },
+    onScoreLine(ctx) {
+      if (ctx.lineCount <= 1) return
+      withPerRoundCap(ctx.state, 'split_coin_money', 2, () => {
+        addCoins(ctx.state, 3, ctx.events, 'Split Coin')
+      }, { respectFatigue: true })
+      withPerRoundCap(ctx.state, 'split_coin_discard', 1, () => {
+        ctx.state.discardsRemaining += 1
+        ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Split Coin', label: '+1 Discard All', tone: 'count' })
+      })
+    }
+  }),
+  defineCharm({
+    id: 'trident_crest',
+    name: 'Trident Crest',
+    category: 'Charm · Fork',
+    description: 'Permanently gains {mult:+×0.25 Mult} per Fork scored; clearing a round with 0 Forks reduces it by {dmg:-×0.25} (floor ×1.0).',
+    rarity: 'rare',
+    cost: 7,
+    copyable: true,
+    initRuntime: () => ({ multBonus: 0 }),
+    visual: {
+      icon: 'i-material-symbols-merge',
+      bgClass: 'bg-indigo-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-indigo-200',
+      badgeColorClass: 'text-rose-400'
+    },
+    onScoreLine(ctx, item) {
+      const m = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      if (ctx.lineCount > 1 && !ctx.state.fatigueActive) {
+        // Guard against firing multiple times for the same Fork session
+        const key = `trident_fork_s${ctx.state.scoringSessions}`
+        if (!ctx.state.capUsage[key]) {
+          ctx.state.capUsage[key] = 1
+          item.runtime.multBonus = Number((m + 0.25).toFixed(2))
+          ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Trident Crest', label: 'Grew +0.25×', value: 0.25, tone: 'mult' })
+        }
+      }
+      const effective = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      if (effective > 0) ctx.mulMult(Number((1 + effective).toFixed(2)), 'Trident Crest')
+    },
+    onRoundEnd(ctx) {
+      const forks = ctx.run.combat?.forksThisRound ?? 0
+      if (forks === 0) {
+        const cur = typeof ctx.item.runtime.multBonus === 'number' ? ctx.item.runtime.multBonus : 0
+        if (cur > 0) {
+          ctx.item.runtime.multBonus = Math.max(0, Number((cur - 0.25).toFixed(2)))
+          ctx.messages.push('Trident Crest lost -×0.25 (0 Forks)')
+        }
+      }
+    },
+    getLiveBadge(item) {
+      const m = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      return m > 0 ? `×${(1 + m).toFixed(2)}` : undefined
+    }
+  }),
+  // E. Material Synergies (13)
+  defineCharm({
+    id: 'crystal_goblet',
+    name: 'Crystal Goblet',
+    category: 'Charm · Material',
+    description: '{mult:+0.2 Mult} for every Glass piece currently in your Permanent Bag.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-wine-bar',
+      bgClass: 'bg-cyan-950/80',
+      borderClass: 'border-cyan-300',
+      iconColorClass: 'text-cyan-200'
+    },
+    onScoreLine(ctx) {
+      const count = countPermanentMaterial(ctx.run, 'glass')
+      if (count > 0) ctx.addMult(Number((count * 0.2).toFixed(2)), 'Crystal Goblet')
+    }
+  }),
+  defineCharm({
+    id: 'shatter_jar',
+    name: 'Shatter Jar',
+    category: 'Charm · Material',
+    description: 'Permanently gains {mult:+×0.25 Mult} whenever a Glass piece shatters.',
+    rarity: 'rare',
+    cost: 6,
+    copyable: true,
+    initRuntime: () => ({ multBonus: 0 }),
+    visual: {
+      icon: 'i-material-symbols-broken-image',
+      bgClass: 'bg-cyan-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-cyan-200',
+      badgeColorClass: 'text-rose-400'
+    },
+    onGlassShattered(ctx, item) {
+      if (ctx.state.fatigueActive) return
+      const cur = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      item.runtime.multBonus = Number((cur + 0.25).toFixed(2))
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Shatter Jar', label: 'Grew +0.25×', value: 0.25, tone: 'mult' })
+    },
+    onScoreLine(ctx, item) {
+      const m = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      if (m > 0) ctx.mulMult(Number((1 + m).toFixed(2)), 'Shatter Jar')
+    },
+    getLiveBadge(item) {
+      const m = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      return m > 0 ? `×${(1 + m).toFixed(2)}` : undefined
+    }
+  }),
+  defineCharm({
+    id: 'iron_ingot',
+    name: 'Iron Ingot',
+    category: 'Charm · Material',
+    description: 'Every Steel piece remaining in your Hand when you score adds {mult:+3 Mult} to that line.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-view-agenda',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-200'
+    },
+    onScoreLine(ctx) {
+      const steelInHand = ctx.state.hand.filter(p => p && getMaterialMatches(p, ['steel'])).length
+      if (steelInHand > 0) ctx.addMult(steelInHand * 3, 'Iron Ingot')
+    }
+  }),
+  defineCharm({
+    id: 'forged_shield',
+    name: 'Forged Shield',
+    category: 'Charm · Material',
+    description: 'Each Steel piece in a scored line applies {mult:×1.25 Mult}.',
+    rarity: 'rare',
+    cost: 6,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-shield',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-sky-200'
+    },
+    onScorePiece(ctx) {
+      if (getMaterialMatches(ctx.piece, ['steel'])) {
+        ctx.mulMult(1.25, 'Forged Shield')
+      }
+    }
+  }),
+  defineCharm({
+    id: 'midas_ring',
+    name: 'Midas Ring',
+    category: 'Charm · Material',
+    description: 'Gold pieces scored in a line grant {coins:+$2} extra (max {coins:$4}/round) and {base:+10 Base}.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-ring-volume',
+      bgClass: 'bg-yellow-950/80',
+      borderClass: 'border-yellow-400',
+      iconColorClass: 'text-yellow-300'
+    },
+    onScorePiece(ctx) {
+      if (getMaterialMatches(ctx.piece, ['gold'])) {
+        ctx.addBase(10, 'Midas Ring')
+        withPerRoundCap(ctx.state, 'midas_ring', 2, () => {
+          addCoins(ctx.state, 2, ctx.events, 'Midas Ring')
+        }, { respectFatigue: true })
+      }
+    }
+  }),
+  defineCharm({
+    id: 'fossil_locket',
+    name: 'Fossil Locket',
+    category: 'Charm · Material',
+    description: 'Amber pieces trigger their Engraving effect {count:2} extra times when scored.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    amberEngravingRetriggers: 2,
+    visual: {
+      icon: 'i-material-symbols-spa',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300'
+    }
+  }),
+  defineCharm({
+    id: 'resin_vial',
+    name: 'Resin Vial',
+    category: 'Charm · Material',
+    description: 'Permanently gains {base:+4 Base} whenever a scored line contains at least {count:2} Amber pieces.',
+    rarity: 'rare',
+    cost: 6,
+    copyable: true,
+    initRuntime: () => ({ bonusBase: 0 }),
+    visual: {
+      icon: 'i-material-symbols-science',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300',
+      badgeColorClass: 'text-sky-400'
+    },
+    onScoreLine(ctx, item) {
+      const amberCount = ctx.pieces.filter(p => getMaterialMatches(p.piece, ['amber'])).length
+      if (amberCount >= 2 && !ctx.state.fatigueActive) {
+        const cur = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+        item.runtime.bonusBase = cur + 4
+        ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Resin Vial', label: 'Grew +4 Base', value: 4, tone: 'base' })
+      }
+      const b = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      if (b > 0) ctx.addBase(b, 'Resin Vial')
+    },
+    getLiveBadge(item) {
+      const b = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      return b > 0 ? `+${b}` : undefined
+    }
+  }),
+  defineCharm({
+    id: 'copper_coil',
+    name: 'Copper Coil',
+    category: 'Charm · Material',
+    description: 'Each Copper piece scored advances your Action Gauge by {count:+10%} (cap {count:+30%}/line).',
+    rarity: 'common',
+    cost: 4,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-cable',
+      bgClass: 'bg-orange-950/80',
+      borderClass: 'border-orange-400',
+      iconColorClass: 'text-orange-300'
+    },
+    onScoreLine(ctx) {
+      const copperCount = ctx.pieces.filter(p => getMaterialMatches(p.piece, ['copper'])).length
+      const adv = Math.min(30, copperCount * 10)
+      if (adv > 0) {
+        advancePlayerGauge(ctx.state, adv, ctx.config, ctx.events, 'Copper Coil', { fromLineScore: true })
+      }
+    }
+  }),
+  defineCharm({
+    id: 'patina_coin',
+    name: 'Patina Coin',
+    category: 'Charm · Material',
+    description: 'Scored Copper pieces gain {base:+12 Base} for each other Copper piece currently on the board.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-toll',
+      bgClass: 'bg-orange-950/80',
+      borderClass: 'border-teal-400',
+      iconColorClass: 'text-teal-300'
+    },
+    onScorePiece(ctx) {
+      if (!getMaterialMatches(ctx.piece, ['copper'])) return
+      const others = ctx.state.grid.filter((p, idx) =>
+        idx !== ctx.cell && p?.owner === 'player' && getMaterialMatches(p, ['copper'])
+      ).length
+      if (others > 0) ctx.addBase(others * 12, 'Patina Coin')
+    }
+  }),
+  defineCharm({
+    id: 'volcanic_shard',
+    name: 'Volcanic Shard',
+    category: 'Charm · Material',
+    description: 'Obsidian pieces grant an extra {base:+25 Base} and {mult:+2 Mult} when scored.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-volcano',
+      bgClass: 'bg-purple-950/80',
+      borderClass: 'border-purple-400',
+      iconColorClass: 'text-purple-300'
+    },
+    onScorePiece(ctx) {
+      if (getMaterialMatches(ctx.piece, ['obsidian'])) {
+        ctx.addBase(25, 'Volcanic Shard')
+        ctx.addMult(2, 'Volcanic Shard')
+      }
+    }
+  }),
+  defineCharm({
+    id: 'obsidian_fang',
+    name: 'Obsidian Fang',
+    category: 'Charm · Material',
+    description: 'If all {count:3} pieces in a scored line are Obsidian, gain {mult:×2.5 Mult} and destroy {count:1} random enemy O.',
+    rarity: 'rare',
+    cost: 7,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-security',
+      bgClass: 'bg-purple-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-purple-200'
+    },
+    onScoreLine(ctx) {
+      if (ctx.pieces.length === 3 && ctx.pieces.every(p => getMaterialMatches(p.piece, ['obsidian']))) {
+        ctx.mulMult(2.5, 'Obsidian Fang')
+        const enemyCells: CellIndex[] = []
+        for (let i = 0; i < 9; i++) {
+          if (ctx.state.grid[i]?.owner === 'enemy') enemyCells.push(i as CellIndex)
+        }
+        const victim = pickRandom(enemyCells, ctx.rngState)
+        if (victim !== null) {
+          const ep = ctx.state.grid[victim]
+          if (ep) {
+            ctx.state.grid[victim] = null
+            ctx.events.push({ type: 'ENEMY_PIECE_DESTROYED', cell: victim, pieceUid: ep.uid, source: 'Obsidian Fang' })
+            ctx.events.push({ type: 'PIECE_CLEARED', cell: victim, pieceUid: ep.uid, reason: 'score' })
+            notifyEnemyRemovedUnscored(ctx.run, ctx.state, ctx.config, ctx.events)
+          }
+        }
+      }
+    }
+  }),
+  defineCharm({
+    id: 'jade_seal',
+    name: 'Jade Seal',
+    category: 'Charm · Material',
+    description: 'Jade pieces grow {count:2×} as fast (+0.5 → +1.0); Clear Jade Volatiles gain {mult:+2.0} extra Mult.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    jadeGrowthMult: 2,
+    clearJadeBonusMult: 2,
+    visual: {
+      icon: 'i-material-symbols-hexagon',
+      bgClass: 'bg-emerald-950/80',
+      borderClass: 'border-emerald-400',
+      iconColorClass: 'text-emerald-300'
+    }
+  }),
+  defineCharm({
+    id: 'imperial_pendant',
+    name: 'Imperial Pendant',
+    category: 'Charm · Material',
+    description: '{mult:+×0.2 Mult} for every Jade piece in your Permanent Bag (starts at ×1.0).',
+    rarity: 'rare',
+    cost: 7,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-diamond',
+      bgClass: 'bg-emerald-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-emerald-200'
+    },
+    onScoreLine(ctx) {
+      const count = countPermanentMaterial(ctx.run, 'jade')
+      if (count > 0) ctx.mulMult(Number((1 + count * 0.2).toFixed(2)), 'Imperial Pendant')
+    }
+  }),
+  // F. Engraving Synergies (4)
+  defineCharm({
+    id: 'chisel_kit',
+    name: 'Chisel Kit',
+    category: 'Charm · Engraving',
+    description: '{base:+10 Base} for every scored piece carrying any Engraving.',
+    rarity: 'common',
+    cost: 4,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-build',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-300'
+    },
+    onScorePiece(ctx) {
+      if (ctx.piece.engraving) ctx.addBase(10, 'Chisel Kit')
+    }
+  }),
+  defineCharm({
+    id: 'etchers_loupe',
+    name: "Etcher's Loupe",
+    category: 'Charm · Engraving',
+    description: 'Permanently gains {mult:+0.2 Mult} every time you apply an Engraving Imbue Trick or pick an engraved piece from a Pack.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    initRuntime: () => ({ bonusMult: 0 }),
+    visual: {
+      icon: 'i-material-symbols-search',
+      bgClass: 'bg-rose-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-rose-300',
+      badgeColorClass: 'text-rose-400'
+    },
+    onEngravingApplied(ctx) {
+      if (ctx.state?.fatigueActive) return
+      const cur = typeof ctx.item.runtime.bonusMult === 'number' ? ctx.item.runtime.bonusMult : 0
+      ctx.item.runtime.bonusMult = Number((cur + 0.2).toFixed(2))
+      ctx.events?.push({ type: 'TRIGGER_BADGE', source: "Etcher's Loupe", label: 'Grew +0.2 Mult', value: 0.2, tone: 'mult' })
+    },
+    onScoreLine(ctx, item) {
+      const m = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
+      if (m > 0) ctx.addMult(m, "Etcher's Loupe")
+    },
+    getLiveBadge(item) {
+      const m = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
+      return m > 0 ? `+${m}` : undefined
+    }
+  }),
+  defineCharm({
+    id: 'runic_tablet',
+    name: 'Runic Tablet',
+    category: 'Charm · Engraving',
+    description: 'Selects 1 Engraving each round. Pieces with that Engraving grant {mult:×2 Mult} on piece scoring; switches to a different Engraving after a line scores.',
+    rarity: 'rare',
+    cost: 7,
+    copyable: true,
+    initRuntime: () => ({ activeEngraving: null }),
+    visual: {
+      icon: 'i-material-symbols-auto-stories',
+      bgClass: 'bg-violet-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-violet-200'
+    },
+    onCombatStart(ctx, item) {
+      const picked = pickRandom(ALL_STANDARD_ENGRAVINGS, ctx.rngState) ?? 'blazing'
+      ctx.state.runicTabletEngraving = picked
+      item.runtime.activeEngraving = picked
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Runic Tablet', label: `Target: ${picked}`, tone: 'mult' })
+    },
+    onScorePiece(ctx) {
+      if (ctx.state.runicTabletEngraving && ctx.piece.engraving === ctx.state.runicTabletEngraving) {
+        ctx.mulMult(2, 'Runic Tablet')
+      }
+    },
+    getLiveBadge(item) {
+      const eng = typeof item.runtime.activeEngraving === 'string' ? item.runtime.activeEngraving : null
+      return eng ? eng.slice(0, 4).toUpperCase() : undefined
+    }
+  }),
+  defineCharm({
+    id: 'wax_stamp',
+    name: 'Wax Stamp',
+    category: 'Charm · Engraving',
+    description: 'The first Engraving triggered in each scored line retriggers {count:1} additional time.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    firstEngravingRetrigger: true,
+    visual: {
+      icon: 'i-material-symbols-verified',
+      bgClass: 'bg-rose-950/80',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-rose-300'
+    }
+  }),
+  // G. Boss & Enemy Interaction (3)
+  defineCharm({
+    id: 'hecklers_mask',
+    name: "Heckler's Mask",
+    category: 'Charm · Counterplay',
+    description: 'Disables the active Minor Boss rule (Major Bosses on multiples of 6 remain active).',
+    rarity: 'rare',
+    cost: 6,
+    copyable: false,
+    blacklistedForCopy: true,
+    disablesMinorBoss: true,
+    visual: {
+      icon: 'i-material-symbols-theater-comedy',
+      bgClass: 'bg-red-950/80',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300'
+    }
+  }),
+  defineCharm({
+    id: 'censors_seal',
+    name: "Censor's Seal",
+    category: 'Charm · Counterplay',
+    description: 'Once per round, negate a Boss effect that would seal, crack, or lock a cell or Charm. Gain {coins:+$3} only when triggered.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    negatesBossSealCrackLock: true,
+    visual: {
+      icon: 'i-material-symbols-gavel',
+      bgClass: 'bg-emerald-950/80',
+      borderClass: 'border-emerald-400',
+      iconColorClass: 'text-emerald-300'
+    }
+  }),
+  defineCharm({
+    id: 'vulture_claw',
+    name: 'Vulture Claw',
+    category: 'Charm · Growth',
+    description: 'Permanently gains {base:+3 Base} whenever an enemy O is removed without being scored.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    initRuntime: () => ({ bonusBase: 0 }),
+    visual: {
+      icon: 'i-material-symbols-pest-control',
+      bgClass: 'bg-orange-950/80',
+      borderClass: 'border-orange-400',
+      iconColorClass: 'text-orange-300',
+      badgeColorClass: 'text-sky-400'
+    },
+    onEnemyRemovedUnscored(ctx, item) {
+      if (ctx.state.fatigueActive) return
+      const cur = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      item.runtime.bonusBase = cur + 3
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Vulture Claw', label: 'Grew +3 Base', value: 3, tone: 'base' })
+    },
+    onScoreLine(ctx, item) {
+      const b = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      if (b > 0) ctx.addBase(b, 'Vulture Claw')
+    },
+    getLiveBadge(item) {
+      const b = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
+      return b > 0 ? `+${b}` : undefined
+    }
+  }),
+  // H. System-Bridge & Wildcard (4)
+  defineCharm({
+    id: 'empty_holster',
+    name: 'Empty Holster',
+    category: 'Charm · Wildcard',
+    description: '{mult:+×1.0 Mult} for each empty Volatile Tray slot after the first (1 empty = ×1, 2 empty = ×2, 3 empty = ×3).',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-inbox',
+      bgClass: 'bg-orange-950/80',
+      borderClass: 'border-orange-400',
+      iconColorClass: 'text-orange-300'
+    },
+    onScoreLine(ctx) {
+      const cap = getVolatileTrayCap(ctx.state, ctx.config)
+      const empty = Math.max(0, cap - ctx.state.volatileTray.length)
+      const mult = Math.max(1, empty)
+      if (mult > 1) ctx.mulMult(mult, 'Empty Holster')
+    }
+  }),
+  defineCharm({
+    id: 'sleight_glove',
+    name: 'Sleight Glove',
+    category: 'Charm · Utility',
+    description: '{count:+1} Discard All at the start of each round and {count:+1} max Discard All.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    discardBonus: 1,
+    visual: {
+      icon: 'i-material-symbols-pan-tool',
+      bgClass: 'bg-sky-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-sky-300'
+    }
+  }),
+  defineCharm({
+    id: 'appraisers_scale',
+    name: "Appraiser's Scale",
+    category: 'Charm · Wildcard',
+    description: '{base:+1 Base} for every {coins:$1} of combined sell value across all your owned Charms and Beacons.',
+    rarity: 'rare',
+    cost: 6,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-scale',
+      bgClass: 'bg-amber-950/80',
+      borderClass: 'border-sky-400',
+      iconColorClass: 'text-amber-300'
+    },
+    onScoreLine(ctx) {
+      const total = getCombinedOwnedSellValue(ctx.state, ctx.config)
+      if (total > 0) ctx.addBase(total, "Appraiser's Scale")
+    }
+  }),
+  defineCharm({
+    id: 'minimalist_box',
+    name: 'Minimalist Box',
+    category: 'Charm · Wildcard',
+    description: '{mult:+5 Mult} for each empty Charm slot.',
+    rarity: 'rare',
+    cost: 6,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-crop-square',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-rose-400',
+      iconColorClass: 'text-slate-200'
+    },
+    onScoreLine(ctx) {
+      const empty = Math.max(0, ctx.config.charmCap - ctx.state.charms.length)
+      if (empty > 0) ctx.addMult(empty * 5, 'Minimalist Box')
     }
   })
 ]

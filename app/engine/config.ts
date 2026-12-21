@@ -69,30 +69,24 @@ export interface GameConfig {
   shop: ShopTuningConfig
 }
 
-export const BASE_ROUND_HP: readonly number[] = [
-  100,   // R1
-  150,   // R2
-  250,   // R3
-  400,   // R4
-  600,   // R5
-  1000,  // R6
-  1500,  // R7
-  2000,  // R8
-  3000,  // R9
-  4500,  // R10
-  7000,  // R11
-  10000  // R12
-] as const
+export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> = {
+  1:  [100, 150, 300, 500,  800, 1500,  2500,  4000,  6000,  9000,  14000,  20000],
+  2:  [100, 150, 350, 600, 1000, 2000,  3500,  6500, 10000, 16000,  25000,  40000],
+  5:  [100, 200, 450, 900, 1600, 3500,  7500, 13000, 20000, 35000,  65000, 100000],
+  10: [100, 250, 600, 1200, 2500, 6000, 12500, 25000, 40000, 70000, 125000, 200000]
+} as const
+
+export const BASE_ROUND_HP: readonly number[] = ROUND_HP_TABLES[1]
 
 export const ROUND_AI_DEPTH: readonly number[] = [
   1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4
 ] as const
 
 export const HP_CURVE_MULTIPLIERS: Readonly<Record<HpCurveTier, readonly number[]>> = {
-  1:  [1.0, 1.0, 1.0, 1.0,  1.0, 1.0, 1.0, 1.0,  1.0, 1.0, 1.0, 1.0],
-  2:  [1.0, 1.0, 1.1, 1.2,  1.3, 1.4, 1.5, 1.6,  1.7, 1.8, 1.9, 2.0],
-  5:  [1.0, 1.2, 1.4, 1.75, 2.0, 2.5, 3.0, 3.25, 3.5, 4.0, 4.5, 5.0],
-  10: [1.0, 1.4, 2.0, 2.5,  3.0, 4.0, 5.0, 6.0,  7.0, 8.0, 9.0, 10.0]
+  1:  ROUND_HP_TABLES[1].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2))),
+  2:  ROUND_HP_TABLES[2].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2))),
+  5:  ROUND_HP_TABLES[5].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2))),
+  10: ROUND_HP_TABLES[10].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)))
 } as const
 
 export const ENDLESS_CONFIG = {
@@ -142,7 +136,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   anchoringEnabled: false,
   rentalEnabled: false,
   fragileEnabled: false,
-  basePieceValue: 10,
+  basePieceValue: 25,
   forkBonusStep: 0.5,
   retriggerHardCap: 12,
   fatigueWipeThreshold: 4,

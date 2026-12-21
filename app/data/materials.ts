@@ -1,12 +1,12 @@
-import { addCoins } from '../engine/effects'
-import { definePieceUpgrade } from '../engine/factories'
+import { addCoins, isCharmActive } from '../engine/effects'
+import { definePieceUpgrade, getCharmDef } from '../engine/factories'
 
 // TODO: Confirm final Material Symbols icon choices for individual Materials.
 export const MATERIALS = [
   definePieceUpgrade({
-    id: 'iron',
+    id: 'steel',
     slot: 'material',
-    name: 'Iron',
+    name: 'Steel',
     category: 'Material · Additive',
     description: '{base:+25 Base} when scored.',
     visual: {
@@ -16,7 +16,7 @@ export const MATERIALS = [
       iconColorClass: 'text-sky-200'
     },
     onScore(ctx) {
-      ctx.addBase(25, 'Iron')
+      ctx.addBase(25, 'Steel')
     }
   }),
   definePieceUpgrade({
@@ -65,13 +65,20 @@ export const MATERIALS = [
     },
     onScore(ctx) {
       if (!ctx.state.fatigueActive) {
-        ctx.piece.bonusMult = Number((ctx.piece.bonusMult + 0.5).toFixed(2))
+        let growthMult = 1
+        for (const c of ctx.state.charms) {
+          if (!isCharmActive(ctx.state, c.uid)) continue
+          const gm = getCharmDef(c.defId)?.jadeGrowthMult
+          if (gm && gm > growthMult) growthMult = gm
+        }
+        const gain = Number((0.5 * growthMult).toFixed(2))
+        ctx.piece.bonusMult = Number((ctx.piece.bonusMult + gain).toFixed(2))
         ctx.events.push({
           type: 'TRIGGER_BADGE',
           source: 'Jade',
-          label: 'Grew +0.5 Mult',
+          label: `Grew +${gain} Mult`,
           cell: ctx.cell,
-          value: 0.5,
+          value: gain,
           tone: 'mult'
         })
       }
@@ -82,13 +89,42 @@ export const MATERIALS = [
     slot: 'material',
     name: 'Obsidian',
     category: 'Material · Survival',
-    description: 'Survives {count:1} Board Wipe and deals {dmg:20} follow-up damage when wiped.',
-    survivesFirstWipe: true,
+    description: 'Survives {count:1} line clear or Board Wipe (hourglass resets when redrawn).',
+    survivesFirstClearOrWipe: true,
     visual: {
       icon: 'i-material-symbols-security',
       bgClass: 'bg-purple-900/50',
       borderClass: 'border-purple-400',
       iconColorClass: 'text-purple-300'
+    }
+  }),
+  definePieceUpgrade({
+    id: 'amber',
+    slot: 'material',
+    name: 'Amber',
+    category: 'Material · Support',
+    description: 'Cannot trigger a line score when placed. A {count:3}-Amber line stays dormant. Excluded from Volatiles.',
+    cannotCompleteLine: true,
+    excludeFromVolatile: true,
+    visual: {
+      icon: 'i-material-symbols-spa',
+      bgClass: 'bg-amber-600/35',
+      borderClass: 'border-amber-400',
+      iconColorClass: 'text-amber-300'
+    }
+  }),
+  definePieceUpgrade({
+    id: 'copper',
+    slot: 'material',
+    name: 'Copper',
+    category: 'Material · Spatial',
+    description: 'When scored, triggers the Tile beneath every other orthogonally connected Copper piece.',
+    triggersConnectedCopperTiles: true,
+    visual: {
+      icon: 'i-material-symbols-cable',
+      bgClass: 'bg-orange-700/35',
+      borderClass: 'border-orange-400',
+      iconColorClass: 'text-orange-300'
     }
   }),
   definePieceUpgrade({
@@ -122,7 +158,13 @@ export const MATERIALS = [
       iconColorClass: 'text-emerald-300'
     },
     onScore(ctx) {
-      ctx.addMult(5, 'Clear Jade')
+      let bonus = 0
+      for (const c of ctx.state.charms) {
+        if (!isCharmActive(ctx.state, c.uid)) continue
+        const bm = getCharmDef(c.defId)?.clearJadeBonusMult
+        if (bm) bonus += bm
+      }
+      ctx.addMult(5 + bonus, 'Clear Jade')
     }
   }),
   definePieceUpgrade({

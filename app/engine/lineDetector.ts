@@ -1,5 +1,5 @@
 import type { GameConfig } from './config'
-import { isCharmActive } from './effects'
+import { getEffectiveMaterial, isCharmActive } from './effects'
 import { getCharmDef } from './factories'
 import {
   LINE_ORDER,
@@ -28,9 +28,24 @@ export function hasTorusLens(state: CombatState): boolean {
   })
 }
 
-export function detectPlayerLines(state: CombatState): CompletedLine[] {
+export function detectPlayerLines(
+  state: CombatState,
+  opts?: { skipAmberCompletionCheck?: boolean }
+): CompletedLine[] {
   const lines: CompletedLine[] = []
   const grid = state.grid
+
+  // Amber cannot trigger a line score when it is the completing piece.
+  if (
+    !opts?.skipAmberCompletionCheck
+    && state.lastPlacedBy === 'player'
+    && state.lastPlacedCell !== null
+  ) {
+    const placed = grid[state.lastPlacedCell]
+    if (placed && getEffectiveMaterial(placed) === 'amber') {
+      return []
+    }
+  }
 
   for (const lineId of LINE_ORDER) {
     const [a, b, c] = STANDARD_LINES[lineId]
@@ -39,6 +54,14 @@ export function detectPlayerLines(state: CombatState): CompletedLine[] {
       && grid[b]?.owner === 'player'
       && grid[c]?.owner === 'player'
     ) {
+      // A line made of 3 Amber pieces remains dormant and does not score.
+      if (
+        getEffectiveMaterial(grid[a]!) === 'amber'
+        && getEffectiveMaterial(grid[b]!) === 'amber'
+        && getEffectiveMaterial(grid[c]!) === 'amber'
+      ) {
+        continue
+      }
       lines.push({
         id: lineId,
         beaconLineId: lineId,
@@ -56,6 +79,13 @@ export function detectPlayerLines(state: CombatState): CompletedLine[] {
         && grid[b]?.owner === 'player'
         && grid[c]?.owner === 'player'
       ) {
+        if (
+          getEffectiveMaterial(grid[a]!) === 'amber'
+          && getEffectiveMaterial(grid[b]!) === 'amber'
+          && getEffectiveMaterial(grid[c]!) === 'amber'
+        ) {
+          continue
+        }
         lines.push({
           id: torus.id,
           beaconLineId: null,
@@ -106,9 +136,26 @@ export function previewPlacementLines(
   ) {
     return { lines: [], forkMult: 1 }
   }
+  // Amber cannot trigger a line score as the completing piece.
+  if (getEffectiveMaterial(piece) === 'amber') {
+    return { lines: [], forkMult: 1 }
+  }
   const clonedGrid = state.grid.slice()
   clonedGrid[targetCell] = piece
-  const lines = detectPlayerLines({ ...state, grid: clonedGrid })
-  const forkMult = lines.length > 0 ? 1 + config.forkBonusStep * Math.max(0, lines.length - 1) : 1
+  const lines = detectPlayerLines(
+    { ...state, grid: clonedGrid, lastPlacedCell: targetCell, lastPlacedBy: 'player' },
+    { skipAmberCompletionCheck: true }
+  )
+  let forkBonusAdd = 0
+  if (lines.length > 1) {
+    for (const charm of state.charms) {
+      if (!isCharmActive(state, charm.uid)) continue
+      const def = getCharmDef(charm.defId)
+      if (def?.forkBonusAdd) forkBonusAdd += def.forkBonusAdd
+    }
+  }
+  const forkMult = lines.length > 0
+    ? 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, lines.length - 1)
+    : 1
   return { lines, forkMult }
 }

@@ -4,7 +4,8 @@ import {
   applyMaterialToPiece,
   createVolatilePiece,
   getEffectiveMaterial,
-  getOrthogonalNeighbors
+  getOrthogonalNeighbors,
+  notifyEnemyRemovedUnscored
 } from '../engine/effects'
 import { definePieceUpgrade } from '../engine/factories'
 import { pickRandom } from '../engine/rng'
@@ -32,7 +33,7 @@ export const VOLATILES = [
     description: '{mult:×3 Mult} on score.',
     visual: {
       icon: 'i-material-symbols-whatshot',
-      bgClass: 'bg-orange-700/35',
+      bgClass: 'bg-slate-800',
       borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-orange-300'
     },
@@ -48,8 +49,8 @@ export const VOLATILES = [
     description: 'On place, copies its Material to {count:1} orthogonally adjacent X (prioritizes pieces with no Material).',
     visual: {
       icon: 'i-material-symbols-open-with',
-      bgClass: 'bg-amber-700/30',
-      borderClass: 'border-amber-400 border-dashed',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-amber-200'
     },
     onPiecePlaced(ctx) {
@@ -85,7 +86,7 @@ export const VOLATILES = [
     description: 'Retriggers itself {count:1} extra time per cycle.',
     visual: {
       icon: 'i-material-symbols-replay',
-      bgClass: 'bg-sky-700/30',
+      bgClass: 'bg-slate-800',
       borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-sky-200'
     },
@@ -101,7 +102,7 @@ export const VOLATILES = [
     description: 'When cleared, adds {count:1} random Volatile piece to Volatile Tray (cannot spawn Splintering).',
     visual: {
       icon: 'i-material-symbols-auto-awesome',
-      bgClass: 'bg-pink-700/30',
+      bgClass: 'bg-slate-800',
       borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-pink-200'
     },
@@ -121,7 +122,7 @@ export const VOLATILES = [
     skipsTurnConsumption: true,
     visual: {
       icon: 'i-material-symbols-fast-forward',
-      bgClass: 'bg-sky-700/35',
+      bgClass: 'bg-slate-800',
       borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-sky-200'
     }
@@ -134,8 +135,8 @@ export const VOLATILES = [
     description: 'On placement, immediately destroy {count:1} orthogonally adjacent enemy O.',
     visual: {
       icon: 'i-material-symbols-cleaning-services',
-      bgClass: 'bg-emerald-800/40',
-      borderClass: 'border-emerald-400 border-dashed',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-emerald-200'
     },
     onPiecePlaced(ctx) {
@@ -169,6 +170,7 @@ export const VOLATILES = [
         pieceUid: enemyPiece.uid,
         reason: 'score'
       })
+      notifyEnemyRemovedUnscored(ctx.run, ctx.state, ctx.config, ctx.events)
     }
   }),
   definePieceUpgrade({
@@ -180,8 +182,8 @@ export const VOLATILES = [
     triggersOverloadBeacons: true,
     visual: {
       icon: 'i-material-symbols-electric-meter',
-      bgClass: 'bg-violet-800/40',
-      borderClass: 'border-violet-400 border-dashed',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-violet-200'
     }
   }),
@@ -194,8 +196,8 @@ export const VOLATILES = [
     triggersShatterLineOnPlace: true,
     visual: {
       icon: 'i-material-symbols-explosion',
-      bgClass: 'bg-rose-800/45',
-      borderClass: 'border-rose-400 border-dashed',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-rose-200'
     }
   }),
@@ -207,8 +209,8 @@ export const VOLATILES = [
     description: 'When scored, gain {coins:Coins} equal to half the cube root of the line score (max {coins:25c}).',
     visual: {
       icon: 'i-material-symbols-monetization-on',
-      bgClass: 'bg-amber-800/40',
-      borderClass: 'border-amber-400 border-dashed',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-amber-300'
     },
     onLineScoreFinal(ctx, finalDamage) {
@@ -227,8 +229,8 @@ export const VOLATILES = [
     triggersBoardRewind: true,
     visual: {
       icon: 'i-material-symbols-history',
-      bgClass: 'bg-cyan-800/40',
-      borderClass: 'border-cyan-300 border-dashed',
+      bgClass: 'bg-slate-800',
+      borderClass: 'border-orange-400 border-dashed',
       iconColorClass: 'text-cyan-200'
     }
   })

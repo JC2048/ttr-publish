@@ -300,7 +300,7 @@ export const TILES = [
     id: 'foundry_tile',
     name: 'Foundry Tile',
     category: 'Tile · Growth',
-    description: 'Permanently gains {base:+4 Base} whenever an Iron piece scores on this cell.',
+    description: 'Permanently gains {base:+4 Base} whenever a Steel piece scores on this cell.',
     rarity: 'uncommon',
     cost: 5,
     initRuntime: () => ({ bonusBase: 0 }),
@@ -314,7 +314,7 @@ export const TILES = [
     onScorePiece(ctx, item) {
       const cur = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
       if (cur > 0) ctx.addBase(cur, 'Foundry Tile')
-      if (getMaterialMatches(ctx.piece, ['iron']) && !ctx.state.fatigueActive) {
+      if (getMaterialMatches(ctx.piece, ['steel']) && !ctx.state.fatigueActive) {
         const next = cur + 4
         item.runtime.bonusBase = next
         ctx.events.push({

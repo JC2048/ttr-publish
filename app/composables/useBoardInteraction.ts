@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import type { CellIndex, LineId } from '~/engine/types'
+import type { CellIndex, LineId, TrickTargetMode } from '~/engine/types'
 import { STANDARD_LINES } from '~/engine/types'
 
 export interface SelectedPieceState {
@@ -36,13 +36,14 @@ const draggingPiece = ref<DraggingPieceState | null>(null)
 const draggingTrick = ref<DraggingTrickState | null>(null)
 const hoveredCell = ref<CellIndex | null>(null)
 const activeTrickUid = ref<string | null>(null)
-const trickTargetMode = ref<'NONE' | 'ENEMY_CELL' | 'TWO_OCCUPIED_CELLS' | 'HAND_PIECE' | 'BAG_PIECE'>('NONE')
+const trickTargetMode = ref<TrickTargetMode>('NONE')
 const trickSelectedCells = ref<CellIndex[]>([])
 const hoveredBeaconLine = ref<LineId | null>(null)
 const draggingCharmIndex = ref<number | null>(null)
 const draggingCharmUid = ref<string | null>(null)
 const draggingCharmPayout = ref<number>(0)
 const draggingBeaconLine = ref<LineId | null>(null)
+const draggingShopBeaconOfferUid = ref<string | null>(null)
 const shopHoveredKind = ref<'tile' | 'beacon' | null>(null)
 const shiftHeld = ref(false)
 const hoveredSellZone = ref<'volatile' | 'trick' | 'charm' | null>(null)
@@ -114,7 +115,7 @@ export function useBoardInteraction() {
 
   function beginTrickTargeting(
     uid: string,
-    mode: 'NONE' | 'ENEMY_CELL' | 'TWO_OCCUPIED_CELLS' | 'HAND_PIECE' | 'BAG_PIECE'
+    mode: TrickTargetMode
   ) {
     selectedPiece.value = null
     activeTrickUid.value = uid
@@ -197,6 +198,7 @@ export function useBoardInteraction() {
     draggingCharmUid,
     draggingCharmPayout,
     draggingBeaconLine,
+    draggingShopBeaconOfferUid,
     shopHoveredKind,
     shiftHeld,
     hoveredSellZone,

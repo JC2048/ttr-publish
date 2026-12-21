@@ -1,5 +1,13 @@
 import type { GameConfig } from './config'
-import { addCoins, getEffectiveMaterial, isCharmActive, isPlainPiece } from './effects'
+import {
+  addCoins,
+  getConnectedCopperTileCells,
+  getEffectiveBossRuleId,
+  getEffectiveMaterial,
+  hasActiveCharm,
+  isCharmActive,
+  isPlainPiece
+} from './effects'
 import {
   getBeaconDef,
   getBossRuleDef,
@@ -9,13 +17,14 @@ import {
   type ScoreLineCtx,
   type ScorePieceCtx
 } from './factories'
-import { rollChance } from './rng'
+import { pickRandom, rollChance } from './rng'
 import {
   LINE_ORDER,
   STANDARD_LINES,
   type CellIndex,
   type CombatState,
   type CompletedLine,
+  type EngravingId,
   type GameEvent,
   type LineId,
   type OwnedItemState,
@@ -23,6 +32,17 @@ import {
   type RngState,
   type RunState
 } from './types'
+
+const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
+  'blazing',
+  'wandering',
+  'vampiric',
+  'jagged',
+  'resonant',
+  'fated',
+  'swift',
+  'chilling'
+] as const
 
 /**
  * Clockwise perimeter order around the visual 3x3 board for Passing Torch.
@@ -223,13 +243,27 @@ export function scoreCompletedLine(opts: {
     || (copiedBeacon && getBeaconDef(copiedBeacon.defId)?.grantsGuidingStar)
   )
 
-  const bossDef = getBossRuleDef(state.bossRule)
+  const effectiveBossRule = getEffectiveBossRuleId(state)
+  const bossDef = getBossRuleDef(effectiveBossRule)
   const isEclipse = Boolean(bossDef?.disablesExternalRetriggers)
   const eclipseInternalCap = bossDef?.internalRetriggerCap ?? Infinity
   let eclipseInternalRetriggersUsed = 0
   const isEraser = Boolean(bossDef?.disablesFirstEngraving)
   const eraserCell = isEraser && linePieces.length > 0 ? linePieces[0]!.cell : null
   const rustmongerPenalty = bossDef?.materialBasePenalty ?? 0
+
+  // V6 Charm modifiers computed once for the line
+  let forkBonusAdd = 0
+  let amberEngravingRetriggers = 0
+  let waxStampAvailable = false
+  for (const c of state.charms) {
+    if (!isCharmActive(state, c.uid)) continue
+    const cd = getCharmDef(c.defId)
+    if (cd?.forkBonusAdd) forkBonusAdd += cd.forkBonusAdd
+    if (cd?.amberEngravingRetriggers) amberEngravingRetriggers += cd.amberEngravingRetriggers
+    if (cd?.firstEngravingRetrigger) waxStampAvailable = true
+  }
+  const hasCrossroadSign = lineCount > 1 && hasActiveCharm(state, 'crossroad_sign')
 
   const pieceExecutions: Record<number, number> = {}
 
@@ -268,6 +302,10 @@ export function scoreCompletedLine(opts: {
             externalRetriggers += ccDef.getExternalRetriggerCount(line, cell, idx, copied, state)
           }
         }
+      }
+      // Crossroad Sign: shared pivot piece in a Fork retriggers 1 extra time per completed line.
+      if (hasCrossroadSign && state.lastPlacedCell === cell) {
+        externalRetriggers += 1
       }
     }
 
@@ -351,12 +389,35 @@ export function scoreCompletedLine(opts: {
         // Eraser boss: first (top-leftmost) piece in line has its Engraving disabled.
         if (eraserCell === cell && piece.engraving) {
           events.push({ type: 'BOSS_EVENT', bossRule: 'eraser', message: 'Engraving disabled', cell })
-        } else {
+        } else if (piece.engraving) {
           const engDef = getPieceUpgrade(piece.engraving)
-          engDef?.onScore?.(pCtx)
+          let engRuns = 1
+          if (mat === 'amber' && amberEngravingRetriggers > 0) {
+            engRuns += amberEngravingRetriggers
+          }
+          if (waxStampAvailable) {
+            engRuns += 1
+            waxStampAvailable = false
+          }
+          for (let er = 0; er < engRuns; er++) {
+            engDef?.onScore?.(pCtx)
+          }
         }
         const volDef = getPieceUpgrade(piece.volatileTrait)
         volDef?.onScore?.(pCtx)
+
+        // V6 Per-piece Charm hooks (e.g. Forged Shield, Midas Ring, Copper Coil, Patina Coin, Volcanic Shard, Chisel Kit, Runic Tablet)
+        for (let cIdx = 0; cIdx < state.charms.length; cIdx++) {
+          const charm = state.charms[cIdx]!
+          if (!isCharmActive(state, charm.uid)) continue
+          const cDef = getCharmDef(charm.defId)
+          cDef?.onScorePiece?.(pCtx, charm)
+          const copied = snapshots.charmCopies.get(cIdx)
+          if (copied) {
+            getCharmDef(copied.defId)?.onScorePiece?.(pCtx, copied)
+          }
+        }
+
         // Rustmonger boss: scoring pieces with a Material lose -10 Base (clamped at 0 per piece).
         if (rustmongerPenalty > 0 && mat) {
           const penalty = Math.min(pieceBaseContribution, rustmongerPenalty)
@@ -376,7 +437,7 @@ export function scoreCompletedLine(opts: {
       const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
       let tileAllowed = false
       if (tileItem && tileDef?.onScorePiece) {
-        if (state.bossRule === 'tollbooth') {
+        if (effectiveBossRule === 'tollbooth') {
           if (state.coins >= 1) {
             addCoins(state, -1, events, 'Tollbooth', true)
             tileAllowed = true
@@ -390,6 +451,34 @@ export function scoreCompletedLine(opts: {
 
       if (tileAllowed && tileItem && tileDef?.onScorePiece) {
         tileDef.onScorePiece(makePieceCtx('tile'), tileItem)
+      }
+
+      // Copper Conductivity (V6): fire Tile beneath every OTHER orthogonally connected Copper piece once per cycle.
+      const effMatForCopper = getEffectiveMaterial(piece)
+      if (getPieceUpgrade(effMatForCopper)?.triggersConnectedCopperTiles) {
+        const connectedCells = getConnectedCopperTileCells(state, cell)
+        for (const cCell of connectedCells) {
+          const cTile = state.tiles[cCell]
+          const cTileDef = cTile ? getTileDef(cTile.defId) : undefined
+          if (!cTile || !cTileDef?.onScorePiece) continue
+          let cAllowed = true
+          if (effectiveBossRule === 'tollbooth') {
+            if (state.coins >= 1) {
+              addCoins(state, -1, events, 'Tollbooth', true)
+            } else {
+              events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need 1c)', cell: cCell })
+              cAllowed = false
+            }
+          }
+          if (cAllowed) {
+            events.push({ type: 'TRIGGER_BADGE', source: 'Copper', label: 'Conducted!', cell: cCell, tone: 'count' })
+            const conductedCtx: ScorePieceCtx = {
+              ...makePieceCtx('tile'),
+              cell: cCell
+            }
+            cTileDef.onScorePiece(conductedCtx, cTile)
+          }
+        }
       }
 
       // Internal Piece/Upgrade retriggers (Echoing, Amplifying Tile) — each fires at most once per cycle.
@@ -419,6 +508,7 @@ export function scoreCompletedLine(opts: {
       rngState,
       events,
       line,
+      lineCount,
       pieces: linePieces,
       addBase: (amt, src) => addBase(amt, src, undefined, target),
       addMult: (amt, src) => addMult(amt, src, undefined, target),
@@ -434,7 +524,7 @@ export function scoreCompletedLine(opts: {
 
   // 2. Watched Beacon (+ Passing Torch snapshot). Respect Silencer boss rule for all-plain lines.
   const allPlain = linePieces.every(lp => isPlainPiece(lp.piece))
-  const silencerBlocks = state.bossRule === 'silencer' && allPlain
+  const silencerBlocks = effectiveBossRule === 'silencer' && allPlain
   if (watchedBeacon && line.beaconLineId && !silencerBlocks) {
     triggeredBeaconLines.add(line.beaconLineId)
     const bTarget: StepTarget = { targetKind: 'beacon', lineId: line.beaconLineId }
@@ -514,7 +604,7 @@ export function scoreCompletedLine(opts: {
   activeTarget = { targetKind: 'line', lineId: line.beaconLineId ?? undefined }
   const forkMult = bossDef?.suppressesForkBonus
     ? 1
-    : 1 + config.forkBonusStep * Math.max(0, lineCount - 1)
+    : 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, lineCount - 1)
   if (bossDef?.suppressesForkBonus && lineCount > 1) {
     events.push({ type: 'BOSS_EVENT', bossRule: 'censor', message: 'Fork bonus disabled (×1.0)' })
   }
@@ -530,6 +620,19 @@ export function scoreCompletedLine(opts: {
   for (const { cell, piece } of linePieces) {
     const volDef = getPieceUpgrade(piece.volatileTrait)
     volDef?.onLineScoreFinal?.(makeLineCtx({ targetKind: 'piece', cell }), totalDamage, cell, piece)
+  }
+
+  // Runic Tablet rotates to a DIFFERENT Engraving after a line scores.
+  if (state.runicTabletEngraving && hasActiveCharm(state, 'runic_tablet')) {
+    const current = state.runicTabletEngraving
+    const others = ALL_STANDARD_ENGRAVINGS.filter(e => e !== current)
+    const next = pickRandom(others, rngState) ?? others[0]!
+    state.runicTabletEngraving = next
+    for (const c of state.charms) {
+      if (c.defId === 'runic_tablet') {
+        c.runtime.activeEngraving = next
+      }
+    }
   }
 
   events.push({

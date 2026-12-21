@@ -1,5 +1,5 @@
 import type { GameConfig } from './config'
-import { isCharmActive } from './effects'
+import { getEffectiveBossRuleId, isCharmActive } from './effects'
 import { getBeaconDef, getCharmDef } from './factories'
 import {
   LINE_ORDER,
@@ -21,7 +21,7 @@ export interface GaugeStepResult {
 export function getEffectiveSpeeds(state: CombatState): { playerSpeed: number; enemySpeed: number } {
   let playerSpeed = state.playerBaseSpeed
   let enemySpeed = state.enemyBaseSpeed
-  const isJammer = state.bossRule === 'jammer'
+  const isJammer = getEffectiveBossRuleId(state) === 'jammer'
 
   for (const lineId of LINE_ORDER) {
     const beacon = state.beacons[lineId]

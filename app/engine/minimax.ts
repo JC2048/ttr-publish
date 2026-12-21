@@ -1,5 +1,6 @@
 import { advanceToNextActor } from './actionGauge'
-import { LINE_ORDER, STANDARD_LINES, type CellIndex, type PieceInstance } from './types'
+import { pickRandom } from './rng'
+import { LINE_ORDER, STANDARD_LINES, type CellIndex, type PieceInstance, type RngState } from './types'
 
 export type LightCell = 'X' | 'O' | null
 
@@ -47,6 +48,23 @@ function evaluateBoard(board: readonly LightCell[]): number {
   }
   if (board[4] === 'O') score += 4
   else if (board[4] === 'X') score -= 4
+
+  // V6 Fork Threat Weighting: penalize empty cells that would let X complete 2+ lines at once.
+  for (let i = 0; i < 9; i++) {
+    if (board[i] !== null) continue
+    let xLinesCompleted = 0
+    for (const lineId of LINE_ORDER) {
+      const cells = STANDARD_LINES[lineId]
+      if (!cells.includes(i as CellIndex)) continue
+      const others = cells.filter(c => c !== i)
+      if (others.every(c => board[c] === 'X')) {
+        xLinesCompleted += 1
+      }
+    }
+    if (xLinesCompleted >= 2) {
+      score -= 65 * (xLinesCompleted - 1)
+    }
+  }
   return score
 }
 
@@ -125,13 +143,14 @@ function minimaxGauge(
 /**
  * Speed/Action-Gauge-aware depth-limited Minimax strictly over standard 8 lines.
  * Blind to player upgrades, mechanic Charms, and mechanic Beacons.
- * Tie-break order is deterministic: cells 0 -> 8.
+ * Tie-break: uniform random via seeded PRNG when `rngState` is provided, else cells 0 -> 8.
  */
 export function chooseAiMove(
   grid: readonly (PieceInstance | null)[],
   blockedCells: readonly CellIndex[],
   depth: number,
-  gaugeOpts?: GaugeSearchOpts
+  gaugeOpts?: GaugeSearchOpts,
+  rngState?: RngState
 ): CellIndex | null {
   const board = toLightBoard(grid)
   const blocked = new Set<number>(blockedCells)
@@ -141,24 +160,59 @@ export function chooseAiMove(
   }
   if (moves.length === 0) return null
 
+  const pickTie = (candidates: CellIndex[]): CellIndex => {
+    if (candidates.length === 1 || !rngState) return candidates[0]!
+    return pickRandom(candidates, rngState) ?? candidates[0]!
+  }
+
   // Immediate win check
+  const winMoves: CellIndex[] = []
   for (const m of moves) {
     board[m] = 'O'
     if (checkWinner(board) === 'O') {
-      board[m] = null
-      return m
+      winMoves.push(m)
     }
     board[m] = null
   }
+  if (winMoves.length > 0) return pickTie(winMoves)
 
-  // Immediate block check
+  // Immediate block check (prioritize blocking Player Fork threats when multiple blocks exist)
+  const blockMoves: CellIndex[] = []
   for (const m of moves) {
     board[m] = 'X'
-    if (checkWinner(board) === 'X') {
-      board[m] = null
-      return m
+    let completed = 0
+    for (const lineId of LINE_ORDER) {
+      const [a, b, c] = STANDARD_LINES[lineId]
+      if (board[a] === 'X' && board[b] === 'X' && board[c] === 'X') {
+        completed += 1
+      }
     }
     board[m] = null
+    if (completed > 0) {
+      blockMoves.push(m)
+    }
+  }
+  if (blockMoves.length > 0) {
+    let bestForkCount = -1
+    let topBlocks: CellIndex[] = []
+    for (const m of blockMoves) {
+      board[m] = 'X'
+      let completed = 0
+      for (const lineId of LINE_ORDER) {
+        const [a, b, c] = STANDARD_LINES[lineId]
+        if (board[a] === 'X' && board[b] === 'X' && board[c] === 'X') {
+          completed += 1
+        }
+      }
+      board[m] = null
+      if (completed > bestForkCount) {
+        bestForkCount = completed
+        topBlocks = [m]
+      } else if (completed === bestForkCount) {
+        topBlocks.push(m)
+      }
+    }
+    return pickTie(topBlocks)
   }
 
   const pGauge = gaugeOpts?.playerGauge ?? 0
@@ -168,7 +222,7 @@ export function chooseAiMove(
 
   const clampedDepth = Math.max(1, Math.min(4, depth))
   let bestScore = -Infinity
-  let bestMove: CellIndex = moves[0]!
+  let bestMoves: CellIndex[] = []
   for (const m of moves) {
     board[m] = 'O'
     // Enemy just acted so its gauge resets to 0
@@ -187,10 +241,12 @@ export function chooseAiMove(
     board[m] = null
     if (score > bestScore) {
       bestScore = score
-      bestMove = m
+      bestMoves = [m]
+    } else if (score === bestScore) {
+      bestMoves.push(m)
     }
   }
-  return bestMove
+  return pickTie(bestMoves.length > 0 ? bestMoves : moves)
 }
 
 export function predictAiResponse(
@@ -198,16 +254,17 @@ export function predictAiResponse(
   blockedCells: readonly CellIndex[],
   hypotheticalPlayerCell: CellIndex,
   depth: number,
-  gaugeOpts?: GaugeSearchOpts
+  gaugeOpts?: GaugeSearchOpts,
+  rngState?: RngState
 ): CellIndex | null {
   if (grid[hypotheticalPlayerCell] !== null) return null
   const cloned = grid.slice()
   cloned[hypotheticalPlayerCell] = {
     uid: '_sim_x',
     owner: 'player',
-    baseValue: 10,
+    baseValue: 25,
     bonusBase: 0,
     bonusMult: 0
   }
-  return chooseAiMove(cloned, blockedCells, depth, gaugeOpts)
+  return chooseAiMove(cloned, blockedCells, depth, gaugeOpts, rngState)
 }

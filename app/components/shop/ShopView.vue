@@ -134,6 +134,15 @@ function onBuyOffer(offer: ShopItemOffer) {
   runStore.shopBuyOffer(offer.uid)
 }
 
+function onOfferDragStart(offer: ShopItemOffer) {
+  if (offer.kind !== 'beacon' || offer.sold || (runStore.run?.coins ?? 0) < offer.price) return
+  interaction.draggingShopBeaconOfferUid.value = offer.uid
+}
+
+function onOfferDragEnd() {
+  interaction.draggingShopBeaconOfferUid.value = null
+}
+
 function installBeaconOnSlot(lineId: LineId) {
   if (shop.value?.pendingBeaconDefId) {
     runStore.shopInstallPendingBeacon(lineId)
@@ -202,9 +211,10 @@ onMounted(() => {
       v-else-if="pendingBeaconDef || pendingBeaconOfferUid"
       class="shrink-0 bg-indigo-950/70 border-y border-indigo-400/50 px-4 py-1.5 text-xs text-indigo-200 flex items-center justify-center gap-2"
     >
-      <span>All Beacon slots full — pick a line to replace{{ pendingBeaconDef ? ` with ${pendingBeaconDef.name}` : '' }}:</span>
+      <UIcon name="i-material-symbols-touch-app" class="text-base text-indigo-300" />
+      <span>Click an empty Beacon slot on the board to install{{ pendingBeaconDef ? ` ${pendingBeaconDef.name}` : '' }}:</span>
       <UButton
-        v-for="lineId in LINE_ORDER"
+        v-for="lineId in LINE_ORDER.filter(l => !runStore.run?.beacons[l])"
         :key="lineId"
         size="xs"
         color="neutral"
@@ -236,8 +246,15 @@ onMounted(() => {
 
       <!-- Center: Coins & Reroll (Top) -> Shelves -> Boss Info & Next Stage (Bottom) -->
       <div class="flex-1 min-w-0 flex flex-col gap-2.5 max-w-lg items-center">
-        <!-- Top of Shop: Coins & Reroll -->
+        <!-- Top of Shop: Player HP, Coins & Reroll -->
         <div class="w-full flex items-center justify-center gap-3">
+          <div class="rounded-xl border border-emerald-500/50 bg-emerald-950/25 px-3.5 py-1.5 flex items-center gap-2 shadow">
+            <UIcon name="i-material-symbols-favorite" class="text-sm text-emerald-400" />
+            <span class="text-base font-black text-emerald-300 tabular-nums">
+              {{ runStore.run?.playerHp ?? 0 }} / {{ runStore.run?.playerMaxHp ?? 10 }}
+            </span>
+          </div>
+
           <div
             ref="coinsBoxRef"
             class="rounded-xl border border-amber-400/60 bg-amber-950/30 px-4 py-1.5 flex items-center gap-3 shadow"
@@ -272,6 +289,8 @@ onMounted(() => {
                 :key="offer.uid"
                 @pointerenter="onOfferEnter(offer)"
                 @pointerleave="interaction.setShopHoveredKind(null)"
+                @dragstart="onOfferDragStart(offer)"
+                @dragend="onOfferDragEnd"
                 @click="onBuyOffer(offer)"
               >
                 <CommonAppIcon
@@ -282,6 +301,7 @@ onMounted(() => {
                   :description="getOfferMeta(offer).description"
                   :item-tag="offer.charmTag ?? offer.beaconTag"
                   :price="offer.price"
+                  :draggable="offer.kind === 'beacon' && (runStore.run?.coins ?? 0) >= offer.price"
                   :disabled="(runStore.run?.coins ?? 0) < offer.price"
                   size="lg"
                 />

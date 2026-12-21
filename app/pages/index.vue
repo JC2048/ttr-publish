@@ -106,7 +106,7 @@ function onKeyDown(ev: KeyboardEvent) {
     } else if (run.phase === 'ROUND_CLEAR' && !playbackStore.isPlaying) {
       ev.preventDefault()
       runStore.proceedFromRoundClear()
-    } else if (run.phase === 'SHOP' && !run.shop?.pendingTileDefId) {
+    } else if (run.phase === 'SHOP' && !run.shop?.pendingTileDefId && !run.shop?.pendingBeaconDefId) {
       ev.preventDefault()
       runStore.shopNextRound()
     }
@@ -194,7 +194,10 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- TITLE -->
-    <ModalsTitleScreen v-if="!runStore.run || runStore.run.phase === 'TITLE'" />
+    <ModalsTitleScreen
+      v-if="!runStore.run || runStore.run.phase === 'TITLE'"
+      @open-options="optionsOpen = true"
+    />
 
     <!-- ROUND PREP -->
     <ModalsRoundPrepView

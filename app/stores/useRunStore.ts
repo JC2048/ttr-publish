@@ -21,7 +21,8 @@ import {
   rerollShop,
   sellBeacon as engineSellBeacon,
   sellOwnedItem,
-  skipPack
+  skipPack,
+  useTrickInShop as engineUseTrickInShop
 } from '~/engine/shopGenerator'
 import {
   beginRoundCombat,
@@ -267,7 +268,11 @@ export const useRunStore = defineStore('run', () => {
       if (run.value?.phase === 'ROUND_CLEAR' && run.value.lastRoundClear?.isBossRound) {
         checkpointIfStable()
       }
-      await playbackStore.enqueue(aiRes.events, snap)
+      const isSimpleAiPlacement =
+        run.value?.phase === 'COMBAT'
+        && run.value.combat?.subPhase === 'PLAYER_INPUT'
+        && !aiRes.events.some(e => e.type === 'BOARD_WIPED' || e.type === 'ROUND_ENDED' || e.type === 'PLAYER_DAMAGED')
+      await playbackStore.enqueue(aiRes.events, snap, { allowEarlyInput: isSimpleAiPlacement })
       const after = run.value
       if (!after || after.phase !== 'COMBAT') {
         if (after && after.phase === 'RUN_DEFEAT') {
@@ -280,7 +285,11 @@ export const useRunStore = defineStore('run', () => {
   }
 
   async function playPieceOnCell(targetCell: CellIndex) {
-    if (!run.value?.combat || playbackStore.isPlaying) return
+    if (!run.value?.combat) return
+    if (playbackStore.isPlaying) {
+      if (!playbackStore.allowEarlyInput) return
+      playbackStore.skipCurrentPlayback()
+    }
     const sel = interaction.selectedPiece.value
     if (!sel) return
 
@@ -320,7 +329,34 @@ export const useRunStore = defineStore('run', () => {
   }
 
   async function activateTrick(trickUid: string, target?: TrickTargetPayload) {
-    if (!run.value?.combat || playbackStore.isPlaying) return
+    if (!run.value) return
+    if (run.value.phase === 'SHOP') {
+      const trickRef = run.value.tricks.find(t => t.uid === trickUid)
+      const res = engineUseTrickInShop(run.value, trickUid, target)
+      if (!res.ok) {
+        setError(res.error ?? 'Trick failed')
+        return
+      }
+      if (trickRef) {
+        metaStore.discoverItem('tricks', trickRef.defId)
+        metaStore.incrementItemUsage('tricks', trickRef.defId)
+      }
+      interaction.cancelTrick()
+      interaction.clearSelection()
+      if (typeof target?.cell === 'number') {
+        playbackStore.triggerTileTransform(target.cell)
+      }
+      if (target?.pieceUid) {
+        playbackStore.triggerHandPieceTransform(target.pieceUid)
+      }
+      checkpointIfStable()
+      return
+    }
+    if (!run.value.combat) return
+    if (playbackStore.isPlaying) {
+      if (!playbackStore.allowEarlyInput) return
+      playbackStore.skipCurrentPlayback()
+    }
     const trickRef = run.value.combat.tricks.find(t => t.uid === trickUid)
     const snap = snapshotCombatForPlayback(run.value.combat)
     const res = engineUseTrick(run.value, trickUid, target)

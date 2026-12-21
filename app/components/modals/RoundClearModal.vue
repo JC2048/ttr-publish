@@ -38,6 +38,10 @@ const summary = computed(() => runStore.run?.lastRoundClear ?? null)
           <span class="text-slate-400">Interest (1c per 5c, max 5c)</span>
           <span class="font-bold text-amber-400">+{{ summary.interestReward }}c</span>
         </div>
+        <div v-if="summary.sessionBonusReward > 0" class="flex justify-between">
+          <span class="text-slate-400">Speed Bonus (Scoring Sessions)</span>
+          <span class="font-bold text-amber-400">+{{ summary.sessionBonusReward }}c</span>
+        </div>
         <div v-if="summary.bonusReward > 0" class="flex justify-between">
           <span class="text-slate-400">Boss Bonus</span>
           <span class="font-bold text-amber-400">+{{ summary.bonusReward }}c</span>

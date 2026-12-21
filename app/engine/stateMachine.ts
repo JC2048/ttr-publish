@@ -183,7 +183,7 @@ export function completeRoundClear(run: RunState): { ok: boolean; error?: string
       Math.floor(Math.max(0, run.coins) / interestStep)
     )
     summary.interestReward = postUpkeepInterest
-    summary.totalReward = summary.baseReward + summary.interestReward + summary.bonusReward
+    summary.totalReward = summary.baseReward + summary.interestReward + (summary.sessionBonusReward ?? 0) + summary.bonusReward
     run.coins += summary.totalReward
     run.mostCoinsHeld = Math.max(run.mostCoinsHeld, run.coins)
   }

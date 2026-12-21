@@ -1,5 +1,5 @@
 import type { GameConfig } from './config'
-import { getBeaconDef, getCharmDef, type TrickDef } from './factories'
+import { getBeaconDef, getBossRuleDef, getCharmDef, type TrickDef } from './factories'
 import type {
   CellIndex,
   CombatState,
@@ -147,7 +147,7 @@ export function createPieceInstance(opts: {
   return {
     uid: opts.uid,
     owner: opts.owner ?? 'player',
-    baseValue: opts.baseValue ?? 10,
+    baseValue: opts.baseValue ?? 25,
     bonusBase: 0,
     bonusMult: 0,
     ...(opts.isAnchor ? { isAnchor: true } : {}),
@@ -187,8 +187,131 @@ export function isCharmActive(state: CombatState, charmUid: string): boolean {
   return true
 }
 
+export function getEffectiveBossRuleId(state: CombatState): string | null {
+  if (!state.bossRule) return null
+  if (hasActiveCharm(state, 'hecklers_mask')) {
+    const def = getBossRuleDef(state.bossRule)
+    if (def?.bossClass === 'minor') return null
+  }
+  return state.bossRule
+}
+
+export function tryNegateBossSealCrackLock(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  events: GameEvent[],
+  reason: string
+): boolean {
+  if (state.censorsSealUsedThisRound) return false
+  const seal = state.charms.find(
+    c => isCharmActive(state, c.uid) && getCharmDef(c.defId)?.negatesBossSealCrackLock
+  )
+  if (!seal) return false
+  state.censorsSealUsedThisRound = true
+  addCoins(state, 3, events, "Censor's Seal")
+  events.push({
+    type: 'TRIGGER_BADGE',
+    source: "Censor's Seal",
+    label: `Negated ${reason}`,
+    tone: 'coins',
+    value: 3
+  })
+  return true
+}
+
+export function notifyEnemyRemovedUnscored(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  events: GameEvent[]
+): void {
+  const ctx = { run, state, config, rngState: run.rngState, events }
+  for (const charm of state.charms) {
+    if (!isCharmActive(state, charm.uid)) continue
+    getCharmDef(charm.defId)?.onEnemyRemovedUnscored?.(ctx, charm)
+  }
+}
+
+export function notifyGlassShattered(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  events: GameEvent[]
+): void {
+  const ctx = { run, state, config, rngState: run.rngState, events }
+  for (const charm of state.charms) {
+    if (!isCharmActive(state, charm.uid)) continue
+    getCharmDef(charm.defId)?.onGlassShattered?.(ctx, charm)
+  }
+}
+
 export function hasActiveCharm(state: CombatState, defId: string): boolean {
   return state.charms.some(c => c.defId === defId && isCharmActive(state, c.uid))
+}
+
+export function getDiscardCap(state: { charms: { defId: string; uid: string; brittleRoundsLeft?: number }[]; lockedCharmUids?: string[] }, config: GameConfig): number {
+  const locked = state.lockedCharmUids ?? []
+  let bonus = 0
+  for (const c of state.charms) {
+    if (locked.includes(c.uid)) continue
+    if (typeof c.brittleRoundsLeft === 'number' && c.brittleRoundsLeft <= 0) continue
+    const def = getCharmDef(c.defId)
+    if (def?.discardBonus) bonus += def.discardBonus
+  }
+  return config.baseDiscardsPerRound + bonus
+}
+
+export function getCombinedOwnedSellValue(
+  state: { charms: OwnedItemState[]; beacons: Record<LineId, OwnedItemState | null> },
+  config: GameConfig
+): number {
+  let total = 0
+  for (const c of state.charms) {
+    total += getSellValueForCharm(c, config)
+  }
+  for (const key of Object.keys(state.beacons) as LineId[]) {
+    const b = state.beacons[key]
+    if (b) total += getSellValueForBeacon(b, config)
+  }
+  return total
+}
+
+export function countPermanentMaterial(
+  run: RunState,
+  target: MaterialId
+): number {
+  const list = run.combat
+    ? [
+        ...run.combat.drawPile,
+        ...run.combat.discardPile,
+        ...run.combat.hand.filter((p): p is PieceInstance => p !== null),
+        ...run.combat.grid.filter((p): p is PieceInstance => p !== null && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+      ]
+    : run.permanentBag
+  return list.filter(p => getMaterialMatches(p, [target])).length
+}
+
+export function getConnectedCopperTileCells(state: CombatState, startCell: CellIndex): CellIndex[] {
+  const visited = new Set<number>([startCell])
+  const queue: CellIndex[] = [startCell]
+  const result: CellIndex[] = []
+  while (queue.length > 0) {
+    const cur = queue.shift()!
+    for (const next of getOrthogonalNeighbors(cur)) {
+      if (visited.has(next)) continue
+      const p = state.grid[next]
+      if (!p || p.owner !== 'player') continue
+      if (!getMaterialMatches(p, ['copper'])) continue
+      visited.add(next)
+      queue.push(next)
+      if (state.tiles[next] !== null) {
+        result.push(next)
+      }
+    }
+  }
+  result.sort((a, b) => a - b)
+  return result
 }
 
 export function getVolatileTrayCap(state: { charms: { defId: string; uid: string; brittleRoundsLeft?: number }[]; lockedCharmUids?: string[] }, config: GameConfig): number {
@@ -226,7 +349,7 @@ export function addCoins(
   allowInFatigue = false
 ): number {
   if (amount === 0) return 0
-  if (amount > 0 && state.bossRule === 'taxman') {
+  if (amount > 0 && getEffectiveBossRuleId(state) === 'taxman') {
     events.push({ type: 'BOSS_EVENT', bossRule: 'taxman', message: `${source}: $0 (Taxman)` })
     return 0
   }

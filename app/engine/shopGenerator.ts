@@ -43,6 +43,7 @@ import {
   type ShopItemOffer,
   type ShopPackOffer,
   type ShopState,
+  type TrickTargetPayload,
   type VolatileId
 } from './types'
 
@@ -92,14 +93,21 @@ export function getShopRerollCost(run: RunState): number {
   return base + used * config.economy.rerollIncrement
 }
 
-function pickOfferForKind(run: RunState, kind: 'charm' | 'beacon', forceRare: boolean): ShopItemOffer | null {
+function pickOfferForKind(
+  run: RunState,
+  kind: 'charm' | 'beacon',
+  forceRare: boolean,
+  excludedCharmIds?: ReadonlySet<string>
+): ShopItemOffer | null {
   const targetRarity = rollRarity(run, forceRare)
   const config = getEffectiveConfig(run.difficultyTier)
 
   if (kind === 'charm') {
     const ownedIds = new Set(run.charms.map(c => c.defId))
     const all = Array.from(charmRegistry.values()).filter(d =>
-      !ownedIds.has(d.id) && (config.useAnchorX || d.id !== 'twin_lens')
+      !ownedIds.has(d.id)
+      && !excludedCharmIds?.has(d.id)
+      && (config.useAnchorX || d.id !== 'twin_lens')
     )
     const pool = all.filter(d => d.rarity === targetRarity)
     const def = pickRandom(pool.length > 0 ? pool : all, run.rngState)
@@ -163,11 +171,15 @@ function populateShopOffers(run: RunState, guaranteeRare = false): { itemOffers:
   const config = getEffectiveConfig(run.difficultyTier)
   const totalSlots = config.shop.charmBeaconSlots + run.wholesaleBonusSlots
   const itemOffers: ShopItemOffer[] = []
+  const rolledCharmIds = new Set<string>()
 
   for (let i = 0; i < totalSlots; i++) {
     const kind: 'charm' | 'beacon' = i % 2 === 0 ? 'charm' : 'beacon'
-    const offer = pickOfferForKind(run, kind, guaranteeRare && i === 0)
-    if (offer) itemOffers.push(offer)
+    const offer = pickOfferForKind(run, kind, guaranteeRare && i === 0, rolledCharmIds)
+    if (offer) {
+      if (offer.kind === 'charm') rolledCharmIds.add(offer.defId)
+      itemOffers.push(offer)
+    }
   }
 
   // Tricks shelf (two-step roll)
@@ -239,9 +251,13 @@ export function rerollShop(run: RunState): { ok: boolean; error?: string } {
   if (run.shop.openPack) return { ok: false, error: 'Close open pack first' }
   const cost = getShopRerollCost(run)
   if (run.coins < cost) return { ok: false, error: 'Not enough coins' }
+  const config = getEffectiveConfig(run.difficultyTier)
   run.coins -= cost
   run.coinsSpent += cost
   run.shop.rerollsUsed += 1
+  for (const charm of run.charms) {
+    getCharmDef(charm.defId)?.onShopReroll?.({ run, config, rngState: run.rngState, item: charm })
+  }
   const fresh = populateShopOffers(run, false)
   run.shop.itemOffers = fresh.itemOffers
   return { ok: true }
@@ -298,22 +314,34 @@ export function buyShopOffer(
     const def = getBeaconDef(offer.defId)
     if (!def) return { ok: false, error: 'Unknown beacon' }
     // V5 Rule 6C: Beacons cannot overwrite existing Beacons. Only empty slots are valid.
-    const emptyLine = LINE_ORDER.find(l => run.beacons[l] === null)
-    const targetLine = opts?.targetBeaconLine ?? emptyLine
-    if (!targetLine || run.beacons[targetLine] !== null) {
+    const hasEmpty = LINE_ORDER.some(l => run.beacons[l] === null)
+    if (!hasEmpty) {
       return { ok: false, error: 'All Beacon slots full — sell a Beacon first' }
     }
+    if (opts?.targetBeaconLine) {
+      if (run.beacons[opts.targetBeaconLine] !== null) {
+        return { ok: false, error: 'Target Beacon slot is occupied — sell it first' }
+      }
+      run.coins -= offer.price
+      run.coinsSpent += offer.price
+      offer.sold = true
+      run.shop.purchasesMade += 1
+      run.beacons[opts.targetBeaconLine] = {
+        uid: createUid(run, 'beacon'),
+        defId: def.id,
+        paidCost: offer.price,
+        ...(offer.beaconTag ? { beaconTag: offer.beaconTag } : {}),
+        runtime: def.initRuntime ? def.initRuntime() : {}
+      }
+      return { ok: true }
+    }
+    // V6 UX #5: Enter direct perimeter slot picker after purchase.
     run.coins -= offer.price
     run.coinsSpent += offer.price
     offer.sold = true
     run.shop.purchasesMade += 1
-    run.beacons[targetLine] = {
-      uid: createUid(run, 'beacon'),
-      defId: def.id,
-      paidCost: offer.price,
-      ...(offer.beaconTag ? { beaconTag: offer.beaconTag } : {}),
-      runtime: def.initRuntime ? def.initRuntime() : {}
-    }
+    run.shop.pendingBeaconDefId = def.id
+    run.shop.pendingBeaconTag = offer.beaconTag ?? null
     return { ok: true }
   }
 
@@ -356,7 +384,9 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
       })
     }
   } else if (pack.packKind === 'volatile') {
-    const mats = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'material' && !u.volatileOnly)
+    const mats = Array.from(pieceUpgradeRegistry.values()).filter(
+      u => u.slot === 'material' && !u.volatileOnly && !u.excludeFromVolatile
+    )
     const engs = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'engraving' && !u.volatileOnly)
     const vols = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'volatile')
     for (let i = 0; i < config.shop.packOfferCount; i++) {
@@ -456,6 +486,11 @@ export function pickPackOption(
   if (opt.kind === 'new_permanent_piece') {
     if (!opt.piece) return { ok: false, error: 'Missing permanent piece' }
     run.permanentBag.push(opt.piece)
+    if (opt.piece.engraving) {
+      for (const charm of run.charms) {
+        getCharmDef(charm.defId)?.onEngravingApplied?.({ run, state: null, item: charm })
+      }
+    }
   } else if (opt.kind === 'volatile_piece') {
     if (!opt.piece) return { ok: false, error: 'Missing volatile piece' }
     const cap = getVolatileTrayCap({ charms: run.charms }, config)
@@ -463,6 +498,11 @@ export function pickPackOption(
       return { ok: false, error: 'Volatile Tray is full' }
     }
     run.volatileTray.push(opt.piece)
+    if (opt.piece.engraving) {
+      for (const charm of run.charms) {
+        getCharmDef(charm.defId)?.onEngravingApplied?.({ run, state: null, item: charm })
+      }
+    }
   } else if (opt.kind === 'tile') {
     if (typeof target?.cell !== 'number') {
       run.shop.pendingTileDefId = opt.defId
@@ -480,14 +520,21 @@ export function pickPackOption(
   } else if (opt.kind === 'beacon') {
     const def = getBeaconDef(opt.defId)
     if (!def) return { ok: false, error: 'Unknown beacon' }
-    const emptyLine = LINE_ORDER.find(l => run.beacons[l] === null)
-    const targetLine = (target?.targetBeaconLine && run.beacons[target.targetBeaconLine] === null)
-      ? target.targetBeaconLine
-      : emptyLine
-    if (!targetLine) {
+    const hasEmpty = LINE_ORDER.some(l => run.beacons[l] === null)
+    if (!hasEmpty) {
       return { ok: false, error: 'All Beacon slots full — sell a Beacon first' }
     }
-    run.beacons[targetLine] = {
+    if (!target?.targetBeaconLine) {
+      run.shop.pendingBeaconDefId = opt.defId
+      run.shop.pendingBeaconTag = opt.beaconTag ?? null
+      run.shop.openPack = null
+      run.phase = 'SHOP'
+      return { ok: true }
+    }
+    if (run.beacons[target.targetBeaconLine] !== null) {
+      return { ok: false, error: 'Target Beacon slot is occupied — sell it first' }
+    }
+    run.beacons[target.targetBeaconLine] = {
       uid: createUid(run, 'beacon'),
       defId: def.id,
       paidCost: def.cost,
@@ -530,6 +577,36 @@ export function installPendingTile(run: RunState, cell: CellIndex): { ok: boolea
     runtime: def.initRuntime ? def.initRuntime() : {}
   }
   run.shop.pendingTileDefId = null
+  return { ok: true }
+}
+
+export function useTrickInShop(
+  run: RunState,
+  trickUid: string,
+  target?: TrickTargetPayload
+): { ok: boolean; error?: string } {
+  if (run.phase !== 'SHOP' || !run.shop) {
+    return { ok: false, error: 'Not in shop' }
+  }
+  const idx = run.tricks.findIndex(t => t.uid === trickUid)
+  if (idx < 0) return { ok: false, error: 'Trick not found' }
+  const trick = run.tricks[idx]!
+  const def = getTrickDef(trick.defId)
+  if (!def) return { ok: false, error: 'Unknown trick' }
+  if (!def.usableInShop || !def.executeInShop) {
+    return { ok: false, error: `${def.name} can only be used in Combat` }
+  }
+  const can = def.canUse(run, target)
+  if (!can.ok) return { ok: false, error: can.reason ?? 'Cannot use trick' }
+  const res = def.executeInShop(run, target)
+  if (!res.ok) return res
+  run.tricks.splice(idx, 1)
+  run.tricksPlayed += 1
+  for (const charm of run.charms) {
+    if (def.trickGroup === 'engraving_imbue') {
+      getCharmDef(charm.defId)?.onEngravingApplied?.({ run, state: null, item: charm })
+    }
+  }
   return { ok: true }
 }
 

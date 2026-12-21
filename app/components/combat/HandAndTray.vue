@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { buildPieceTooltip, buildTrickTooltip } from '~/composables/usePieceTooltip'
-import { getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
+import { getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
 import { getTrickDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
@@ -46,6 +46,15 @@ const tricks = computed<OwnedItemState[]>(() =>
   runStore.run?.combat?.tricks ?? runStore.run?.tricks ?? []
 )
 const discardsRemaining = computed(() => runStore.run?.combat?.discardsRemaining ?? 0)
+const discardCap = computed(() => {
+  const c = runStore.run?.combat
+  if (c) return getDiscardCap(c, runStore.effectiveConfig)
+  return getDiscardCap({ charms: runStore.run?.charms ?? [] }, runStore.effectiveConfig)
+})
+const miserActive = computed(() => {
+  const c = runStore.run?.combat
+  return c ? getEffectiveBossRuleId(c) === 'miser' : false
+})
 const bagCount = computed(() => {
   const c = runStore.run?.combat
   if (c) return c.drawPile.length + c.discardPile.length
@@ -156,7 +165,8 @@ function trickMeta(item: OwnedItemState) {
   const selectedHandUid = interaction.selectedPiece.value?.source === 'hand'
     ? interaction.selectedPiece.value.uid
     : undefined
-  const canUse = props.mode === 'combat' && runStore.run
+  const allowedInCurrentMode = props.mode === 'combat' || (props.mode === 'shop' && Boolean(def?.usableInShop))
+  const canUse = allowedInCurrentMode && runStore.run
     ? (isImbue
         ? (selectedHandUid ? def?.canUse(runStore.run, { pieceUid: selectedHandUid }) : { ok: false })
         : def?.canUse(runStore.run))
@@ -255,16 +265,18 @@ function onGlobalPointerUp(ev: PointerEvent) {
     return
   }
 
-  // Short click selects piece (works for Volatiles in Shop too so Sell button appears!)
-  if (props.mode === 'combat' || snap.source === 'volatile') {
-    interaction.selectPiece(snap.source, snap.uid)
-  }
+  // Short click selects piece (works in Shop too for Sample Hand Imbue Tricks & Volatile Sell button!)
+  interaction.selectPiece(snap.source, snap.uid)
 }
 
 function onPiecePointerDown(source: 'hand' | 'volatile', piece: PieceInstance, ev: PointerEvent) {
-  if (ev.button !== 0 || playbackStore.isPlaying) return
+  if (ev.button !== 0) return
+  if (playbackStore.isPlaying && !playbackStore.allowEarlyInput) return
   if (props.mode === 'shop') {
-    if (source !== 'volatile') return
+    if (source === 'hand') {
+      interaction.selectPiece('hand', piece.uid)
+      return
+    }
     interaction.beginPieceDrag(source, piece.uid, ev.clientX, ev.clientY)
     window.addEventListener('pointermove', onGlobalPointerMove)
     window.addEventListener('pointerup', onGlobalPointerUp)
@@ -304,7 +316,8 @@ function onTrickPointerUp(ev: PointerEvent) {
 }
 
 function onTrickPointerDown(item: OwnedItemState, ev: PointerEvent) {
-  if (ev.button !== 0 || playbackStore.isPlaying) return
+  if (ev.button !== 0) return
+  if (playbackStore.isPlaying && !playbackStore.allowEarlyInput) return
   if (props.mode === 'combat' && runStore.run?.combat?.subPhase !== 'PLAYER_INPUT') return
   const meta = trickMeta(item)
   interaction.beginTrickDrag(item.uid, item.defId, meta.name, meta.sellValue, ev.clientX, ev.clientY)
@@ -314,9 +327,11 @@ function onTrickPointerDown(item: OwnedItemState, ev: PointerEvent) {
 
 function useSelectedTrick() {
   const item = activeTrickItem.value
-  if (!item || props.mode !== 'combat' || !runStore.run?.combat) return
+  if (!item || !runStore.run) return
   const def = getTrickDef(item.defId)
   if (!def) return
+  if (props.mode === 'shop' && !def.usableInShop) return
+  if (props.mode === 'combat' && !runStore.run.combat) return
   interaction.selectedTrickUid.value = null
   if (def.targetMode === 'HAND_PIECE') {
     const sel = interaction.selectedPiece.value
@@ -488,11 +503,11 @@ onBeforeUnmount(() => {
           color="warning"
           variant="soft"
           icon="i-material-symbols-refresh"
-          :disabled="discardsRemaining <= 0 || runStore.run?.combat?.bossRule === 'miser' || playbackStore.isPlaying || runStore.run?.combat?.subPhase !== 'PLAYER_INPUT'"
+          :disabled="discardsRemaining <= 0 || miserActive || (playbackStore.isPlaying && !playbackStore.allowEarlyInput) || runStore.run?.combat?.subPhase !== 'PLAYER_INPUT'"
           class="justify-center font-bold"
           @click="runStore.discardAllHandAction()"
         >
-          Discard {{ discardsRemaining }}/{{ runStore.effectiveConfig.baseDiscardsPerRound }}
+          Discard {{ discardsRemaining }}/{{ discardCap }}
         </UButton>
         <UButton
           size="xs"

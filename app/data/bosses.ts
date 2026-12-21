@@ -1,3 +1,4 @@
+import { tryNegateBossSealCrackLock } from '../engine/effects'
 import { defineBossRule } from '../engine/factories'
 import { pickRandom } from '../engine/rng'
 
@@ -18,6 +19,7 @@ export const BOSS_RULES = [
       iconColorClass: 'text-red-300'
     },
     onCombatStart(ctx) {
+      if (tryNegateBossSealCrackLock(ctx.run, ctx.state, ctx.config, ctx.events, 'Seal')) return
       ctx.state.sealedCells = [4]
       ctx.events.push({ type: 'BOSS_EVENT', bossRule: 'gatekeeper', message: 'Center (4) sealed until 1st clear!', cell: 4 })
     }
@@ -194,6 +196,7 @@ export const BOSS_RULES = [
         .filter(c => ctx.state.grid[c] === null && !ctx.state.crackedCells.includes(c))
       const picked = pickRandom(candidates, ctx.rngState)
       if (picked !== null) {
+        if (tryNegateBossSealCrackLock(ctx.run, ctx.state, ctx.config, ctx.events, 'Crack')) return
         ctx.state.crackedCells.push(picked)
         ctx.events.push({ type: 'BOSS_EVENT', bossRule: 'fracture', message: `Cell ${picked} cracked until Wipe`, cell: picked })
       }
