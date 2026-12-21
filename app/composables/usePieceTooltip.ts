@@ -1,0 +1,161 @@
+import { getPieceUpgrade, type TrickDef } from '~/engine/factories'
+import type { PieceInstance, VisualToken } from '~/engine/types'
+
+export interface TooltipSection {
+  title: string
+  tag?: string
+  headerClass: string
+  description: string
+}
+
+export interface PieceTooltipMeta {
+  name: string
+  category: string
+  description: string
+  sections: TooltipSection[]
+  liveValue?: string
+  visual: VisualToken
+}
+
+export function buildTrickTooltip(def: TrickDef): {
+  name: string
+  category: string
+  description: string
+  sections?: TooltipSection[]
+  visual: VisualToken
+} {
+  return {
+    name: def.name,
+    category: def.category,
+    description: def.description,
+    visual: def.visual
+  }
+}
+
+export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
+  if (piece.owner === 'enemy') {
+    return {
+      name: 'Enemy O',
+      category: 'Opponent',
+      description: 'Completes standard lines to deal {dmg:1 HP} damage.',
+      sections: [
+        {
+          title: 'Enemy O',
+          tag: 'Opponent',
+          headerClass: 'text-red-400',
+          description: 'Completes standard lines to deal {dmg:1 HP} damage.'
+        }
+      ],
+      visual: {
+        icon: 'i-material-symbols-radio-button-unchecked',
+        bgClass: 'bg-red-950/60',
+        borderClass: 'border-red-500',
+        iconColorClass: 'text-red-500'
+      }
+    }
+  }
+
+  if (piece.isAnchor) {
+    return {
+      name: 'Anchor X*',
+      category: 'Opening Anchor',
+      description: 'Starts on the board ({base:+10 Base}). Clears when scored or Wiped.',
+      sections: [
+        {
+          title: 'Anchor X*',
+          tag: 'Opening',
+          headerClass: 'text-amber-300',
+          description: 'Starts on the board ({base:+10 Base}). Clears when scored or Wiped.'
+        }
+      ],
+      visual: {
+        icon: 'i-material-symbols-anchor',
+        bgClass: 'bg-indigo-900',
+        borderClass: 'border-amber-400',
+        iconColorClass: 'text-amber-400'
+      }
+    }
+  }
+
+  const vol = getPieceUpgrade(piece.volatileTrait)
+  const eng = getPieceUpgrade(piece.engraving)
+  const mat = getPieceUpgrade(piece.tempMaterial ?? piece.material)
+
+  const parts = [vol?.name, eng?.name, mat?.name].filter(Boolean)
+  const descParts = [vol?.description, eng?.description, mat?.description].filter(Boolean)
+  const totalBase = piece.baseValue + piece.bonusBase
+
+  const sections: TooltipSection[] = []
+
+  if (vol) {
+    sections.push({
+      title: vol.name,
+      tag: 'Volatile',
+      headerClass: vol.visual.iconColorClass || 'text-orange-300',
+      description: vol.description
+    })
+  }
+  if (eng) {
+    sections.push({
+      title: eng.name,
+      tag: 'Engraving',
+      headerClass: eng.visual.iconColorClass || 'text-sky-300',
+      description: eng.description
+    })
+  }
+  if (mat) {
+    sections.push({
+      title: mat.name,
+      tag: 'Material',
+      headerClass: mat.visual.iconColorClass || 'text-amber-300',
+      description: mat.description
+    })
+  }
+  if (piece.isVolatile) {
+    sections.push({
+      title: 'Volatile',
+      headerClass: 'text-orange-400',
+      description: 'Single-use piece from the Volatile Tray. Destroyed when cleared or Wiped.'
+    })
+  }
+
+  if (sections.length === 0) {
+    sections.push({
+      title: 'Plain X',
+      tag: 'Base',
+      headerClass: 'text-slate-100',
+      description: `Standard mark ({base:+${totalBase} Base}).`
+    })
+  } else if (piece.bonusBase > 0 || piece.bonusMult > 0) {
+    const bonuses: string[] = []
+    if (piece.bonusBase > 0) bonuses.push(`{base:+${piece.bonusBase} Base}`)
+    if (piece.bonusMult > 0) bonuses.push(`{mult:+${piece.bonusMult} Mult}`)
+    sections.push({
+      title: 'Grown Bonus',
+      headerClass: 'text-emerald-300',
+      description: `Permanent stats: ${bonuses.join(' · ')}.`
+    })
+  }
+
+  return {
+    name: parts.length > 0 ? parts.join(' ') : 'Plain X',
+    category: piece.isVolatile ? 'Volatile Piece' : 'Permanent Piece',
+    description: descParts.length > 0
+      ? descParts.join(' · ')
+      : `Standard mark ({base:+${totalBase} Base}).`,
+    sections,
+    liveValue: piece.bonusMult > 0 ? `+${piece.bonusMult}×` : (piece.bonusBase > 0 ? `+${piece.bonusBase}` : undefined),
+    visual: {
+      icon: eng?.visual.icon ?? vol?.visual.icon ?? 'i-material-symbols-close',
+      bgClass: mat?.visual.bgClass ?? 'bg-slate-800',
+      borderClass: piece.isVolatile ? 'border-orange-400 border-dashed' : (mat?.visual.borderClass ?? 'border-slate-300'),
+      // Engraving symbols use their own distinct color independently of Material color.
+      iconColorClass: eng?.visual.iconColorClass ?? vol?.visual.iconColorClass ?? mat?.visual.iconColorClass ?? 'text-slate-50',
+      badgeColorClass: piece.bonusMult > 0 ? 'text-rose-500' : (piece.bonusBase > 0 ? 'text-sky-400' : 'text-slate-100')
+    }
+  }
+}
+
+export function usePieceTooltip() {
+  return { buildPieceTooltip }
+}

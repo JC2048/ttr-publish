@@ -1,0 +1,144 @@
+<script setup lang="ts">
+import { animate, createScope, spring } from 'animejs'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { getEffectiveSpeeds, predictNextActors } from '~/engine/actionGauge'
+import { usePlaybackStore } from '~/stores/usePlaybackStore'
+import { useRunStore } from '~/stores/useRunStore'
+
+const runStore = useRunStore()
+const playbackStore = usePlaybackStore()
+const rootRef = ref<HTMLElement | null>(null)
+const playerRowRef = ref<HTMLElement | null>(null)
+const enemyRowRef = ref<HTMLElement | null>(null)
+const playerBarRef = ref<HTMLElement | null>(null)
+const enemyBarRef = ref<HTMLElement | null>(null)
+const firstBadgeRef = ref<HTMLElement | null>(null)
+let scope: ReturnType<typeof createScope> | null = null
+
+const combat = computed(() => runStore.run?.combat ?? null)
+const playerGauge = computed(() => Math.round(playbackStore.displayPlayerGauge ?? combat.value?.playerGauge ?? 0))
+const enemyGauge = computed(() => Math.round(playbackStore.displayEnemyGauge ?? combat.value?.enemyGauge ?? 0))
+const speeds = computed(() =>
+  combat.value ? getEffectiveSpeeds(combat.value) : { playerSpeed: 100, enemySpeed: 50 }
+)
+const next3 = computed(() =>
+  combat.value ? predictNextActors(combat.value, 3) : (['player', 'player', 'enemy'] as const)
+)
+
+function animateBars() {
+  if (playerBarRef.value) {
+    animate(playerBarRef.value, {
+      width: `${Math.min(100, Math.max(0, playerGauge.value))}%`,
+      ease: 'outQuart',
+      duration: 240
+    })
+  }
+  if (enemyBarRef.value) {
+    animate(enemyBarRef.value, {
+      width: `${Math.min(100, Math.max(0, enemyGauge.value))}%`,
+      ease: 'outQuart',
+      duration: 240
+    })
+  }
+  if (firstBadgeRef.value) {
+    animate(firstBadgeRef.value, {
+      scale: [1, 1.18, 1],
+      duration: 240,
+      ease: 'outQuart'
+    })
+  }
+}
+
+watch([playerGauge, enemyGauge, () => combat.value?.subPhase], () => {
+  animateBars()
+})
+
+watch(() => playbackStore.playerGaugePunchSeq, () => {
+  if (!playerRowRef.value) return
+  animate(playerRowRef.value, {
+    scale: [1, 1.03, 1],
+    duration: 320,
+    ease: spring({ stiffness: 360, damping: 14 })
+  })
+})
+
+watch(() => playbackStore.enemyGaugePunchSeq, () => {
+  if (!enemyRowRef.value) return
+  animate(enemyRowRef.value, {
+    x: [-4, 4, -2, 2, 0],
+    scale: [1, 1.03, 1],
+    duration: 320,
+    ease: 'outQuart'
+  })
+})
+
+onMounted(() => {
+  if (rootRef.value) {
+    scope = createScope({ root: rootRef.value })
+  }
+  animateBars()
+})
+
+onBeforeUnmount(() => {
+  scope?.revert()
+})
+</script>
+
+<template>
+  <div ref="rootRef" class="shrink-0 w-full bg-slate-950 border-b border-slate-800/70 pl-36 pr-14 py-1.5 flex items-center gap-4">
+    <!-- Two thin progress bars -->
+    <div class="flex-1 flex flex-col gap-1 min-w-0">
+      <div ref="playerRowRef" class="flex items-center gap-2 origin-left">
+        <span class="w-4 text-[10px] font-black text-sky-400">P</span>
+        <div class="flex-1 h-[5px] rounded-full bg-slate-800/90 overflow-hidden">
+          <div
+            ref="playerBarRef"
+            class="h-full rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.65)]"
+            style="width: 0%"
+          />
+        </div>
+        <span class="w-10 text-right text-[10px] font-bold text-sky-300 tabular-nums">{{ playerGauge }}%</span>
+        <span class="w-11 flex items-center justify-end gap-0.5 text-[9px] text-slate-400 tabular-nums">
+          {{ speeds.playerSpeed }}<UIcon name="i-material-symbols-sprint" class="text-[11px] text-sky-400" />
+        </span>
+      </div>
+      <div ref="enemyRowRef" class="flex items-center gap-2 origin-left">
+        <span class="w-4 text-[10px] font-black text-red-400">E</span>
+        <div class="flex-1 h-[5px] rounded-full bg-slate-800/90 overflow-hidden">
+          <div
+            ref="enemyBarRef"
+            class="h-full rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.65)]"
+            style="width: 0%"
+          />
+        </div>
+        <span class="w-10 text-right text-[10px] font-bold text-red-300 tabular-nums">{{ enemyGauge }}%</span>
+        <span class="w-11 flex items-center justify-end gap-0.5 text-[9px] tabular-nums" :class="(combat?.enemyChillStacks ?? 0) > 0 ? 'text-cyan-300' : 'text-slate-400'">
+          {{ speeds.enemySpeed }}<UIcon name="i-material-symbols-sprint" class="text-[11px]" :class="(combat?.enemyChillStacks ?? 0) > 0 ? 'text-cyan-300' : 'text-red-400'" />
+        </span>
+        <span
+          v-if="(combat?.enemyChillStacks ?? 0) > 0"
+          class="rounded bg-cyan-950/80 border border-cyan-400/50 px-1 text-[9px] font-bold text-cyan-300 tabular-nums"
+        >
+          -{{ Math.min(80, (combat?.enemyChillStacks ?? 0) * 10) }}%
+        </span>
+      </div>
+    </div>
+
+    <!-- Compact NEXT 3 Queue Pill -->
+    <div class="shrink-0 flex items-center gap-1.5 rounded-full bg-slate-900 border border-slate-800 px-3 py-1 text-[10px] font-bold">
+      <span class="text-slate-500 tracking-wider mr-0.5">NEXT</span>
+      <template v-for="(actor, idx) in next3" :key="idx">
+        <span
+          :ref="(el) => { if (idx === 0) firstBadgeRef = (el as HTMLElement | null) }"
+          class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black"
+          :class="actor === 'player'
+            ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+            : 'bg-red-500/20 border-red-500 text-red-300'"
+        >
+          {{ actor === 'player' ? 'P' : 'E' }}
+        </span>
+        <span v-if="idx < next3.length - 1" class="text-slate-600">→</span>
+      </template>
+    </div>
+  </div>
+</template>

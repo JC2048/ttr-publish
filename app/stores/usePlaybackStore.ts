@@ -1,0 +1,874 @@
+import { defineStore } from 'pinia'
+import { animate, createTimeline, utils } from 'animejs'
+import { ref } from 'vue'
+import type { ActionActor, CellIndex, GameEvent, LastLineBreakdown, LineId, PieceInstance } from '~/engine/types'
+import { useSoundEffects } from '~/composables/useSoundEffects'
+import { useMetaStore } from './useMetaStore'
+
+export interface FloatingPopup {
+  id: number
+  cell: CellIndex | 'global'
+  lineId?: LineId
+  charmIndex?: number
+  text: string
+  className: string
+}
+
+export interface LogEntry {
+  id: number
+  text: string
+  className: string
+}
+
+export interface ActivePopTarget {
+  kind: 'piece' | 'tile' | 'beacon' | 'charm' | 'line'
+  cell?: CellIndex
+  lineId?: LineId
+  charmIndex?: number
+  label: string
+  tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'
+  seq: number
+}
+
+export interface TallyState {
+  visible: boolean
+  base: number
+  mult: number
+  forkMult: number
+  total: number
+  lastPunch: 'base' | 'mult' | 'total' | null
+  punchSeq: number
+}
+
+export interface ScoreReceiptItem {
+  id: number
+  source: string
+  label: string
+  className: string
+}
+
+export interface PlaybackSnapshot {
+  initialGrid?: (PieceInstance | null)[]
+  pieceLookup?: Record<string, PieceInstance>
+  initialPlayerGauge?: number
+  initialEnemyGauge?: number
+  initialCoins?: number
+  initialPlayerHp?: number
+  initialAegis?: number
+  initialVolatileCount?: number
+  charmNames?: Record<string, number>
+  beaconNames?: Record<string, LineId>
+}
+
+interface TriggerTarget {
+  kind: 'piece' | 'tile' | 'beacon' | 'charm' | 'line'
+  cell?: CellIndex
+  lineId?: LineId
+  charmIndex?: number
+}
+
+export const usePlaybackStore = defineStore('playback', () => {
+  const metaStore = useMetaStore()
+  const sfx = useSoundEffects()
+
+  const isPlaying = ref(false)
+  const displayGrid = ref<(PieceInstance | null)[] | null>(null)
+  const displayPlayerGauge = ref<number | null>(null)
+  const displayEnemyGauge = ref<number | null>(null)
+  const displayCoins = ref<number | null>(null)
+  const displayPlayerHp = ref<number | null>(null)
+  const displayAegis = ref<number | null>(null)
+  const displayVolatileCount = ref<number | null>(null)
+
+  const highlightedCells = ref<CellIndex[]>([])
+  const boardShaking = ref(false)
+  const floatingPopups = ref<FloatingPopup[]>([])
+  const combatLog = ref<LogEntry[]>([])
+  const lastLineSummary = ref<LastLineBreakdown | null>(null)
+  const activePopTarget = ref<ActivePopTarget | null>(null)
+  const displayedEnemyHp = ref(0)
+
+  const enemyHpImpactSeq = ref(0)
+  const playerGaugePunchSeq = ref(0)
+  const enemyGaugePunchSeq = ref(0)
+  const coinsPunchSeq = ref(0)
+  const hpPunchSeq = ref(0)
+  const aegisPunchSeq = ref(0)
+  const volatileTrayPunchSeq = ref(0)
+
+  const wipeWaveSeq = ref(0)
+  const placementPopCell = ref<{ cell: CellIndex; seq: number } | null>(null)
+  const mutatedCellSeq = ref<{ cell: CellIndex; seq: number } | null>(null)
+  const transformedTileSeq = ref<{ cell: CellIndex; seq: number } | null>(null)
+  const movedCellSeq = ref<{ cell: CellIndex; seq: number } | null>(null)
+  const mutatedHandPieceSeq = ref<{ uid: string; seq: number } | null>(null)
+  const handDiscardSeq = ref(0)
+
+  const nextQueuePreview = ref<ActionActor[]>(['player', 'player', 'enemy'])
+  const lastScoreReceipt = ref<ScoreReceiptItem[]>([])
+
+  const tally = ref<TallyState>({
+    visible: false,
+    base: 0,
+    mult: 1,
+    forkMult: 1,
+    total: 0,
+    lastPunch: null,
+    punchSeq: 0
+  })
+
+  let nextId = 1
+  let popSeqCounter = 1
+  let scoreStepCounter = 0
+  let currentTimeline: ReturnType<typeof createTimeline> | null = null
+  let currentResolve: (() => void) | null = null
+  let activePieceLookup: Record<string, PieceInstance> = {}
+  let activeCharmNames: Record<string, number> = {}
+  let activeBeaconNames: Record<string, LineId> = {}
+  let lastPlacedCellRef: CellIndex | undefined
+  let lastActiveTarget: TriggerTarget | null = null
+
+  function speedRate(): number {
+    if (metaStore.meta.playbackSpeed === '4x') return 4
+    if (metaStore.meta.playbackSpeed === '2x') return 2
+    return 1
+  }
+
+  function toneToClass(tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'): string {
+    switch (tone) {
+      case 'base': return 'text-sky-400'
+      case 'mult': return 'text-rose-500'
+      case 'coins': return 'text-amber-400'
+      case 'hp': return 'text-emerald-400'
+      case 'dmg': return 'text-orange-400'
+      case 'chance': return 'text-purple-500'
+      case 'count': return 'text-slate-50'
+    }
+  }
+
+  function pushPopup(
+    cell: CellIndex | 'global',
+    text: string,
+    className: string,
+    extra?: { lineId?: LineId; charmIndex?: number }
+  ) {
+    const id = nextId++
+    floatingPopups.value.push({ id, cell, text, className, ...extra })
+    const ttl = Math.max(450, Math.round(1450 / speedRate()))
+    setTimeout(() => {
+      floatingPopups.value = floatingPopups.value.filter(p => p.id !== id)
+    }, ttl)
+  }
+
+  function pushLog(text: string, className = 'text-slate-300') {
+    const id = nextId++
+    combatLog.value.unshift({ id, text, className })
+    if (combatLog.value.length > 24) {
+      combatLog.value.pop()
+    }
+  }
+
+  function rollEnemyHpTo(targetHp: number, instant = false) {
+    const clamped = Math.max(0, Math.round(targetHp))
+    if (instant) {
+      displayedEnemyHp.value = clamped
+      return
+    }
+    const proxy = { value: displayedEnemyHp.value }
+    animate(proxy, {
+      value: clamped,
+      duration: Math.max(120, Math.round(480 / speedRate())),
+      ease: 'outQuart',
+      modifier: utils.round(0),
+      onUpdate: () => {
+        displayedEnemyHp.value = proxy.value
+      }
+    })
+  }
+
+  function triggerTileTransform(cell: CellIndex) {
+    transformedTileSeq.value = { cell, seq: popSeqCounter++ }
+  }
+
+  function triggerHandPieceTransform(uid: string) {
+    mutatedHandPieceSeq.value = { uid, seq: popSeqCounter++ }
+  }
+
+  function triggerHandDiscard() {
+    handDiscardSeq.value += 1
+  }
+
+  function resolveTriggerTarget(ev: GameEvent): TriggerTarget | null {
+    if (ev.type === 'SCORE_STEP') {
+      return {
+        kind: ev.targetKind,
+        cell: ev.cell,
+        lineId: ev.lineId,
+        charmIndex: ev.charmIndex
+      }
+    }
+
+    const src = 'source' in ev && typeof ev.source === 'string' ? ev.source : ''
+    const cleanSrc = src.split(' (')[0] ?? src
+
+    // Explicit cell on event
+    if ('cell' in ev && typeof ev.cell === 'number') {
+      if (cleanSrc.includes('Tile')) {
+        return { kind: 'tile', cell: ev.cell as CellIndex }
+      }
+      return { kind: 'piece', cell: ev.cell as CellIndex }
+    }
+
+    // Match Charm by display name
+    if (cleanSrc && activeCharmNames[cleanSrc] !== undefined) {
+      return { kind: 'charm', charmIndex: activeCharmNames[cleanSrc] }
+    }
+
+    // Match Beacon by display name
+    if (cleanSrc && activeBeaconNames[cleanSrc] !== undefined) {
+      return { kind: 'beacon', lineId: activeBeaconNames[cleanSrc] }
+    }
+
+    // PIECE_MOVED originates from `from` cell
+    if (ev.type === 'PIECE_MOVED') {
+      return { kind: 'piece', cell: ev.from }
+    }
+
+    // Fall back to last active scoring target for chained secondary effects (e.g., Gold/Fated coins, Swift gauge)
+    if (
+      lastActiveTarget
+      && (ev.type === 'COINS_CHANGED'
+        || ev.type === 'GAUGE_MODIFIED'
+        || ev.type === 'PLAYER_HEALED'
+        || ev.type === 'AEGIS_GAINED'
+        || ev.type === 'VOLATILE_GAINED'
+        || ev.type === 'VOLATILE_FIZZLED'
+        || ev.type === 'TRIGGER_BADGE')
+    ) {
+      return lastActiveTarget
+    }
+
+    if (lastPlacedCellRef !== undefined && (ev.type === 'GAUGE_MODIFIED' || ev.type === 'COINS_CHANGED')) {
+      return { kind: 'piece', cell: lastPlacedCellRef }
+    }
+
+    return null
+  }
+
+  function jumpTriggerer(
+    target: TriggerTarget | null,
+    label: string,
+    tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'
+  ) {
+    if (!target) return
+    lastActiveTarget = target
+    activePopTarget.value = {
+      kind: target.kind,
+      cell: target.cell,
+      lineId: target.lineId,
+      charmIndex: target.charmIndex,
+      label,
+      tone,
+      seq: popSeqCounter++
+    }
+  }
+
+  function resetDisplaysToLive() {
+    displayGrid.value = null
+    displayPlayerGauge.value = null
+    displayEnemyGauge.value = null
+    displayCoins.value = null
+    displayPlayerHp.value = null
+    displayAegis.value = null
+    displayVolatileCount.value = null
+    activePieceLookup = {}
+    activeCharmNames = {}
+    activeBeaconNames = {}
+    lastPlacedCellRef = undefined
+    lastActiveTarget = null
+  }
+
+  function resetCombatVisuals() {
+    highlightedCells.value = []
+    floatingPopups.value = []
+    combatLog.value = []
+    lastLineSummary.value = null
+    activePopTarget.value = null
+    lastScoreReceipt.value = []
+    tally.value = {
+      visible: false,
+      base: 0,
+      mult: 1,
+      forkMult: 1,
+      total: 0,
+      lastPunch: null,
+      punchSeq: 0
+    }
+  }
+
+  function clearCombatFeed() {
+    skipCurrentPlayback()
+    resetDisplaysToLive()
+    resetCombatVisuals()
+  }
+
+  function skipCurrentPlayback() {
+    // Detach currentTimeline BEFORE calling .complete() to prevent re-entrant recursion.
+    const tl = currentTimeline
+    currentTimeline = null
+    if (tl) {
+      try {
+        tl.complete()
+      } catch {
+        // Always finish teardown even if an animation callback fails.
+      }
+    }
+    resetDisplaysToLive()
+    isPlaying.value = false
+    highlightedCells.value = []
+    activePopTarget.value = null
+    const done = currentResolve
+    currentResolve = null
+    done?.()
+  }
+
+  function applyEventVisual(ev: GameEvent, instant = false) {
+    switch (ev.type) {
+      case 'COMBAT_STARTED':
+        resetCombatVisuals()
+        displayedEnemyHp.value = ev.enemyMaxHp
+        pushLog(`Round ${ev.round} started (${ev.enemyMaxHp} HP)`, 'text-slate-100 font-semibold')
+        break
+
+      case 'GAUGE_ADVANCED':
+        displayPlayerGauge.value = ev.playerGauge
+        displayEnemyGauge.value = ev.enemyGauge
+        nextQueuePreview.value = ev.nextQueue
+        break
+
+      case 'GAUGE_MODIFIED': {
+        if (ev.target === 'player') {
+          displayPlayerGauge.value = ev.value
+          playerGaugePunchSeq.value += 1
+        } else {
+          displayEnemyGauge.value = ev.value
+          enemyGaugePunchSeq.value += 1
+        }
+        const prefix = ev.delta >= 0 ? '+' : ''
+        const label = `${prefix}${ev.delta}% Gauge`
+        const tgt = resolveTriggerTarget(ev)
+        pushPopup(
+          tgt?.cell ?? 'global',
+          label,
+          ev.target === 'player' ? 'text-sky-300 font-extrabold' : 'text-cyan-300 font-extrabold',
+          { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex }
+        )
+        pushLog(`${ev.source}: ${label}`, ev.target === 'player' ? 'text-sky-300' : 'text-cyan-300')
+        if (!instant) sfx.playScorePop(scoreStepCounter + 1)
+        break
+      }
+
+      case 'PIECE_PLACED': {
+        lastPlacedCellRef = ev.cell
+        if (displayGrid.value) {
+          const next = displayGrid.value.slice()
+          const found = activePieceLookup[ev.pieceUid]
+          const piece: PieceInstance = found
+            ? { ...found }
+            : {
+                uid: ev.pieceUid,
+                owner: ev.owner,
+                baseValue: ev.owner === 'player' ? 10 : 0,
+                bonusBase: 0,
+                bonusMult: 0
+              }
+          activePieceLookup[piece.uid] = piece
+          next[ev.cell] = piece
+          displayGrid.value = next
+        }
+        if (!instant) sfx.playPlacementClack()
+        placementPopCell.value = { cell: ev.cell, seq: popSeqCounter++ }
+        break
+      }
+
+      case 'PIECE_CLEARED':
+        if (displayGrid.value) {
+          const next = displayGrid.value.slice()
+          next[ev.cell] = null
+          displayGrid.value = next
+        }
+        break
+
+      case 'PIECE_SHATTERED': {
+        if (displayGrid.value) {
+          const idx = displayGrid.value.findIndex(p => p?.uid === ev.pieceUid)
+          if (idx >= 0) {
+            mutatedCellSeq.value = { cell: idx as CellIndex, seq: popSeqCounter++ }
+            pushPopup(idx as CellIndex, 'SHATTER!', 'text-purple-400 font-extrabold')
+          }
+        }
+        pushLog(ev.reason, 'text-purple-400 font-semibold')
+        break
+      }
+
+      case 'LINE_DETECTED':
+        highlightedCells.value = Array.from(new Set(ev.lines.flatMap(l => l.cells)))
+        scoreStepCounter = 0
+        lastScoreReceipt.value = []
+        lastActiveTarget = null
+        tally.value = {
+          visible: true,
+          base: 0,
+          mult: 1,
+          forkMult: ev.forkMult,
+          total: 0,
+          lastPunch: null,
+          punchSeq: tally.value.punchSeq + 1
+        }
+        if (ev.forkMult > 1) {
+          pushLog(`FORK! ${ev.lines.length} lines (×${ev.forkMult})`, 'text-rose-400 font-bold')
+        }
+        break
+
+      case 'SCORE_STEP': {
+        scoreStepCounter += 1
+        if (!instant) sfx.playScorePop(scoreStepCounter)
+        lastActiveTarget = {
+          kind: ev.targetKind,
+          cell: ev.cell,
+          lineId: ev.lineId,
+          charmIndex: ev.charmIndex
+        }
+        const cls = `${toneToClass(ev.tone)} font-extrabold`
+        pushPopup(
+          ev.cell ?? 'global',
+          ev.label,
+          cls,
+          { lineId: ev.lineId, charmIndex: ev.charmIndex }
+        )
+        lastScoreReceipt.value.push({
+          id: nextId++,
+          source: ev.source,
+          label: ev.label,
+          className: toneToClass(ev.tone)
+        })
+        const nextTotal = Math.floor(ev.currentBase * ev.currentMult * tally.value.forkMult)
+        tally.value = {
+          visible: true,
+          base: ev.currentBase,
+          mult: ev.currentMult,
+          forkMult: tally.value.forkMult,
+          total: nextTotal,
+          lastPunch: ev.tone === 'mult' ? 'mult' : 'base',
+          punchSeq: tally.value.punchSeq + 1
+        }
+        break
+      }
+
+      case 'LINE_SCORED':
+        tally.value = {
+          visible: true,
+          base: ev.base,
+          mult: ev.mult,
+          forkMult: ev.forkMult,
+          total: ev.totalDamage,
+          lastPunch: 'total',
+          punchSeq: tally.value.punchSeq + 1
+        }
+        lastLineSummary.value = {
+          lineLabel: ev.line.isTorus ? 'TORUS WRAP' : ev.line.id,
+          lineCount: ev.forkMult > 1 ? Math.round((ev.forkMult - 1) / 0.5) + 1 : 1,
+          base: ev.base,
+          mult: ev.mult,
+          forkMult: ev.forkMult,
+          globalMult: ev.globalMult,
+          followUp: ev.followUp,
+          totalDamage: ev.totalDamage,
+          cells: [...ev.line.cells]
+        }
+        pushLog(
+          `${ev.line.id}: ${ev.base} × ${ev.mult}${ev.forkMult > 1 ? ` × ${ev.forkMult}` : ''} = ${ev.totalDamage}`,
+          'text-sky-300 font-semibold'
+        )
+        break
+
+      case 'TRIGGER_BADGE': {
+        const tgt = resolveTriggerTarget(ev)
+        // Live update grown stats on pieces (Jade +2 Mult, Wandering +15 Base)
+        if (ev.cell !== undefined && displayGrid.value && ev.value && ev.label.startsWith('Grew ')) {
+          const next = displayGrid.value.slice()
+          const targetPiece = next[ev.cell]
+          if (targetPiece) {
+            const updated: PieceInstance = {
+              ...targetPiece,
+              bonusBase: ev.tone === 'base' ? targetPiece.bonusBase + ev.value : targetPiece.bonusBase,
+              bonusMult: ev.tone === 'mult' ? targetPiece.bonusMult + ev.value : targetPiece.bonusMult
+            }
+            next[ev.cell] = updated
+            activePieceLookup[updated.uid] = updated
+            displayGrid.value = next
+            mutatedCellSeq.value = { cell: ev.cell, seq: popSeqCounter++ }
+          }
+        }
+        pushPopup(
+          tgt?.cell ?? 'global',
+          `${ev.label}`,
+          `${toneToClass(ev.tone)} font-extrabold`,
+          { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex }
+        )
+        if (tgt?.kind === 'charm') {
+          pushLog(`${ev.source}: ${ev.label}`, toneToClass(ev.tone))
+        }
+        break
+      }
+
+      case 'ENEMY_DAMAGED':
+        if (!instant) sfx.playDamageSlam()
+        enemyHpImpactSeq.value += 1
+        rollEnemyHpTo(ev.remainingHp, instant)
+        pushPopup(ev.cell ?? 'global', `-${ev.amount}`, 'text-sky-300 font-extrabold text-lg')
+        pushLog(`${ev.source} dealt ${ev.amount} dmg`, 'text-sky-400')
+        break
+
+      case 'PLAYER_DAMAGED':
+        if (!instant) sfx.playDamageSlam()
+        displayPlayerHp.value = ev.remainingHp
+        hpPunchSeq.value += 1
+        boardShaking.value = true
+        setTimeout(() => { boardShaking.value = false }, 280)
+        if (ev.blockedByAegis) {
+          pushPopup('global', 'BLOCKED!', 'text-cyan-300 font-bold')
+          pushLog(`${ev.source} blocked!`, 'text-cyan-300')
+        } else {
+          pushPopup('global', `-${ev.amount} HP`, 'text-orange-400 font-extrabold')
+          pushLog(`${ev.source}: -${ev.amount} HP`, 'text-orange-400')
+        }
+        break
+
+      case 'PLAYER_HEALED': {
+        displayPlayerHp.value = ev.remainingHp
+        hpPunchSeq.value += 1
+        const tgt = resolveTriggerTarget(ev)
+        pushPopup(tgt?.cell ?? 'global', `+${ev.amount} HP`, 'text-emerald-400 font-extrabold', { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex })
+        pushLog(`${ev.source}: +${ev.amount} HP`, 'text-emerald-400')
+        break
+      }
+
+      case 'AEGIS_GAINED': {
+        displayAegis.value = ev.total
+        aegisPunchSeq.value += 1
+        const tgt = resolveTriggerTarget(ev)
+        pushPopup(tgt?.cell ?? 'global', `+1 Aegis`, 'text-cyan-300 font-extrabold', { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex })
+        pushLog(`${ev.source}: Aegis (${ev.total})`, 'text-cyan-300')
+        break
+      }
+
+      case 'COINS_CHANGED': {
+        displayCoins.value = ev.total
+        coinsPunchSeq.value += 1
+        const prefix = ev.delta >= 0 ? '+' : ''
+        const tgt = resolveTriggerTarget(ev)
+        pushPopup(
+          tgt?.cell ?? 'global',
+          `${prefix}${ev.delta}c`,
+          'text-amber-400 font-extrabold',
+          { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex }
+        )
+        pushLog(`${ev.source}: ${prefix}${ev.delta}c`, 'text-amber-400')
+        break
+      }
+
+      case 'VOLATILE_GAINED': {
+        if (displayVolatileCount.value !== null) displayVolatileCount.value += 1
+        volatileTrayPunchSeq.value += 1
+        const tgt = resolveTriggerTarget(ev)
+        pushPopup(tgt?.cell ?? 'global', '+1 Volatile', 'text-orange-300 font-extrabold', { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex })
+        pushLog(`${ev.source}: +1 Volatile`, 'text-orange-300')
+        break
+      }
+
+      case 'VOLATILE_FIZZLED': {
+        volatileTrayPunchSeq.value += 1
+        const tgt = resolveTriggerTarget(ev)
+        pushPopup(tgt?.cell ?? 'global', 'Tray Full!', 'text-slate-300 font-bold', { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex })
+        pushLog(`${ev.source}: Tray full (fizzled)`, 'text-slate-400')
+        break
+      }
+
+      case 'BOARD_WIPED':
+        if (!instant) sfx.playWipeThud()
+        wipeWaveSeq.value += 1
+        boardShaking.value = true
+        setTimeout(() => { boardShaking.value = false }, 340)
+        pushPopup('global', `WIPE #${ev.wipeNumber}`, 'text-orange-400 font-extrabold text-xl')
+        pushLog(`Board Wipe #${ev.wipeNumber}: ${ev.bossDamage} Boss · -${ev.playerDamage} You`, 'text-orange-400 font-semibold')
+        break
+
+      case 'FATIGUE_ACTIVE':
+        pushLog(`FATIGUE ACTIVE (${ev.reason} limit) — coins/growth disabled`, 'text-amber-300 font-semibold')
+        break
+
+      case 'BOSS_EVENT':
+        pushLog(`${ev.bossRule.toUpperCase()}: ${ev.message}`, 'text-red-300')
+        break
+
+      case 'TRICK_USED':
+        pushLog(`Used ${ev.name}`, 'text-violet-300 font-semibold')
+        break
+
+      case 'HAND_DISCARDED_ALL':
+        pushLog(`Discarded ${ev.discardedUids.length}, drew ${ev.drawnUids.length}`, 'text-sky-300')
+        break
+
+      case 'ITEM_SOLD':
+        pushPopup('global', `Sold ${ev.name} +${ev.payout}c`, 'text-amber-400 font-extrabold')
+        pushLog(`Sold ${ev.name} (+${ev.payout}c)`, 'text-amber-400')
+        break
+
+      case 'BOARD_REWIND':
+        wipeWaveSeq.value += 1
+        pushPopup('global', 'REWIND!', 'text-cyan-300 font-extrabold text-xl')
+        pushLog('Rewinding: Board cleared, Enemy Gauge 0%, +1 Discard All', 'text-cyan-300 font-semibold')
+        break
+
+      case 'SHATTER_LINE_TRIGGERED':
+        pushPopup(ev.cell, `SHATTER ${ev.lineId}!`, 'text-rose-400 font-extrabold')
+        pushLog(`Shattering triggered ${ev.lineId}`, 'text-rose-400 font-semibold')
+        break
+
+      case 'ENEMY_CHILLED': {
+        const pct = Math.min(80, ev.stacks * 10)
+        pushPopup(ev.cell ?? 'global', `CHILL -${pct}%`, 'text-cyan-300 font-extrabold')
+        pushLog(`${ev.source}: Enemy slowed -${pct}%`, 'text-cyan-300')
+        break
+      }
+
+      case 'ENEMY_PIECE_DESTROYED':
+        pushPopup(ev.cell, 'CLEANSED!', 'text-emerald-300 font-extrabold')
+        pushLog(`${ev.source}: Destroyed enemy O`, 'text-emerald-300')
+        break
+
+      case 'PIECE_MUTATED': {
+        if (displayGrid.value) {
+          const next = displayGrid.value.slice()
+          const target = next[ev.cell] ?? activePieceLookup[ev.pieceUid] ?? null
+          if (target) {
+            const updated: PieceInstance = {
+              ...target,
+              ...(ev.material !== undefined ? { material: ev.material } : {}),
+              ...(ev.bonusBase !== undefined ? { bonusBase: ev.bonusBase } : {}),
+              ...(ev.bonusMult !== undefined ? { bonusMult: ev.bonusMult } : {})
+            }
+            next[ev.cell] = updated
+            activePieceLookup[updated.uid] = updated
+            displayGrid.value = next
+          }
+        }
+        mutatedCellSeq.value = { cell: ev.cell, seq: popSeqCounter++ }
+        pushPopup(ev.cell, ev.label, 'text-amber-300 font-bold')
+        pushLog(ev.label, 'text-amber-300')
+        break
+      }
+
+      case 'PIECE_MOVED': {
+        if (displayGrid.value) {
+          const next = displayGrid.value.slice()
+          const mover = activePieceLookup[ev.pieceUid] ?? next[ev.from] ?? null
+          if (mover) {
+            if (next[ev.from]?.uid === ev.pieceUid) {
+              next[ev.from] = null
+            }
+            next[ev.to] = mover
+            activePieceLookup[mover.uid] = mover
+            displayGrid.value = next
+          }
+        }
+        movedCellSeq.value = { cell: ev.to, seq: popSeqCounter++ }
+        pushLog(`${ev.reason}: ${ev.from} → ${ev.to}`, 'text-teal-300')
+        break
+      }
+
+      default:
+        break
+    }
+  }
+
+  function needsJumpBeat(ev: GameEvent): boolean {
+    return (
+      ev.type === 'SCORE_STEP'
+      || ev.type === 'GAUGE_MODIFIED'
+      || ev.type === 'COINS_CHANGED'
+      || ev.type === 'PLAYER_HEALED'
+      || ev.type === 'AEGIS_GAINED'
+      || ev.type === 'VOLATILE_GAINED'
+      || ev.type === 'VOLATILE_FIZZLED'
+      || ev.type === 'PIECE_MUTATED'
+      || ev.type === 'PIECE_MOVED'
+      || ev.type === 'TRIGGER_BADGE'
+    )
+  }
+
+  async function enqueue(
+    events: GameEvent[],
+    snapshot?: PlaybackSnapshot
+  ): Promise<void> {
+    if (events.length === 0) return
+
+    // Cancel any stale timeline cleanly before starting a new one.
+    if (currentTimeline) {
+      skipCurrentPlayback()
+    }
+
+    activePieceLookup = snapshot?.pieceLookup ? { ...snapshot.pieceLookup } : {}
+    activeCharmNames = snapshot?.charmNames ? { ...snapshot.charmNames } : {}
+    activeBeaconNames = snapshot?.beaconNames ? { ...snapshot.beaconNames } : {}
+
+    if (snapshot?.initialGrid) {
+      displayGrid.value = snapshot.initialGrid.map(p => (p ? { ...p } : null))
+      for (const p of displayGrid.value) {
+        if (p) activePieceLookup[p.uid] = p
+      }
+    } else {
+      displayGrid.value = null
+    }
+
+    displayPlayerGauge.value = snapshot?.initialPlayerGauge ?? null
+    displayEnemyGauge.value = snapshot?.initialEnemyGauge ?? null
+    displayCoins.value = snapshot?.initialCoins ?? null
+    displayPlayerHp.value = snapshot?.initialPlayerHp ?? null
+    displayAegis.value = snapshot?.initialAegis ?? null
+    displayVolatileCount.value = snapshot?.initialVolatileCount ?? null
+
+    isPlaying.value = true
+    const rate = speedRate()
+    // 2-beat cadence: Triggerer Jumps (260ms) -> Corresponding Change Occurs -> Hold before next!
+    const jumpLeadMs = 260
+    const scoreHoldMs = 540
+
+    return new Promise<void>(resolve => {
+      currentResolve = resolve
+      const finish = () => {
+        currentTimeline = null
+        resetDisplaysToLive()
+        isPlaying.value = false
+        activePopTarget.value = null
+        highlightedCells.value = []
+        const done = currentResolve
+        currentResolve = null
+        done?.()
+      }
+
+      const tl = createTimeline({
+        autoplay: true,
+        playbackRate: rate,
+        onComplete: finish
+      })
+
+      let cursorMs = 0
+      for (const ev of events) {
+        const isTriggerBadgeDuplicate =
+          ev.type === 'TRIGGER_BADGE'
+          && !ev.label.startsWith('Grew ')
+          && (ev.label.includes('Base') || ev.label.includes('Mult') || ev.label.includes('Dmg') || ev.label === 'Echo!' || ev.label === 'Resonate!')
+        if (isTriggerBadgeDuplicate) continue
+
+        if (needsJumpBeat(ev)) {
+          // Beat 1: Triggerer Jumps
+          const tone = 'tone' in ev ? ev.tone : (ev.type === 'COINS_CHANGED' ? 'coins' : ev.type === 'PLAYER_HEALED' ? 'hp' : 'count')
+          const label = 'label' in ev ? ev.label : ''
+          tl.call(() => {
+            try {
+              const target = resolveTriggerTarget(ev)
+              jumpTriggerer(target, label, tone)
+            } catch (err) {
+              console.error('Jump beat error:', ev.type, err)
+            }
+          }, cursorMs)
+          cursorMs += jumpLeadMs
+        }
+
+        // Beat 2: Corresponding Change Occurs
+        tl.call(() => {
+          try {
+            applyEventVisual(ev, false)
+          } catch (err) {
+            console.error('Playback event error:', ev.type, err)
+          }
+        }, cursorMs)
+
+        if (ev.type === 'LINE_SCORED') {
+          cursorMs += 1000
+        } else if (ev.type === 'SCORE_STEP') {
+          cursorMs += scoreHoldMs
+        } else if (ev.type === 'GAUGE_MODIFIED' || ev.type === 'COINS_CHANGED' || ev.type === 'PIECE_MUTATED' || ev.type === 'PIECE_MOVED') {
+          cursorMs += 520
+        } else if (ev.type === 'TRIGGER_BADGE') {
+          cursorMs += 460
+        } else if (ev.type === 'PLAYER_HEALED' || ev.type === 'AEGIS_GAINED' || ev.type === 'VOLATILE_GAINED' || ev.type === 'VOLATILE_FIZZLED') {
+          cursorMs += 460
+        } else if (ev.type === 'BOARD_WIPED') {
+          cursorMs += 900
+        } else if (ev.type === 'ENEMY_DAMAGED') {
+          cursorMs += 760
+        } else if (ev.type === 'COMBAT_STARTED') {
+          cursorMs += 100
+        } else if (ev.type === 'PIECE_PLACED') {
+          cursorMs += 360
+        } else if (ev.type === 'PIECE_CLEARED') {
+          cursorMs += 200
+        } else if (ev.type === 'PIECE_SHATTERED') {
+          cursorMs += 460
+        } else if (ev.type !== 'PIECE_DRAWN' && ev.type !== 'TURN_CHANGED' && ev.type !== 'GAUGE_ADVANCED') {
+          cursorMs += 360
+        }
+      }
+
+      // Hold slightly after last event (especially winning hits) before closing playback / showing summary
+      tl.add({ _: 0 }, { _: 1, duration: 240 }, cursorMs)
+      currentTimeline = tl
+    })
+  }
+
+  return {
+    isPlaying,
+    displayGrid,
+    displayPlayerGauge,
+    displayEnemyGauge,
+    displayCoins,
+    displayPlayerHp,
+    displayAegis,
+    displayVolatileCount,
+    highlightedCells,
+    boardShaking,
+    floatingPopups,
+    combatLog,
+    lastLineSummary,
+    activePopTarget,
+    displayedEnemyHp,
+    enemyHpImpactSeq,
+    playerGaugePunchSeq,
+    enemyGaugePunchSeq,
+    coinsPunchSeq,
+    hpPunchSeq,
+    aegisPunchSeq,
+    volatileTrayPunchSeq,
+    wipeWaveSeq,
+    placementPopCell,
+    mutatedCellSeq,
+    transformedTileSeq,
+    movedCellSeq,
+    mutatedHandPieceSeq,
+    handDiscardSeq,
+    nextQueuePreview,
+    lastScoreReceipt,
+    tally,
+    enqueue,
+    skipCurrentPlayback,
+    clearCombatFeed,
+    triggerTileTransform,
+    triggerHandPieceTransform,
+    triggerHandDiscard,
+    pushLog,
+    rollEnemyHpTo
+  }
+})

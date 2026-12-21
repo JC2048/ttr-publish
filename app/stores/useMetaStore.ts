@@ -1,0 +1,308 @@
+import { defineStore } from 'pinia'
+import { useStorage } from '@vueuse/core'
+import { getPieceUpgrade } from '~/engine/factories'
+import { LINE_ORDER, type GridKeyLayout, type RunState } from '~/engine/types'
+
+export type PlaybackSpeed = '1x' | '2x' | '4x'
+
+export type CompendiumCategory =
+  | 'materials'
+  | 'engravings'
+  | 'volatiles'
+  | 'volatileVariants'
+  | 'tiles'
+  | 'beacons'
+  | 'charms'
+  | 'tricks'
+  | 'bosses'
+
+export interface LifetimeStats {
+  runsPlayed: number
+  runsWon: number
+  maxRoundAchieved: number
+  bestHit: number
+  totalDamageDealt: number
+  highestTierCleared: number | null
+  currentWinStreak: number
+  bestWinStreak: number
+  fastestVictoryTurns: number | null
+  biggestFork: number
+  mostCoinsHeld: number
+  linesScored: number
+  forksTriggered: number
+  wipesSurvived: number
+  piecesPlaced: number
+  volatilesConsumed: number
+  tricksPlayed: number
+  coinsSpent: number
+  itemUsage: {
+    charms: Record<string, number>
+    beacons: Record<string, number>
+    tiles: Record<string, number>
+    tricks: Record<string, number>
+  }
+}
+
+export interface CompendiumSave {
+  unlocked: Record<CompendiumCategory, string[]>
+  mastery: {
+    charms: Record<string, number>
+    beacons: Record<string, number>
+    tiles: Record<string, number>
+  }
+}
+
+export interface MetaSaveData {
+  highestUnlockedTier: number
+  unlockAllTiersForPlaytest: boolean
+  playbackSpeed: PlaybackSpeed
+  muted: boolean
+  gridKeyLayout: GridKeyLayout
+  stats: LifetimeStats
+  compendium: CompendiumSave
+}
+
+function createDefaultStats(): LifetimeStats {
+  return {
+    runsPlayed: 0,
+    runsWon: 0,
+    maxRoundAchieved: 0,
+    bestHit: 0,
+    totalDamageDealt: 0,
+    highestTierCleared: null,
+    currentWinStreak: 0,
+    bestWinStreak: 0,
+    fastestVictoryTurns: null,
+    biggestFork: 0,
+    mostCoinsHeld: 0,
+    linesScored: 0,
+    forksTriggered: 0,
+    wipesSurvived: 0,
+    piecesPlaced: 0,
+    volatilesConsumed: 0,
+    tricksPlayed: 0,
+    coinsSpent: 0,
+    itemUsage: {
+      charms: {},
+      beacons: {},
+      tiles: {},
+      tricks: {}
+    }
+  }
+}
+
+function createDefaultCompendium(): CompendiumSave {
+  return {
+    unlocked: {
+      materials: [],
+      engravings: [],
+      volatiles: [],
+      volatileVariants: [],
+      tiles: [],
+      beacons: [],
+      charms: [],
+      tricks: [],
+      bosses: []
+    },
+    mastery: {
+      charms: {},
+      beacons: {},
+      tiles: {}
+    }
+  }
+}
+
+function createDefaultMeta(): MetaSaveData {
+  return {
+    highestUnlockedTier: 0,
+    unlockAllTiersForPlaytest: false,
+    playbackSpeed: '1x',
+    muted: false,
+    gridKeyLayout: 'default',
+    stats: createDefaultStats(),
+    compendium: createDefaultCompendium()
+  }
+}
+
+export const useMetaStore = defineStore('meta', () => {
+  const meta = useStorage<MetaSaveData>('ttr_meta_v2', createDefaultMeta(), undefined, {
+    mergeDefaults: true
+  })
+
+  // One-time lightweight migration from legacy ttr_meta_v1 if present
+  if (typeof window !== 'undefined') {
+    const legacyRaw = window.localStorage.getItem('ttr_meta_v1')
+    if (legacyRaw && meta.value.stats.runsPlayed === 0 && meta.value.stats.maxRoundAchieved === 0) {
+      try {
+        const legacy = JSON.parse(legacyRaw) as Partial<{
+          bestRound: number
+          highScore: number
+          playbackSpeed: PlaybackSpeed
+          muted: boolean
+          gridKeyLayout: GridKeyLayout
+        }>
+        if (typeof legacy.bestRound === 'number') meta.value.stats.maxRoundAchieved = legacy.bestRound
+        if (typeof legacy.highScore === 'number') meta.value.stats.bestHit = legacy.highScore
+        if (legacy.playbackSpeed === '1x' || legacy.playbackSpeed === '2x' || legacy.playbackSpeed === '4x') {
+          meta.value.playbackSpeed = legacy.playbackSpeed
+        }
+        if (typeof legacy.muted === 'boolean') meta.value.muted = legacy.muted
+        if (legacy.gridKeyLayout) meta.value.gridKeyLayout = legacy.gridKeyLayout
+      } catch {
+        // Ignore malformed legacy save
+      }
+    }
+  }
+
+  // Ensure nested fields exist after hydration
+  if (!meta.value.stats) meta.value.stats = createDefaultStats()
+  if (!meta.value.stats.itemUsage) {
+    meta.value.stats.itemUsage = { charms: {}, beacons: {}, tiles: {}, tricks: {} }
+  }
+  if (!meta.value.compendium) meta.value.compendium = createDefaultCompendium()
+  if (!meta.value.compendium.unlocked) meta.value.compendium.unlocked = createDefaultCompendium().unlocked
+  if (!meta.value.compendium.mastery) meta.value.compendium.mastery = createDefaultCompendium().mastery
+  if (typeof meta.value.highestUnlockedTier !== 'number') meta.value.highestUnlockedTier = 0
+  if (typeof meta.value.unlockAllTiersForPlaytest !== 'boolean') meta.value.unlockAllTiersForPlaytest = false
+
+  function setPlaybackSpeed(speed: PlaybackSpeed) {
+    meta.value.playbackSpeed = speed
+  }
+
+  function setGridKeyLayout(layout: GridKeyLayout) {
+    meta.value.gridKeyLayout = layout
+  }
+
+  function cyclePlaybackSpeed() {
+    const order: PlaybackSpeed[] = ['1x', '2x', '4x']
+    const idx = order.indexOf(meta.value.playbackSpeed)
+    meta.value.playbackSpeed = order[(idx + 1) % order.length]!
+  }
+
+  function toggleMute() {
+    meta.value.muted = !meta.value.muted
+  }
+
+  function setUnlockAllTiersForPlaytest(enabled: boolean) {
+    meta.value.unlockAllTiersForPlaytest = enabled
+  }
+
+  function isTierUnlocked(tier: number): boolean {
+    if (meta.value.unlockAllTiersForPlaytest) return true
+    return tier <= meta.value.highestUnlockedTier
+  }
+
+  function discoverItem(category: CompendiumCategory, id: string | null | undefined) {
+    if (!id) return
+    const list = meta.value.compendium.unlocked[category]
+    if (!list.includes(id)) {
+      list.push(id)
+    }
+  }
+
+  function discoverPieceUpgrades(piece: { material?: string; engraving?: string; volatileTrait?: string } | null | undefined) {
+    if (!piece) return
+    if (piece.material) {
+      const def = getPieceUpgrade(piece.material)
+      discoverItem(def?.volatileOnly ? 'volatileVariants' : 'materials', piece.material)
+    }
+    if (piece.engraving) {
+      const def = getPieceUpgrade(piece.engraving)
+      discoverItem(def?.volatileOnly ? 'volatileVariants' : 'engravings', piece.engraving)
+    }
+    if (piece.volatileTrait) {
+      discoverItem('volatiles', piece.volatileTrait)
+    }
+  }
+
+  function incrementItemUsage(category: 'charms' | 'beacons' | 'tiles' | 'tricks', id: string | null | undefined) {
+    if (!id) return
+    const map = meta.value.stats.itemUsage[category]
+    map[id] = (map[id] ?? 0) + 1
+  }
+
+  function recordRunStart() {
+    meta.value.stats.runsPlayed += 1
+  }
+
+  function recordRunProgress(run: RunState) {
+    const s = meta.value.stats
+    if (run.round > s.maxRoundAchieved) s.maxRoundAchieved = run.round
+    if (run.bestSingleHit > s.bestHit) s.bestHit = run.bestSingleHit
+    if (run.biggestFork > s.biggestFork) s.biggestFork = run.biggestFork
+    if (run.mostCoinsHeld > s.mostCoinsHeld) s.mostCoinsHeld = run.mostCoinsHeld
+  }
+
+  function recordRunVictory(run: RunState) {
+    const s = meta.value.stats
+    s.runsWon += 1
+    s.currentWinStreak += 1
+    if (s.currentWinStreak > s.bestWinStreak) s.bestWinStreak = s.currentWinStreak
+
+    const tier = run.difficultyTier
+    if (s.highestTierCleared === null || tier > s.highestTierCleared) {
+      s.highestTierCleared = tier
+    }
+    if (tier >= meta.value.highestUnlockedTier && meta.value.highestUnlockedTier < 12) {
+      meta.value.highestUnlockedTier = tier + 1
+    }
+    if (s.fastestVictoryTurns === null || run.totalTurns < s.fastestVictoryTurns) {
+      s.fastestVictoryTurns = run.totalTurns
+    }
+
+    // Stamp Mastery Badges for held Charms, Beacons, and Tiles
+    for (const c of run.charms) {
+      const prev = meta.value.compendium.mastery.charms[c.defId]
+      if (prev === undefined || tier > prev) meta.value.compendium.mastery.charms[c.defId] = tier
+      discoverItem('charms', c.defId)
+    }
+    for (const lineId of LINE_ORDER) {
+      const b = run.beacons[lineId]
+      if (!b) continue
+      const prev = meta.value.compendium.mastery.beacons[b.defId]
+      if (prev === undefined || tier > prev) meta.value.compendium.mastery.beacons[b.defId] = tier
+      discoverItem('beacons', b.defId)
+    }
+    for (const t of run.tiles) {
+      if (!t) continue
+      const prev = meta.value.compendium.mastery.tiles[t.defId]
+      if (prev === undefined || tier > prev) meta.value.compendium.mastery.tiles[t.defId] = tier
+      discoverItem('tiles', t.defId)
+    }
+
+    recordRunProgress(run)
+  }
+
+  function recordRunEnd(run: RunState, wonBeforeDefeat: boolean) {
+    const s = meta.value.stats
+    s.totalDamageDealt += run.totalDamageDealt
+    s.linesScored += run.totalLinesScored
+    s.forksTriggered += run.forksTriggered
+    s.wipesSurvived += run.wipesSurvived
+    s.piecesPlaced += run.piecesPlaced
+    s.volatilesConsumed += run.volatilesConsumed
+    s.tricksPlayed += run.tricksPlayed
+    s.coinsSpent += run.coinsSpent
+    recordRunProgress(run)
+    if (!wonBeforeDefeat) {
+      s.currentWinStreak = 0
+    }
+  }
+
+  return {
+    meta,
+    setPlaybackSpeed,
+    setGridKeyLayout,
+    cyclePlaybackSpeed,
+    toggleMute,
+    setUnlockAllTiersForPlaytest,
+    isTierUnlocked,
+    discoverItem,
+    discoverPieceUpgrades,
+    incrementItemUsage,
+    recordRunStart,
+    recordRunProgress,
+    recordRunVictory,
+    recordRunEnd
+  }
+})

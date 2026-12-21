@@ -1,0 +1,31 @@
+{
+  "name": "tic-tac-rogue",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "dev": "bun --bun nuxt dev --port 4800",
+    "build": "bun --bun nuxt build",
+    "generate": "bun --bun nuxt generate",
+    "typecheck": "bun --bun nuxt typecheck",
+    "test": "bun --bun vitest run",
+    "test:watch": "bun --bun vitest",
+    "postinstall": "bun --bun nuxt prepare"
+  },
+  "dependencies": {
+    "@iconify-json/material-symbols": "^1.2.0",
+    "@nuxt/ui": "^4.3.0",
+    "@pinia/nuxt": "^0.11.0",
+    "@vueuse/core": "^13.9.0",
+    "@vueuse/nuxt": "^13.9.0",
+    "animejs": "^4.5.0",
+    "nuxt": "~4.3.1",
+    "pinia": "^3.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4",
+    "vue-tsc": "^2.2.10"
+  }
+}

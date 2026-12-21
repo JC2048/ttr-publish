@@ -1,0 +1,185 @@
+import { useRunStore } from '~/stores/useRunStore'
+import { getCombinedKeywordRegex, getKeywordColorClass } from './useTooltipKeywords'
+
+export type SemanticTone = 'plain' | 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'
+
+export interface TooltipSegment {
+  text: string
+  className: string
+  tone: SemanticTone
+  wave?: boolean
+}
+
+export interface ChanceModifierContext {
+  loadedDie: boolean
+  weightedCoinPity: number
+  hasWeightedCoin: boolean
+  hasGuidingStar: boolean
+  isHazard?: boolean
+}
+
+const TONE_CLASS_MAP: Record<SemanticTone, string> = {
+  plain: 'text-slate-300',
+  base: 'text-sky-400 font-semibold',
+  mult: 'text-rose-500 font-semibold',
+  coins: 'text-amber-400 font-semibold',
+  hp: 'text-emerald-400 font-semibold',
+  dmg: 'text-orange-400 font-semibold',
+  chance: 'text-purple-400 font-semibold',
+  count: 'text-slate-50 font-semibold'
+}
+
+const TOKEN_PATTERN = /\{(base|mult|coins|hp|dmg|chance|count):([^}]+)\}/g
+const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
+
+function resolveChanceDisplay(
+  rawText: string,
+  ctx: ChanceModifierContext | null,
+  sourceHint?: string
+): { text: string; modified: boolean } {
+  const m = CHANCE_RATIO_PATTERN.exec(rawText.trim())
+  if (!m || !ctx) return { text: rawText, modified: false }
+
+  const baseNum = Number(m[1])
+  const den = Number(m[2])
+  if (!Number.isFinite(baseNum) || !Number.isFinite(den) || den <= 0) {
+    return { text: rawText, modified: false }
+  }
+
+  const lower = (sourceHint ?? '').toLowerCase()
+  const isHazard = ctx.isHazard ?? (lower.includes('shatter') || lower.includes('break') || lower.includes('hazard'))
+
+  let effNum = baseNum
+  if (ctx.loadedDie) effNum *= 2
+  if (!isHazard && ctx.hasWeightedCoin && ctx.weightedCoinPity > 0) {
+    effNum += ctx.weightedCoinPity
+  }
+
+  const baseProb = Math.min(1, Math.max(0, baseNum / den))
+  const singleProb = Math.min(1, Math.max(0, effNum / den))
+  const finalProb = (!isHazard && ctx.hasGuidingStar) ? (1 - Math.pow(1 - singleProb, 2)) : singleProb
+  const modified = Math.abs(finalProb - baseProb) > 1e-6
+  if (!modified) return { text: rawText, modified: false }
+
+  const cappedNum = Math.min(den, effNum)
+  const label = (!isHazard && ctx.hasGuidingStar && effNum < den)
+    ? `${cappedNum}-in-${den}★`
+    : `${cappedNum}-in-${den}`
+  return { text: label, modified: true }
+}
+
+function getActiveChanceContext(): ChanceModifierContext | null {
+  try {
+    const runStore = useRunStore()
+    const combat = runStore.run?.combat
+    if (!combat) return null
+    const loadedDie = combat.charms.some(c => c.defId === 'loaded_die' && !combat.lockedCharmUids.includes(c.uid))
+    const hasWeightedCoin = combat.charms.some(c => c.defId === 'weighted_coin' && !combat.lockedCharmUids.includes(c.uid))
+    const hasGuidingStar = Object.values(combat.beacons).some(b => b?.defId === 'guiding_star')
+    return {
+      loadedDie,
+      hasWeightedCoin,
+      weightedCoinPity: combat.weightedCoinPity ?? 0,
+      hasGuidingStar
+    }
+  } catch {
+    return null
+  }
+}
+
+function pushHighlightedPlain(segments: TooltipSegment[], plain: string): void {
+  if (!plain) return
+  const kwRegex = getCombinedKeywordRegex()
+  let lastIdx = 0
+  let kwMatch: RegExpExecArray | null
+  kwRegex.lastIndex = 0
+
+  while ((kwMatch = kwRegex.exec(plain)) !== null) {
+    if (kwMatch.index > lastIdx) {
+      segments.push({
+        text: plain.slice(lastIdx, kwMatch.index),
+        className: TONE_CLASS_MAP.plain,
+        tone: 'plain'
+      })
+    }
+    const word = kwMatch[0]
+    const kwColor = getKeywordColorClass(word)
+    segments.push({
+      text: word,
+      className: kwColor ? `${kwColor} font-semibold` : TONE_CLASS_MAP.plain,
+      tone: 'plain'
+    })
+    lastIdx = kwMatch.index + word.length
+  }
+
+  if (lastIdx < plain.length) {
+    segments.push({
+      text: plain.slice(lastIdx),
+      className: TONE_CLASS_MAP.plain,
+      tone: 'plain'
+    })
+  }
+}
+
+export function parseSemanticTooltip(
+  input: string,
+  highlightKeywords = true,
+  chanceContext?: ChanceModifierContext | null
+): TooltipSegment[] {
+  const segments: TooltipSegment[] = []
+  const ctx = chanceContext === undefined ? getActiveChanceContext() : chanceContext
+  let lastIdx = 0
+  let match: RegExpExecArray | null
+
+  TOKEN_PATTERN.lastIndex = 0
+  while ((match = TOKEN_PATTERN.exec(input)) !== null) {
+    if (match.index > lastIdx) {
+      const plain = input.slice(lastIdx, match.index)
+      if (highlightKeywords) {
+        pushHighlightedPlain(segments, plain)
+      } else {
+        segments.push({ text: plain, className: TONE_CLASS_MAP.plain, tone: 'plain' })
+      }
+    }
+    const tone = match[1] as SemanticTone
+    const rawText = match[2] ?? ''
+    if (tone === 'chance') {
+      const resolved = resolveChanceDisplay(rawText, ctx, input)
+      segments.push({
+        text: resolved.text,
+        className: TONE_CLASS_MAP.chance,
+        tone,
+        wave: resolved.modified
+      })
+    } else {
+      segments.push({
+        text: rawText,
+        className: TONE_CLASS_MAP[tone],
+        tone
+      })
+    }
+    lastIdx = match.index + match[0].length
+  }
+
+  if (lastIdx < input.length) {
+    const plain = input.slice(lastIdx)
+    if (highlightKeywords) {
+      pushHighlightedPlain(segments, plain)
+    } else {
+      segments.push({ text: plain, className: TONE_CLASS_MAP.plain, tone: 'plain' })
+    }
+  }
+
+  return segments
+}
+
+export function getToneClass(tone: Exclude<SemanticTone, 'plain'>): string {
+  return TONE_CLASS_MAP[tone]
+}
+
+export function useTooltipFormatter() {
+  return {
+    parseSemanticTooltip,
+    getToneClass
+  }
+}

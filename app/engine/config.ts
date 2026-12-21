@@ -1,0 +1,242 @@
+export interface EconomyConfig {
+  startingCoins: number
+  baseClearReward: number
+  bossClearBonus: number
+  interestStep: number
+  interestCap: number
+  baseRerollCost: number
+  rerollIncrement: number
+  sellRatio: number
+  minSellValue: number
+  rentalUpkeepPerRound: number
+}
+
+export interface ShopTuningConfig {
+  charmBeaconSlots: number
+  trickSlots: number
+  packSlotCount: number
+  packOfferCount: number
+  packPrices: {
+    piece: number
+    volatile: number
+    tile: number
+    beacon: number
+    charm: number
+  }
+  rarityWeights: {
+    common: number
+    uncommon: number
+    rare: number
+  }
+}
+
+export type HpCurveTier = 1 | 2 | 5 | 10
+
+export interface GameConfig {
+  handSize: number
+  volatileTrayCap: number
+  charmCap: number
+  trickCap: number
+  minBagFloor: number
+  starterBagCount: number
+  playerStartMaxHp: number
+  enemyLineDamage: number
+  bossLineDamage: number
+  baseDiscardsPerRound: number
+  bossCadence: number
+  hpCurveTier: HpCurveTier
+  aegisWipeDamageCap: number
+  everlastingEnabled: boolean
+  anchoringEnabled: boolean
+  rentalEnabled: boolean
+  fragileEnabled: boolean
+  basePieceValue: number
+  forkBonusStep: number
+  retriggerHardCap: number
+  fatigueWipeThreshold: number
+  fatigueTurnThreshold: number
+  defaultBossWipePct: number
+  defaultWipeBasePlayerDmg: number
+  debtLimit: number
+  totalRounds: number
+  useAnchorX: boolean
+  playerBaseSpeed: number
+  enemyBaseSpeed: number
+  actionGaugeGoal: number
+  maxGaugeAdvancePerScore: number
+  maxEnemyPiecesOnBoard: number | null
+  economy: EconomyConfig
+  shop: ShopTuningConfig
+}
+
+export const BASE_ROUND_HP: readonly number[] = [
+  100,   // R1
+  150,   // R2
+  250,   // R3
+  400,   // R4
+  600,   // R5
+  1000,  // R6
+  1500,  // R7
+  2000,  // R8
+  3000,  // R9
+  4500,  // R10
+  7000,  // R11
+  10000  // R12
+] as const
+
+export const ROUND_AI_DEPTH: readonly number[] = [
+  1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4
+] as const
+
+export const HP_CURVE_MULTIPLIERS: Readonly<Record<HpCurveTier, readonly number[]>> = {
+  1:  [1.0, 1.0, 1.0, 1.0,  1.0, 1.0, 1.0, 1.0,  1.0, 1.0, 1.0, 1.0],
+  2:  [1.0, 1.0, 1.1, 1.2,  1.3, 1.4, 1.5, 1.6,  1.7, 1.8, 1.9, 2.0],
+  5:  [1.0, 1.2, 1.4, 1.75, 2.0, 2.5, 3.0, 3.25, 3.5, 4.0, 4.5, 5.0],
+  10: [1.0, 1.4, 2.0, 2.5,  3.0, 4.0, 5.0, 6.0,  7.0, 8.0, 9.0, 10.0]
+} as const
+
+export const ENDLESS_CONFIG = {
+  expStartRound: 13,
+  expEndRound: 24,
+  polyBase: 1.6,
+  polyK: 0.75,
+  polyExpStep: 0.2,
+  sciNotationThreshold: 1e9
+} as const
+
+export function getEndlessEnemyHp(round: number, round12Hp: number): number {
+  if (round <= ENDLESS_CONFIG.expEndRound) {
+    return round12Hp * Math.pow(2, round - 12)
+  }
+  const anchor24 = round12Hp * Math.pow(2, 12)
+  const c = round - ENDLESS_CONFIG.expEndRound
+  const d = 1 + ENDLESS_CONFIG.polyExpStep * c
+  const raw = anchor24 * Math.pow(ENDLESS_CONFIG.polyBase + Math.pow(ENDLESS_CONFIG.polyK * c, d), c)
+  if (!Number.isFinite(raw)) return Infinity
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)) - 1)
+  return Math.floor(Math.floor(raw) / mag) * mag
+}
+
+export function formatHp(hp: number): string {
+  if (!Number.isFinite(hp)) return '∞'
+  return hp >= ENDLESS_CONFIG.sciNotationThreshold
+    ? hp.toExponential(2).replace('+', '')
+    : hp.toLocaleString('en-US')
+}
+
+export const DEFAULT_GAME_CONFIG: GameConfig = {
+  handSize: 4,
+  volatileTrayCap: 3,
+  charmCap: 5,
+  trickCap: 2,
+  minBagFloor: 5,
+  starterBagCount: 10,
+  playerStartMaxHp: 10,
+  enemyLineDamage: 1,
+  bossLineDamage: 1,
+  baseDiscardsPerRound: 2,
+  bossCadence: 3,
+  hpCurveTier: 1,
+  aegisWipeDamageCap: 0,
+  everlastingEnabled: false,
+  anchoringEnabled: false,
+  rentalEnabled: false,
+  fragileEnabled: false,
+  basePieceValue: 10,
+  forkBonusStep: 0.5,
+  retriggerHardCap: 12,
+  fatigueWipeThreshold: 4,
+  fatigueTurnThreshold: 20,
+  defaultBossWipePct: 0.1,
+  defaultWipeBasePlayerDmg: 1,
+  debtLimit: -15,
+  totalRounds: 12,
+  useAnchorX: false,
+  playerBaseSpeed: 100,
+  enemyBaseSpeed: 50,
+  actionGaugeGoal: 100,
+  maxGaugeAdvancePerScore: 100,
+  maxEnemyPiecesOnBoard: null,
+  economy: {
+    startingCoins: 6,
+    baseClearReward: 5,
+    bossClearBonus: 3,
+    interestStep: 5,
+    interestCap: 5,
+    baseRerollCost: 2,
+    rerollIncrement: 1,
+    sellRatio: 0.5,
+    minSellValue: 1,
+    rentalUpkeepPerRound: 2
+  },
+  // TODO: Provisional shop slot counts, pack prices, and rarity weights pending final balance pass.
+  shop: {
+    charmBeaconSlots: 4,
+    trickSlots: 2,
+    packSlotCount: 3,
+    packOfferCount: 3,
+    packPrices: {
+      piece: 3,
+      volatile: 4,
+      tile: 3,
+      beacon: 5,
+      charm: 5
+    },
+    rarityWeights: {
+      common: 60,
+      uncommon: 30,
+      rare: 10
+    }
+  }
+}
+
+export function getEffectiveConfig(difficultyTier = 0, base: GameConfig = DEFAULT_GAME_CONFIG): GameConfig {
+  const tier = Math.max(0, Math.min(12, Math.floor(difficultyTier)))
+
+  const baseDiscardsPerRound = tier >= 1 ? Math.max(0, base.baseDiscardsPerRound - 1) : base.baseDiscardsPerRound
+  const bossClearBonus = tier >= 1 ? Math.max(0, base.economy.bossClearBonus - 1) : base.economy.bossClearBonus
+  const hpCurveTier: HpCurveTier = tier >= 10 ? 10 : tier >= 5 ? 5 : tier >= 2 ? 2 : 1
+  const enemyBaseSpeed = tier >= 5
+    ? Math.round(base.enemyBaseSpeed * 1.4)
+    : tier >= 2
+      ? Math.round(base.enemyBaseSpeed * 1.2)
+      : base.enemyBaseSpeed
+  const defaultWipeBasePlayerDmg = tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg
+  const everlastingEnabled = tier >= 4
+  const anchoringEnabled = tier >= 6
+  const aegisWipeDamageCap = tier >= 10 ? 2 : tier >= 6 ? 1 : 0
+  const volatileTrayCap = tier >= 7 ? Math.max(1, base.volatileTrayCap - 1) : base.volatileTrayCap
+  const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize
+  const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct
+  const rentalEnabled = tier >= 9
+  const fragileEnabled = tier >= 9
+  const bossCadence = tier >= 11 ? 2 : base.bossCadence
+  const bossLineDamage = tier >= 12 ? 2 : base.bossLineDamage
+
+  return {
+    ...base,
+    handSize,
+    volatileTrayCap,
+    baseDiscardsPerRound,
+    bossCadence,
+    bossLineDamage,
+    hpCurveTier,
+    aegisWipeDamageCap,
+    everlastingEnabled,
+    anchoringEnabled,
+    rentalEnabled,
+    fragileEnabled,
+    defaultBossWipePct,
+    defaultWipeBasePlayerDmg,
+    enemyBaseSpeed,
+    economy: {
+      ...base.economy,
+      bossClearBonus
+    },
+    shop: {
+      ...base.shop,
+      packPrices: { ...base.shop.packPrices },
+      rarityWeights: { ...base.shop.rarityWeights }
+    }
+  }
+}

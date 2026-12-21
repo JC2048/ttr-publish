@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+html,
+body,
+#__nuxt {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #020617;
+  color: #f1f5f9;
+  overflow: hidden;
+  font-feature-settings: "tnum" on, "lnum" on;
+}
+
+@keyframes ttr-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.96);
+  }
+}
+
+@keyframes ttr-pulse-line {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+  50% {
+    box-shadow: 0 0 18px 2px rgba(56, 189, 248, 0.55);
+  }
+}
+
+@keyframes ttr-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes ttr-transform-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  28% {
+    opacity: 0.72;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+.ttr-float-up {
+  animation: ttr-float-up 950ms ease-out forwards;
+}
+
+.ttr-pulse-line {
+  animation: ttr-pulse-line 420ms ease-in-out 2;
+}
+
+.ttr-shake {
+  animation: ttr-shake 280ms ease-in-out;
+}
+
+.ttr-transform-flash {
+  animation: ttr-transform-flash 560ms ease-out forwards;
+}
+
+.ttr-svg-fade {
+  transition: fill 380ms ease, stroke 380ms ease;
+}
+
+@keyframes ttr-chance-wave {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.ttr-chance-wave-char {
+  display: inline-block;
+  animation: ttr-chance-wave 1.8s ease-in-out infinite;
+  will-change: transform;
+}

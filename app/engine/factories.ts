@@ -1,0 +1,323 @@
+import type { GameConfig } from './config'
+import type {
+  CellIndex,
+  CombatState,
+  CompletedLine,
+  EngravingId,
+  GameEvent,
+  JsonRecord,
+  LineId,
+  MaterialId,
+  OwnedItemState,
+  PieceInstance,
+  Rarity,
+  RngState,
+  RunState,
+  TrickTargetMode,
+  TrickTargetPayload,
+  VisualToken,
+  VolatileId
+} from './types'
+
+export interface HookBaseCtx {
+  run: RunState
+  state: CombatState
+  config: GameConfig
+  rngState: RngState
+  events: GameEvent[]
+}
+
+export interface ScorePieceCtx extends HookBaseCtx {
+  line: CompletedLine
+  cell: CellIndex
+  piece: PieceInstance
+  hasGuidingStar: boolean
+  isCompletingPiece: boolean
+  addBase: (amount: number, source: string) => void
+  addMult: (amount: number, source: string) => void
+  mulMult: (factor: number, source: string) => void
+  addFollowUp: (amount: number, source: string) => void
+  healPlayer: (amount: number, source: string) => void
+  gainAegis: (amount: number, source: string) => void
+  triggerInternalPieceRetrigger: (flagKey: string, source: string) => void
+  triggerInternalTileRetrigger: (flagKey: string, source: string) => void
+}
+
+export interface ScoreLineCtx extends HookBaseCtx {
+  line: CompletedLine
+  pieces: { cell: CellIndex; piece: PieceInstance }[]
+  addBase: (amount: number, source: string) => void
+  addMult: (amount: number, source: string) => void
+  mulMult: (factor: number, source: string) => void
+  addFollowUp: (amount: number, source: string) => void
+  healPlayer: (amount: number, source: string) => void
+  gainAegis: (amount: number, source: string) => void
+}
+
+export interface PiecePlacedCtx extends HookBaseCtx {
+  cell: CellIndex
+  piece: PieceInstance
+  source: 'hand' | 'volatile'
+}
+
+export interface PieceClearedCtx extends HookBaseCtx {
+  cell: CellIndex
+  piece: PieceInstance
+  reason: 'score' | 'wipe'
+}
+
+export interface LineClearedCtx extends HookBaseCtx {
+  line: CompletedLine
+  clearedPieces: { cell: CellIndex; piece: PieceInstance }[]
+}
+
+export interface EnemyPlacedCtx extends HookBaseCtx {
+  cell: CellIndex
+  piece: PieceInstance
+}
+
+export interface BoardWipeCtx extends HookBaseCtx {
+  wipeNumber: number
+  playerDamageTaken: number
+}
+
+export interface RoundEndCtx {
+  run: RunState
+  config: GameConfig
+  rngState: RngState
+  item: OwnedItemState
+  isBossRound: boolean
+  messages: string[]
+}
+
+export interface ShopEnterCtx {
+  run: RunState
+  config: GameConfig
+  rngState: RngState
+  item: OwnedItemState
+}
+
+export interface PieceUpgradeDef {
+  id: MaterialId | EngravingId | VolatileId
+  slot: 'material' | 'engraving' | 'volatile'
+  name: string
+  category: string
+  description: string
+  visual: VisualToken
+  isWildMaterial?: boolean
+  survivesFirstWipe?: boolean
+  volatileOnly?: boolean
+  cannotShatter?: boolean
+  isPlainRect?: boolean
+  skipsTurnConsumption?: boolean
+  triggersOverloadBeacons?: boolean
+  triggersShatterLineOnPlace?: boolean
+  triggersBoardRewind?: boolean
+  onPiecePlaced?: (ctx: PiecePlacedCtx) => void
+  onScore?: (ctx: ScorePieceCtx) => void
+  onLineScoreFinal?: (ctx: ScoreLineCtx, finalDamage: number, pieceCell: CellIndex, piece: PieceInstance) => void
+  onPieceCleared?: (ctx: PieceClearedCtx) => void
+}
+
+export interface TileDef {
+  id: string
+  name: string
+  category: string
+  description: string
+  rarity: Rarity
+  cost: number
+  visual: VisualToken
+  preventsWipe?: boolean
+  preventsGlassShatter?: boolean
+  initRuntime?: () => JsonRecord
+  onPiecePlaced?: (ctx: PiecePlacedCtx, item: OwnedItemState) => void
+  onScorePiece?: (ctx: ScorePieceCtx, item: OwnedItemState) => void
+  onEnemyPlaced?: (ctx: EnemyPlacedCtx, item: OwnedItemState) => void
+  onLineCleared?: (ctx: LineClearedCtx, item: OwnedItemState) => void
+  getLiveBadge?: (item: OwnedItemState) => string | undefined
+}
+
+export interface BeaconDef {
+  id: string
+  name: string
+  category: string
+  description: string
+  rarity: Rarity
+  cost: number
+  copyable: boolean
+  isMechanic?: boolean
+  grantsGuidingStar?: boolean
+  visual: VisualToken
+  initRuntime?: () => JsonRecord
+  getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
+  getSpeedModifiers?: (state: CombatState, lineId: LineId, item: OwnedItemState) => { playerSpeed?: number; enemySpeed?: number }
+  onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState) => void
+  onEnemyPlaced?: (ctx: EnemyPlacedCtx, lineId: LineId, item: OwnedItemState) => void
+  onPostClear?: (ctx: LineClearedCtx, lineId: LineId, item: OwnedItemState) => void
+  getLiveBadge?: (item: OwnedItemState) => string | undefined
+}
+
+export interface CharmDef {
+  id: string
+  name: string
+  category: string
+  description: string
+  rarity: Rarity
+  cost: number
+  copyable: boolean
+  blacklistedForCopy?: boolean
+  enablesTorus?: boolean
+  trayCapBonus?: number
+  damageCap?: number
+  interestStepOverride?: number
+  visual: VisualToken
+  initRuntime?: () => JsonRecord
+  getSellValue?: (item: OwnedItemState, config: GameConfig) => number
+  onCombatStart?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onEnemyTurnTaken?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onTurnElapsed?: (ctx: HookBaseCtx, item: OwnedItemState, actor: 'player' | 'enemy') => void
+  onTrickPlayed?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onItemSold?: (ctx: { run: RunState; state: CombatState | null; item: OwnedItemState; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; events?: GameEvent[] }) => void
+  getSpeedModifiers?: (state: CombatState, item: OwnedItemState) => { playerSpeed?: number; enemySpeed?: number }
+  onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState) => void
+  getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
+  onVolatileScoredClear?: (ctx: PieceClearedCtx, item: OwnedItemState) => void
+  onBoardWipe?: (ctx: BoardWipeCtx, item: OwnedItemState) => void
+  onRoundEnd?: (ctx: RoundEndCtx) => void
+  onShopEnter?: (ctx: ShopEnterCtx) => void
+  onPackSkipped?: (ctx: ShopEnterCtx) => void
+  getLiveBadge?: (item: OwnedItemState) => string | undefined
+}
+
+export type TrickGroup = 'utility' | 'material_imbue' | 'engraving_imbue'
+
+export interface TrickDef {
+  id: string
+  name: string
+  category: string
+  description: string
+  rarity: Rarity
+  cost: number
+  trickGroup: TrickGroup
+  targetMode: TrickTargetMode
+  visual: VisualToken
+  canUse: (run: RunState, target?: TrickTargetPayload) => { ok: boolean; reason?: string }
+  execute: (ctx: HookBaseCtx, target?: TrickTargetPayload) => { ok: boolean; error?: string }
+}
+
+export interface BossRoundEntry {
+  round: number
+  label: string
+  isBoss: boolean
+  tier?: 1 | 2 | 3 | 4
+  baseHp: number
+  aiDepth: number
+}
+
+export interface BossRuleDef {
+  id: string
+  name: string
+  bossClass: 'minor' | 'major'
+  description: string
+  visual: VisualToken
+  wipeBossPctOverride?: number
+  wipeBasePlayerOverride?: number
+  blocksBeaconsOnPlainLine?: boolean
+  suppressesForkBonus?: boolean
+  disablesDiscardAll?: boolean
+  zeroesCombatCoins?: boolean
+  immuneToSlowAndDelay?: boolean
+  trickCoinCost?: number
+  materialBasePenalty?: number
+  disablesFirstEngraving?: boolean
+  disablesExternalRetriggers?: boolean
+  internalRetriggerCap?: number
+  rotatesBoardOnClear?: boolean
+  speedGainPerClear?: number
+  sovereignHpThresholdPct?: number
+  onCombatStart?: (ctx: HookBaseCtx) => void
+  onLineCleared?: (ctx: LineClearedCtx) => void
+  onEnemyLineScored?: (ctx: HookBaseCtx) => void
+  onBoardWipe?: (ctx: BoardWipeCtx) => void
+  getLineGlobalMult?: (line: CompletedLine, state: CombatState) => number
+}
+
+export interface CircleDef {
+  id: string
+  level: number
+  name: string
+  description: string
+  implemented: boolean
+  visual: VisualToken
+}
+
+export const pieceUpgradeRegistry = new Map<string, PieceUpgradeDef>()
+export const tileRegistry = new Map<string, TileDef>()
+export const beaconRegistry = new Map<string, BeaconDef>()
+export const charmRegistry = new Map<string, CharmDef>()
+export const trickRegistry = new Map<string, TrickDef>()
+export const bossRuleRegistry = new Map<string, BossRuleDef>()
+export const circleRegistry = new Map<string, CircleDef>()
+
+export function definePieceUpgrade<T extends PieceUpgradeDef>(cfg: T): T {
+  pieceUpgradeRegistry.set(cfg.id, cfg)
+  return cfg
+}
+
+export function defineTile(cfg: TileDef): TileDef {
+  tileRegistry.set(cfg.id, cfg)
+  return cfg
+}
+
+export function defineBeacon(cfg: BeaconDef): BeaconDef {
+  beaconRegistry.set(cfg.id, cfg)
+  return cfg
+}
+
+export function defineCharm(cfg: CharmDef): CharmDef {
+  charmRegistry.set(cfg.id, cfg)
+  return cfg
+}
+
+export function defineTrick(cfg: TrickDef): TrickDef {
+  trickRegistry.set(cfg.id, cfg)
+  return cfg
+}
+
+export function defineBossRule(cfg: BossRuleDef): BossRuleDef {
+  bossRuleRegistry.set(cfg.id, cfg)
+  return cfg
+}
+
+export function defineCircle(cfg: CircleDef): CircleDef {
+  circleRegistry.set(cfg.id, cfg)
+  return cfg
+}
+
+export function getPieceUpgrade(id: string | undefined): PieceUpgradeDef | undefined {
+  return id ? pieceUpgradeRegistry.get(id) : undefined
+}
+
+export function getTileDef(id: string | undefined): TileDef | undefined {
+  return id ? tileRegistry.get(id) : undefined
+}
+
+export function getBeaconDef(id: string | undefined): BeaconDef | undefined {
+  return id ? beaconRegistry.get(id) : undefined
+}
+
+export function getCharmDef(id: string | undefined): CharmDef | undefined {
+  return id ? charmRegistry.get(id) : undefined
+}
+
+export function getTrickDef(id: string | undefined): TrickDef | undefined {
+  return id ? trickRegistry.get(id) : undefined
+}
+
+export function getBossRuleDef(id: string | null | undefined): BossRuleDef | undefined {
+  return id ? bossRuleRegistry.get(id) : undefined
+}
+
+export function getCircleDef(id: string | undefined): CircleDef | undefined {
+  return id ? circleRegistry.get(id) : undefined
+}

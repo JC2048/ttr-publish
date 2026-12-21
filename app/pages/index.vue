@@ -1,0 +1,296 @@
+<script setup lang="ts">
+import { animate, spring } from 'animejs'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useBoardInteraction } from '~/composables/useBoardInteraction'
+import { useGridKeyMap } from '~/composables/useGridKeyMap'
+import { getRoundSpec } from '~/engine/combatResolver'
+import { formatHp } from '~/engine/config'
+import { getBossRuleDef } from '~/engine/factories'
+import { useMetaStore } from '~/stores/useMetaStore'
+import { usePlaybackStore } from '~/stores/usePlaybackStore'
+import { useRunStore } from '~/stores/useRunStore'
+
+const runStore = useRunStore()
+const playbackStore = usePlaybackStore()
+const metaStore = useMetaStore()
+const interaction = useBoardInteraction()
+const { digitToCell } = useGridKeyMap()
+
+const bagOpen = ref(false)
+const runInfoOpen = ref(false)
+const optionsOpen = ref(false)
+const enemyHpBarRef = ref<HTMLElement | null>(null)
+const coinsBoxRef = ref<HTMLElement | null>(null)
+const combatFadeWrapRef = ref<HTMLElement | null>(null)
+
+const displayedCoins = computed(() => playbackStore.displayCoins ?? combat.value?.coins ?? runStore.run?.coins ?? 0)
+
+watch(() => playbackStore.coinsPunchSeq, () => {
+  if (!coinsBoxRef.value) return
+  animate(coinsBoxRef.value, { scale: [1, 1.18, 1], duration: 340, ease: spring({ stiffness: 360, damping: 14 }) })
+})
+
+watch(() => runStore.sceneTransition, (mode) => {
+  if (!combatFadeWrapRef.value) return
+  if (mode === 'to_combat') {
+    animate(combatFadeWrapRef.value, { opacity: [0, 1], duration: 360, ease: 'outCubic' })
+  } else if (mode === 'to_shop') {
+    animate(combatFadeWrapRef.value, { opacity: [1, 0], duration: 240, ease: 'inCubic' })
+  }
+})
+
+const combat = computed(() => runStore.run?.combat ?? null)
+const roundSpec = computed(() => getRoundSpec(runStore.run?.round ?? 1, runStore.effectiveConfig))
+const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
+
+const statusPhaseLabel = computed(() => {
+  const phase = runStore.run?.phase
+  if (phase === 'ROUND_PREP') return 'Prep'
+  if (phase === 'COMBAT') return activeBossDef.value ? activeBossDef.value.name : roundSpec.value.label
+  if (phase === 'SHOP' || phase === 'PACK_OPEN') return 'Shop'
+  return ''
+})
+
+const showCornerChrome = computed(() => {
+  const phase = runStore.run?.phase
+  return phase === 'ROUND_PREP' || phase === 'COMBAT' || phase === 'SHOP' || phase === 'PACK_OPEN'
+})
+
+const enemyHpPercent = computed(() => {
+  if (!combat.value || combat.value.enemyMaxHp <= 0) return 0
+  return Math.max(0, Math.min(100, (playbackStore.displayedEnemyHp / combat.value.enemyMaxHp) * 100))
+})
+
+watch(() => playbackStore.enemyHpImpactSeq, (seq) => {
+  if (!seq || !enemyHpBarRef.value) return
+  animate(enemyHpBarRef.value, {
+    x: [-8, 8, -5, 5, 0],
+    duration: 280,
+    ease: 'outQuad'
+  })
+})
+
+function onSpeedClick() {
+  if (playbackStore.isPlaying) {
+    playbackStore.skipCurrentPlayback()
+    return
+  }
+  metaStore.cyclePlaybackSpeed()
+}
+
+function onKeyDown(ev: KeyboardEvent) {
+  if (ev.key === 'Shift' || ev.shiftKey) {
+    interaction.setShiftHeld(true)
+  }
+  if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return
+  const run = runStore.run
+  if (!run) return
+
+  if (ev.key === 'Escape') {
+    if (optionsOpen.value) optionsOpen.value = false
+    else if (runInfoOpen.value) runInfoOpen.value = false
+    else if (bagOpen.value) bagOpen.value = false
+    else {
+      interaction.clearSelection()
+      interaction.cancelTrick()
+    }
+    return
+  }
+
+  if (optionsOpen.value || runInfoOpen.value || bagOpen.value) return
+
+  if (ev.key === ' ') {
+    if (run.phase === 'ROUND_PREP') {
+      ev.preventDefault()
+      void runStore.startCombat()
+    } else if (run.phase === 'ROUND_CLEAR' && !playbackStore.isPlaying) {
+      ev.preventDefault()
+      runStore.proceedFromRoundClear()
+    } else if (run.phase === 'SHOP' && !run.shop?.pendingTileDefId) {
+      ev.preventDefault()
+      runStore.shopNextRound()
+    }
+    return
+  }
+
+  if (run.phase === 'COMBAT' && run.combat?.subPhase === 'PLAYER_INPUT') {
+    const digitMatch = /^Digit([1-9])$/.exec(ev.code)
+    if (ev.shiftKey && digitMatch) {
+      const digit = Number(digitMatch[1])
+      const targetCell = digitToCell.value[digit]
+      if (targetCell !== undefined && interaction.selectedPiece.value) {
+        ev.preventDefault()
+        void runStore.playPieceOnCell(targetCell)
+      }
+      return
+    }
+
+    if (!ev.shiftKey && digitMatch) {
+      const digit = Number(digitMatch[1])
+      if (digit >= 1 && digit <= 4) {
+        const piece = run.combat.hand[digit - 1]
+        if (piece) interaction.selectPiece('hand', piece.uid)
+      } else if (digit >= 5 && digit <= 7) {
+        const piece = run.combat.volatileTray[digit - 5]
+        if (piece) interaction.selectPiece('volatile', piece.uid)
+      }
+    }
+  }
+}
+
+function onKeyUp(ev: KeyboardEvent) {
+  if (ev.key === 'Shift' || !ev.shiftKey) {
+    interaction.setShiftHeld(false)
+  }
+}
+
+function clearShiftOnBlur() {
+  interaction.setShiftHeld(false)
+}
+
+function onVisibilityChange() {
+  if (document.hidden) interaction.setShiftHeld(false)
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', clearShiftOnBlur)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('keyup', onKeyUp)
+  window.removeEventListener('blur', clearShiftOnBlur)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
+</script>
+
+<template>
+  <!-- Strict 16:9 Viewport Lock centered with dark letterboxing/pillarboxing -->
+  <div class="h-screen w-screen overflow-hidden bg-black flex items-center justify-center">
+    <div class="relative aspect-video w-[min(100vw,177.7778vh)] h-[min(100vh,56.25vw)] overflow-hidden flex flex-col bg-slate-950 text-slate-100 shadow-2xl">
+      <!-- Minimal Corner Status (Top-Left) & Options Gear (Top-Right) -->
+      <div
+        v-if="showCornerChrome"
+        class="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between px-4 pt-3"
+      >
+      <div class="rounded-lg border border-slate-800/80 bg-slate-900/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-slate-300 shadow">
+        <span>R{{ runStore.run?.round ?? 1 }}/{{ runStore.effectiveConfig.totalRounds }}</span>
+        <span class="mx-1.5 text-slate-600">·</span>
+        <span class="text-slate-100">{{ statusPhaseLabel }}</span>
+      </div>
+
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="soft"
+        icon="i-material-symbols-settings"
+        class="pointer-events-auto"
+        aria-label="Options"
+        @click="optionsOpen = true"
+      />
+    </div>
+
+    <!-- TITLE -->
+    <ModalsTitleScreen v-if="!runStore.run || runStore.run.phase === 'TITLE'" />
+
+    <!-- ROUND PREP -->
+    <ModalsRoundPrepView
+      v-else-if="runStore.run.phase === 'ROUND_PREP'"
+      @open-bag="bagOpen = true"
+      @open-run-info="runInfoOpen = true"
+    />
+
+    <!-- COMBAT (+ deferred ROUND_CLEAR / RUN_DEFEAT overlays until scoring finishes) -->
+    <template v-else-if="runStore.run.phase === 'COMBAT' || runStore.run.phase === 'ROUND_CLEAR' || (runStore.run.phase === 'RUN_DEFEAT' && playbackStore.isPlaying)">
+      <!-- Top Center: Compact Coins Pill + Charms Bar -->
+      <div class="shrink-0 flex items-center justify-center gap-3 pt-1">
+        <div
+          ref="coinsBoxRef"
+          class="rounded-full border border-amber-400/60 bg-amber-950/35 px-3 py-1 flex items-center gap-1.5 shadow"
+        >
+          <UIcon name="i-material-symbols-monetization-on" class="text-sm text-amber-400" />
+          <span class="text-sm font-black text-amber-400 tabular-nums">{{ displayedCoins }}c</span>
+        </div>
+        <CombatCharmAndTrickBar />
+      </div>
+
+      <!-- Center 3-Column Stage -->
+      <main ref="combatFadeWrapRef" class="flex-1 min-h-0 flex items-center justify-center gap-6 px-5 overflow-hidden">
+        <!-- Left Flank (Consistent with Shop): Run Info + Empty-when-idle Hover Info -->
+        <aside class="w-56 shrink-0 flex flex-col gap-2.5 self-start pt-2">
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="soft"
+            block
+            icon="i-material-symbols-info"
+            @click="runInfoOpen = true"
+          >
+            Run Info
+          </UButton>
+
+          <CommonHoverInspectorCard />
+        </aside>
+
+        <!-- Center: Enemy HP + Board + Live Tally -->
+        <div class="flex flex-col items-center justify-center">
+          <div ref="enemyHpBarRef" class="w-full max-w-[340px] mb-2">
+            <div class="flex items-baseline justify-between text-xs mb-1">
+              <span class="font-extrabold uppercase tracking-wider text-slate-200 truncate">
+                {{ activeBossDef ? activeBossDef.name : roundSpec.label }}
+              </span>
+              <span class="text-lg font-black text-sky-400 tabular-nums leading-none">
+                {{ formatHp(playbackStore.displayedEnemyHp) }}
+              </span>
+            </div>
+            <div class="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden border border-slate-700/80">
+              <div
+                class="h-full bg-gradient-to-r from-rose-500 via-orange-400 to-amber-400 transition-all duration-300"
+                :style="{ width: `${enemyHpPercent}%` }"
+              />
+            </div>
+          </div>
+
+          <BoardGameBoard mode="combat" />
+
+          <CombatScoreTally />
+
+          <div v-if="runStore.lastError" class="mt-1 text-xs font-semibold text-rose-400">
+            {{ runStore.lastError }}
+          </div>
+        </div>
+
+        <!-- Right Flank: HP + Aegis Barrier + Wipe Badge + Player/Boss Action Bars + Action Order -->
+        <CombatRightHud />
+      </main>
+
+      <!-- Bottom Dock: Volatile (Left) · Hand + Stacked Discard/Bag (Center) · Tricks (Right) -->
+      <CombatHandAndTray @open-bag="bagOpen = true" />
+
+      <ModalsRoundClearModal v-if="runStore.run.phase === 'ROUND_CLEAR' && !playbackStore.isPlaying" />
+    </template>
+
+    <!-- SHOP (+ PACK_OPEN overlay) -->
+    <template v-else-if="runStore.run.phase === 'SHOP' || runStore.run.phase === 'PACK_OPEN'">
+      <ShopView
+        @open-bag="bagOpen = true"
+        @open-run-info="runInfoOpen = true"
+      />
+      <ModalsPackOpenModal v-if="runStore.run.phase === 'PACK_OPEN'" />
+    </template>
+
+    <!-- VICTORY / DEFEAT (after scoring/wipe playback finishes) -->
+    <ModalsRunEndModal
+      v-else-if="(runStore.run.phase === 'RUN_VICTORY' || runStore.run.phase === 'RUN_DEFEAT') && !playbackStore.isPlaying"
+    />
+
+    <!-- Shared Drawers / Modals -->
+    <ModalsBagDrawer v-model:open="bagOpen" />
+    <ModalsRunInfoModal v-model:open="runInfoOpen" />
+    <ModalsOptionsModal v-model:open="optionsOpen" />
+    </div>
+  </div>
+</template>
