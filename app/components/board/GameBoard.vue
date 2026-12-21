@@ -592,7 +592,7 @@ onBeforeUnmount(() => {
               :selected="selectedBeaconLine === rowLine"
               :item-tag="activeBeacons[rowLine]?.beaconTag"
               :pop-seq="beaconPopSeq(rowLine)"
-              :active-glow="beaconActiveGlow(rowLine) || (Boolean(runStore.run?.shop?.pendingBeaconDefId) && activeBeacons[rowLine] === null)"
+              :active-glow="beaconActiveGlow(rowLine) || ((Boolean(runStore.run?.shop?.pendingBeaconDefId) || Boolean(interaction.draggingShopBeaconOfferUid.value)) && activeBeacons[rowLine] === null)"
               :suppress-floating-tooltip="true"
             />
           </div>
