@@ -698,7 +698,11 @@ onBeforeUnmount(() => {
           </template>
 
           <!-- Piece Badge (Circle silhouette, fixed hover dock instead of cursor tooltip) -->
-          <div v-if="grid[rIdx * 3 + cIdx - 1]" class="placed-piece-wrap relative z-10">
+          <div
+            v-if="grid[rIdx * 3 + cIdx - 1]"
+            class="placed-piece-wrap relative z-10"
+            :class="grid[rIdx * 3 + cIdx - 1]!.isVanishing ? 'opacity-50' : ''"
+          >
             <CommonAppIcon
               :kind="grid[rIdx * 3 + cIdx - 1]!.isVolatile ? 'volatile' : 'piece'"
               :visual="getPieceMeta(grid[rIdx * 3 + cIdx - 1]!).visual"

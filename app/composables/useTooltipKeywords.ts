@@ -60,6 +60,30 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     description: 'Sends your current Hand to Discard and draws a fresh Hand ({count:1}/round).'
   },
   {
+    key: 'discard_pile',
+    pattern: /\b[Dd]iscard [Pp]ile\b/g,
+    title: 'Discard Pile',
+    tag: 'Keyword',
+    headerClass: 'text-np-sora',
+    description: 'Cleared permanent pieces go here. When your draw pile empties, it reshuffles back into your draw pile.'
+  },
+  {
+    key: 'advance_action',
+    pattern: /\bAdvance action\b/gi,
+    title: 'Advance action',
+    tag: 'Keyword',
+    headerClass: 'text-np-sora',
+    description: 'Adds progress directly to your Action Gauge. Every {count:100%} overflows into an extra queued turn (max {count:300%}/score).'
+  },
+  {
+    key: 'vanishing',
+    pattern: /\bVanishing\b(?! Act)/g,
+    title: 'Vanishing',
+    tag: 'Keyword',
+    headerClass: 'text-np-usugaki',
+    description: 'Marked semi-transparent on the board. Permanently removed on clear, Wipe, or round end instead of returning to your Discard Pile.'
+  },
+  {
     key: 'material',
     pattern: /\bMaterials?\b/g,
     title: 'Material',
@@ -130,7 +154,11 @@ function getAllKeywordSpecs(): KeywordSpec[] {
       key: `upg_${def.id}`,
       pattern: new RegExp(`\\b${escapeRegex(def.name)}\\b`, 'g'),
       title: def.name,
-      tag: def.slot === 'material' ? 'Material' : def.slot === 'engraving' ? 'Engraving' : 'Volatile',
+      tag: def.slot === 'material'
+        ? (def.volatileOnly ? 'Volatile Material' : 'Material')
+        : def.slot === 'engraving'
+          ? (def.volatileOnly ? 'Volatile Engraving' : 'Engraving')
+          : 'Volatile',
       headerClass: def.visual.iconColorClass || 'text-sky-300',
       description: def.description,
       skipIfTitleIncludes: true

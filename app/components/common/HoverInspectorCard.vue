@@ -56,6 +56,7 @@ const beaconMeta = computed(() => {
 })
 
 const isCellLocked = computed(() => inspected.value?.kind === 'cell' && Boolean(inspected.value.locked))
+const isDualHover = computed(() => Boolean(pieceMeta.value && tileMeta.value))
 
 const extraCards = computed<KeywordTooltipCard[]>(() => {
   const item = inspected.value
@@ -205,19 +206,29 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
     </template>
     </div>
 
-    <!-- Separate Depth-1 Referenced Keyword / Upgrade Boxes -->
+    <!-- Separate Depth-1 Referenced Keyword / Upgrade Boxes (compacted when dual-hovering Piece + Tile) -->
     <div
       v-for="card in extraCards"
       :key="card.key"
-      class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-2.5 shadow-lg"
+      class="rounded-xl border border-slate-700/80 bg-slate-950/90 shadow-lg"
+      :class="isDualHover ? 'p-1.5' : 'p-2.5'"
     >
-      <div class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight" :class="card.headerClass">
+      <div
+        class="flex items-center gap-1.5 font-extrabold leading-tight"
+        :class="[card.headerClass, isDualHover ? 'text-[10px]' : 'text-[11px]']"
+      >
         <span>{{ card.title }}</span>
-        <span class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300">
+        <span
+          class="rounded bg-slate-800/90 px-1 py-0 font-bold uppercase tracking-wider text-slate-300"
+          :class="isDualHover ? 'text-[8px]' : 'text-[9px]'"
+        >
           {{ card.tag }}
         </span>
       </div>
-      <div class="mt-0.5 text-[11px] leading-snug">
+      <div
+        class="mt-0.5 leading-snug"
+        :class="isDualHover ? 'text-[10px]' : 'text-[11px]'"
+      >
         <CommonSemanticText :text="card.description" :highlight-keywords="false" />
       </div>
     </div>

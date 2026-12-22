@@ -3,9 +3,11 @@ import {
   addCoins,
   addVolatileToTray,
   countPermanentMaterial,
+  createUid,
   createVolatilePiece,
   getCombinedOwnedSellValue,
   getEffectiveMaterial,
+  getEffectivePermanentBagSize,
   getMaterialMatches,
   getUniqueEngravingsInPermanentBag,
   getVolatileTrayCap,
@@ -20,7 +22,6 @@ import { CORNER_CELLS, type CellIndex, type EngravingId, type VolatileId } from 
 const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   'blazing',
   'wandering',
-  'vampiric',
   'jagged',
   'resonant',
   'fated',
@@ -53,9 +54,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-add',
-      bgClass: 'bg-sky-900/70',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-kyara/75',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-usugaki'
     },
     onScoreLine(ctx) {
       const plainXCount = ctx.state.grid.filter(p => p?.owner === 'player' && isPlainPiece(p)).length
@@ -72,33 +73,13 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-radio-button-checked',
-      bgClass: 'bg-rose-900/70',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onScoreLine(ctx) {
       if (ctx.line.cells.includes(4)) {
         ctx.addMult(5, 'Gravity Core')
-      }
-    }
-  }),
-  defineCharm({
-    id: 'twin_lens',
-    name: 'Twin Lens',
-    category: 'Charm · Mult',
-    description: '{mult:×2 Mult} if the scored line contains X*.',
-    rarity: 'uncommon',
-    cost: 6,
-    copyable: true,
-    visual: {
-      icon: 'i-material-symbols-anchor',
-      bgClass: 'bg-indigo-900/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
-    },
-    onScoreLine(ctx) {
-      if (ctx.pieces.some(p => p.piece.isAnchor)) {
-        ctx.mulMult(2, 'Twin Lens')
       }
     }
   }),
@@ -112,9 +93,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-check-box-outline-blank',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-slate-200'
+      bgClass: 'bg-np-sumi/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-byakuroku'
     },
     onScoreLine(ctx) {
       if (ctx.line.cells.every(cell => ctx.state.tiles[cell] === null)) {
@@ -134,9 +115,9 @@ export const CHARMS = [
     damageCap: 2,
     visual: {
       icon: 'i-material-symbols-shield',
-      bgClass: 'bg-emerald-950/80',
-      borderClass: 'border-emerald-400',
-      iconColorClass: 'text-emerald-300'
+      bgClass: 'bg-np-chitose/85',
+      borderClass: 'border-np-wakatake',
+      iconColorClass: 'text-np-byakuroku'
     }
   }),
   defineCharm({
@@ -150,9 +131,9 @@ export const CHARMS = [
     initRuntime: () => ({ linesCount: 0 }),
     visual: {
       icon: 'i-material-symbols-verified-user',
-      bgClass: 'bg-cyan-950/80',
-      borderClass: 'border-cyan-400',
-      iconColorClass: 'text-cyan-300'
+      bgClass: 'bg-np-onando/90',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-mizu'
     },
     onCombatStart(ctx, item) {
       item.runtime.linesCount = 0
@@ -184,9 +165,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusMult: 0 }),
     visual: {
       icon: 'i-material-symbols-local-fire-department',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-kohaku',
+      iconColorClass: 'text-np-usugaki'
     },
     onBoardWipe(ctx, item) {
       if (ctx.state.fatigueActive) return
@@ -219,9 +200,7 @@ export const CHARMS = [
     blacklistedForCopy: true,
     visual: {
       icon: 'i-material-symbols-casino',
-      bgClass: 'bg-purple-950/85',
-      borderClass: 'border-purple-400',
-      iconColorClass: 'text-purple-200'
+      bgClass: 'bg-np-tetsukon/90', borderClass: 'border-np-fuji', iconColorClass: 'text-np-nadeshiko'
     }
   }),
   defineCharm({
@@ -235,9 +214,9 @@ export const CHARMS = [
     blacklistedForCopy: true,
     visual: {
       icon: 'i-material-symbols-toll',
-      bgClass: 'bg-purple-900/75',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
   defineCharm({
@@ -250,9 +229,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-speed',
-      bgClass: 'bg-amber-950/85',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-200'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-benimidori',
+      iconColorClass: 'text-np-yamabuki'
     },
     getExternalRetriggerCount(_line, _cell, pieceIndexInLine) {
       return pieceIndexInLine === 0 ? 1 : 0
@@ -269,25 +248,23 @@ export const CHARMS = [
     blacklistedForCopy: true,
     visual: {
       icon: 'i-material-symbols-content-copy',
-      bgClass: 'bg-sky-950/90',
-      borderClass: 'border-sky-300',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-kachi/95', borderClass: 'border-np-sora', iconColorClass: 'text-np-mizu'
     }
   }),
   defineCharm({
     id: 'volatile_foundry',
     name: 'Volatile Foundry',
     category: 'Charm · Bag/Gen',
-    description: 'Adds {count:1} Volatile at round start; gains {mult:+0.15× Mult} per Volatile scored.',
+    description: 'Adds {count:1} Volatile at round start; grants {mult:+0.15× Mult} per Volatile scored.',
     rarity: 'uncommon',
     cost: 6,
     copyable: true,
     initRuntime: () => ({ bonusMult: 0 }),
     visual: {
       icon: 'i-material-symbols-precision-manufacturing',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-usugaki',
+      iconColorClass: 'text-np-imayoh'
     },
     onCombatStart(ctx) {
       const trait = pickRandom(ALL_VOLATILE_IDS, ctx.rngState) ?? 'smoldering'
@@ -325,9 +302,9 @@ export const CHARMS = [
     trayCapBonus: 3,
     visual: {
       icon: 'i-material-symbols-inventory-2',
-      bgClass: 'bg-amber-950/75',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-orange-200'
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-kohaku',
+      iconColorClass: 'text-np-sora'
     },
     onScoreLine(ctx) {
       const volCount = ctx.pieces.filter(p => p.piece.isVolatile).length
@@ -340,41 +317,46 @@ export const CHARMS = [
     id: 'abyssal_kiln',
     name: 'Abyssal Kiln',
     category: 'Charm · Tradeoff',
-    description: '{mult:×2.5 Mult}. End of round: destroys {count:1} Permanent Piece (floor: {count:5}; else {dmg:1} HP dmg).',
+    description: 'On first piece played each round (top-left corner): if Bag has {count:9+} pieces, mark it Vanishing and grant {mult:×2.5 Mult} for the rest of the round.',
     rarity: 'rare',
     cost: 7,
     copyable: false,
     blacklistedForCopy: true,
+    initRuntime: () => ({ usedThisRound: false, activeThisRound: false }),
     visual: {
       icon: 'i-material-symbols-whatshot',
-      bgClass: 'bg-rose-950/90',
-      borderClass: 'border-rose-500',
-      iconColorClass: 'text-rose-400'
+      bgClass: 'bg-np-kuwazome/95',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-imayoh'
     },
-    onScoreLine(ctx) {
-      ctx.mulMult(2.5, 'Abyssal Kiln')
+    onCombatStart(_ctx, item) {
+      item.runtime.usedThisRound = false
+      item.runtime.activeThisRound = false
     },
-    onRoundEnd(ctx) {
-      if (ctx.run.permanentBag.length <= ctx.config.minBagFloor) {
-        ctx.run.playerHp = Math.max(0, ctx.run.playerHp - 1)
-        ctx.messages.push('Abyssal Kiln: Bag at floor (5) — took 1 HP dmg')
-        return
+    onPiecePlaced(ctx, item) {
+      if (ctx.cell !== 0 || item.runtime.usedThisRound) return
+      item.runtime.usedThisRound = true
+      if (ctx.piece.isVanishing) return
+      const canVanish = ctx.piece.isVolatile || getEffectivePermanentBagSize(ctx.run) >= 9
+      if (!canVanish) return
+      ctx.piece.isVanishing = true
+      item.runtime.activeThisRound = true
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Abyssal Kiln', label: 'Vanishing + ×2.5!', cell: ctx.cell, tone: 'mult' })
+    },
+    onScoreLine(ctx, item) {
+      if (item.runtime.activeThisRound) {
+        ctx.mulMult(2.5, 'Abyssal Kiln')
       }
-      // Prefer destroying plain pieces first if any exist; otherwise any random piece
-      const plain = ctx.run.permanentBag.filter(p => isPlainPiece(p))
-      const pool = plain.length > 0 ? plain : ctx.run.permanentBag
-      const victim = pickRandom(pool, ctx.rngState)
-      if (!victim) return
-      ctx.run.permanentBag = ctx.run.permanentBag.filter(p => p.uid !== victim.uid)
-      const label = getEffectiveMaterial(victim) ?? victim.engraving ?? 'Plain X'
-      ctx.messages.push(`Abyssal Kiln destroyed ${label}`)
+    },
+    getLiveBadge(item) {
+      return item.runtime.activeThisRound ? '×2.5' : undefined
     }
   }),
   defineCharm({
     id: 'torus_lens',
     name: 'Torus Lens',
     category: 'Charm · Mechanic',
-    description: 'Opposite edges wrap around for your diagonal lines (AI is blind to this).',
+    description: 'Your grid can wrap around for diagonal lines.',
     rarity: 'rare',
     cost: 8,
     copyable: false,
@@ -382,24 +364,22 @@ export const CHARMS = [
     enablesTorus: true,
     visual: {
       icon: 'i-material-symbols-all-inclusive',
-      bgClass: 'bg-violet-950/85',
-      borderClass: 'border-violet-400',
-      iconColorClass: 'text-violet-200'
+      bgClass: 'bg-np-tetsukon/90', borderClass: 'border-np-benimidori', iconColorClass: 'text-np-fuji'
     }
   }),
   defineCharm({
     id: 'pocket_watch',
     name: 'Pocket Watch',
     category: 'Charm · Tempo',
-    description: 'Advance Player Action Gauge by {count:+20%} whenever a line is scored.',
+    description: 'On line trigger: Advance action {count:20%}.',
     rarity: 'common',
     cost: 3,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-schedule',
-      bgClass: 'bg-sky-950/85',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-sora'
     },
     onScoreLine(ctx) {
       advancePlayerGauge(ctx.state, 20, ctx.config, ctx.events, 'Pocket Watch', { fromLineScore: true })
@@ -409,16 +389,16 @@ export const CHARMS = [
     id: 'broken_hourglass',
     name: 'Broken Hourglass',
     category: 'Charm · Tradeoff',
-    description: 'Player gains {count:+25} Speed, but Enemy also gains {dmg:+15} Speed.',
+    description: 'Increase Player speed by {count:25} and Enemy speed by {dmg:15}.',
     rarity: 'uncommon',
     cost: 5,
     copyable: false,
     blacklistedForCopy: true,
     visual: {
       icon: 'i-material-symbols-hourglass-empty',
-      bgClass: 'bg-amber-950/85',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-200'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-usugaki'
     },
     getSpeedModifiers() {
       return { playerSpeed: 25, enemySpeed: 15 }
@@ -434,9 +414,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-directions-run',
-      bgClass: 'bg-sky-900/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-sora'
     },
     onScoreLine(ctx) {
       if (ctx.state.consecutivePlayerActions >= 2) {
@@ -455,9 +435,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: 'i-material-symbols-fitness-center',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-keshizumi/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-masuhana'
     },
     onCombatStart(_ctx, item) {
       item.runtime.bonusBase = 0
@@ -480,7 +460,7 @@ export const CHARMS = [
     id: 'brokers_abacus',
     name: "Broker's Abacus",
     category: 'Charm · Economy',
-    description: 'Changes post-round interest rate to {coins:1c} per {coins:3c} held (up to the interest cap).',
+    description: 'Changes post-round interest rate to {coins:$1} per {coins:$3} held (up to the interest cap).',
     rarity: 'uncommon',
     cost: 5,
     copyable: false,
@@ -488,9 +468,9 @@ export const CHARMS = [
     interestStepOverride: 3,
     visual: {
       icon: 'i-material-symbols-calculate',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
   defineCharm({
@@ -504,9 +484,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: 'i-material-symbols-receipt-long',
-      bgClass: 'bg-amber-900/70',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-amber-200',
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-yamabuki',
       badgeColorClass: 'text-sky-400'
     },
     onItemSold({ state, item, kind, events }) {
@@ -535,7 +515,7 @@ export const CHARMS = [
     id: 'brass_piggybank',
     name: 'Brass Piggybank',
     category: 'Charm · Economy',
-    description: 'Banks {coins:2c} after every round. Sell this Charm to receive {coins:3×} its banked Coins.',
+    description: 'Banks {coins:$2} after every round. Sell this Charm to receive {coins:3×} its banked Coins.',
     rarity: 'uncommon',
     cost: 5,
     copyable: false,
@@ -543,9 +523,9 @@ export const CHARMS = [
     initRuntime: () => ({ bankedCoins: 0 }),
     visual: {
       icon: 'i-material-symbols-savings',
-      bgClass: 'bg-amber-950/85',
-      borderClass: 'border-amber-300',
-      iconColorClass: 'text-amber-300',
+      bgClass: 'bg-np-kyara/90',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-usugaki',
       badgeColorClass: 'text-amber-400'
     },
     onRoundEnd(ctx) {
@@ -573,9 +553,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-wb-twilight',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300',
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-imayoh',
       badgeColorClass: 'text-rose-400'
     },
     onTurnElapsed(ctx) {
@@ -600,9 +580,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-view-module',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300',
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-sora',
       badgeColorClass: 'text-sky-400'
     },
     onScoreLine(ctx) {
@@ -623,9 +603,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusMult: 0 }),
     visual: {
       icon: 'i-material-symbols-local-dining',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300',
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-kohaku',
       badgeColorClass: 'text-rose-400'
     },
     onTrickPlayed(ctx, item) {
@@ -663,9 +643,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-edit',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-sumi/90',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-sora'
     },
     onScoreLine(ctx) {
       ctx.addBase(20, 'Chalk Slate')
@@ -675,15 +655,15 @@ export const CHARMS = [
     id: 'red_ribbon',
     name: 'Red Ribbon',
     category: 'Charm · Additive',
-    description: '{mult:+3 Mult} on every scored line (fixed, does not grow).',
+    description: '{mult:+3 Mult} on every scored line.',
     rarity: 'common',
     cost: 4,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-bookmark',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-imayoh'
     },
     onScoreLine(ctx) {
       ctx.addMult(3, 'Red Ribbon')
@@ -693,15 +673,15 @@ export const CHARMS = [
     id: 'corner_stamp',
     name: 'Corner Stamp',
     category: 'Charm · Positional',
-    description: '{base:+15 Base} for each corner cell (0, 2, 6, 8) in the scored line.',
+    description: '{base:+15 Base} for each corner cell in the scored line.',
     rarity: 'common',
     cost: 4,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-crop-free',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-byakuroku'
     },
     onScoreLine(ctx) {
       const count = ctx.line.cells.filter(c => CORNER_CELLS.includes(c)).length
@@ -712,15 +692,15 @@ export const CHARMS = [
     id: 'even_scale',
     name: 'Even Scale',
     category: 'Charm · Mult',
-    description: '{mult:×1.5 Mult} on horizontal rows and vertical columns (non-diagonals).',
+    description: '{mult:×1.5 Mult} on horizontal rows and vertical columns.',
     rarity: 'uncommon',
     cost: 5,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-balance',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-keshizumi/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onScoreLine(ctx) {
       if (!ctx.line.isDiagonal) ctx.mulMult(1.5, 'Even Scale')
@@ -737,9 +717,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-savings',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScoreLine(ctx) {
       const bonus = Math.max(0, ctx.state.coins)
@@ -750,15 +730,15 @@ export const CHARMS = [
     id: 'gilded_boot',
     name: 'Gilded Boot',
     category: 'Charm · Economy',
-    description: '{mult:+×0.1 Mult} for every {coins:$3} you currently hold (starts at ×1.0).',
+    description: '{mult:+×0.1 Mult} for every {coins:$3} you currently hold.',
     rarity: 'rare',
     cost: 7,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-steps',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScoreLine(ctx) {
       const steps = Math.floor(Math.max(0, ctx.state.coins) / 3)
@@ -776,9 +756,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusMult: 0 }),
     visual: {
       icon: 'i-material-symbols-receipt-long',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300',
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-usugaki',
       badgeColorClass: 'text-rose-400'
     },
     onShopReroll(ctx) {
@@ -804,9 +784,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-wallet',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScoreLine(ctx) {
       if (ctx.state.coins <= 15) {
@@ -820,15 +800,15 @@ export const CHARMS = [
     id: 'luxury_monogram',
     name: 'Luxury Monogram',
     category: 'Charm · Economy',
-    description: 'Spends {coins:$2} when you score a line; if paid, that line gains {mult:×2.0 Mult}.',
+    description: 'On line trigger: Spends {coins:$2}; if paid, grants {mult:×2.0 Mult}.',
     rarity: 'rare',
     cost: 7,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-workspace-premium',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-tetsukon/90',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-imayoh'
     },
     onScoreLine(ctx) {
       if (ctx.state.coins >= 2) {
@@ -842,16 +822,16 @@ export const CHARMS = [
     id: 'spurred_heel',
     name: 'Spurred Heel',
     category: 'Charm · Tempo',
-    description: 'Player Base Speed {count:+15%} (100% → 115%).',
+    description: 'Increase Player speed by {count:15}.',
     rarity: 'common',
     cost: 4,
     copyable: false,
     blacklistedForCopy: true,
     visual: {
       icon: 'i-material-symbols-sprint',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-yamabuki'
     },
     getSpeedModifiers() {
       return { playerSpeed: 15 }
@@ -861,15 +841,15 @@ export const CHARMS = [
     id: 'lead_anklet',
     name: 'Lead Anklet',
     category: 'Charm · Tradeoff',
-    description: 'Player Base Speed {dmg:-20%} (100% → 80%), but all scored lines gain {mult:×1.5 Mult}.',
+    description: 'Decrease Player speed by {dmg:20}; on line trigger: grants {mult:×1.5 Mult}.',
     rarity: 'uncommon',
     cost: 5,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-fitness-center',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-slate-300'
+      bgClass: 'bg-np-keshizumi/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-ainezumi'
     },
     getSpeedModifiers() {
       return { playerSpeed: -20 }
@@ -888,9 +868,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-speed',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-sora'
     },
     onScoreLine(ctx) {
       const { playerSpeed, enemySpeed } = getEffectiveSpeeds(ctx.state)
@@ -910,9 +890,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: 'i-material-symbols-timer',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300',
+      bgClass: 'bg-np-noshime/90',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-mizu',
       badgeColorClass: 'text-sky-400'
     },
     onConsecutivePlayerTurns(ctx, item) {
@@ -934,15 +914,15 @@ export const CHARMS = [
     id: 'sandglass_pendant',
     name: 'Sandglass Pendant',
     category: 'Charm · Counterplay',
-    description: 'Enemy Base Speed {dmg:-10%}; while enemy is slowed by Chilling, scored lines gain {base:+20 Base} and {mult:+5 Mult}.',
+    description: 'Decrease Enemy speed by {dmg:10}; while enemy is slowed by Chilling, on line trigger: {base:+20 Base} and {mult:+5 Mult}.',
     rarity: 'uncommon',
     cost: 5,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-hourglass-bottom',
-      bgClass: 'bg-cyan-950/80',
-      borderClass: 'border-cyan-400',
-      iconColorClass: 'text-cyan-300'
+      bgClass: 'bg-np-onando/85',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-sora'
     },
     getSpeedModifiers() {
       return { enemySpeed: -10 }
@@ -967,9 +947,9 @@ export const CHARMS = [
     forkBonusAdd: 1,
     visual: {
       icon: 'i-material-symbols-call-split',
-      bgClass: 'bg-indigo-950/80',
-      borderClass: 'border-indigo-400',
-      iconColorClass: 'text-indigo-300'
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-benimidori',
+      iconColorClass: 'text-np-benimidori'
     }
   }),
   defineCharm({
@@ -983,9 +963,9 @@ export const CHARMS = [
     blacklistedForCopy: true,
     visual: {
       icon: 'i-material-symbols-fork-right',
-      bgClass: 'bg-indigo-950/80',
-      borderClass: 'border-indigo-400',
-      iconColorClass: 'text-indigo-300'
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-benimidori',
+      iconColorClass: 'text-np-sora'
     }
   }),
   defineCharm({
@@ -998,9 +978,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-paid',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-indigo-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-benimidori',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScoreLine(ctx) {
       if (ctx.lineCount <= 1) return
@@ -1017,16 +997,16 @@ export const CHARMS = [
     id: 'trident_crest',
     name: 'Trident Crest',
     category: 'Charm · Fork',
-    description: 'Permanently gains {mult:+×0.25 Mult} per Fork scored; clearing a round with 0 Forks reduces it by {dmg:-×0.25} (floor ×1.0).',
+    description: 'On Fork: Permanently gains {mult:×0.25 Mult}. Clearing a round with {count:0} Forks resets to {mult:×1.0}.',
     rarity: 'rare',
     cost: 7,
     copyable: true,
     initRuntime: () => ({ multBonus: 0 }),
     visual: {
       icon: 'i-material-symbols-merge',
-      bgClass: 'bg-indigo-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-indigo-200',
+      bgClass: 'bg-np-tetsukon/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-benimidori',
       badgeColorClass: 'text-rose-400'
     },
     onScoreLine(ctx, item) {
@@ -1048,8 +1028,8 @@ export const CHARMS = [
       if (forks === 0) {
         const cur = typeof ctx.item.runtime.multBonus === 'number' ? ctx.item.runtime.multBonus : 0
         if (cur > 0) {
-          ctx.item.runtime.multBonus = Math.max(0, Number((cur - 0.25).toFixed(2)))
-          ctx.messages.push('Trident Crest lost -×0.25 (0 Forks)')
+          ctx.item.runtime.multBonus = 0
+          ctx.messages.push('Trident Crest reset to ×1.0 (0 Forks)')
         }
       }
     },
@@ -1063,50 +1043,50 @@ export const CHARMS = [
     id: 'crystal_goblet',
     name: 'Crystal Goblet',
     category: 'Charm · Material',
-    description: '{mult:+0.2 Mult} for every Glass piece currently in your Permanent Bag.',
+    description: '{mult:+1 Mult} for each Glass piece currently in your Permanent Bag.',
     rarity: 'uncommon',
     cost: 5,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-wine-bar',
-      bgClass: 'bg-cyan-950/80',
-      borderClass: 'border-cyan-300',
-      iconColorClass: 'text-cyan-200'
+      bgClass: 'bg-np-onando/85',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-imayoh'
     },
     onScoreLine(ctx) {
       const count = countPermanentMaterial(ctx.run, 'glass')
-      if (count > 0) ctx.addMult(Number((count * 0.2).toFixed(2)), 'Crystal Goblet')
+      if (count > 0) ctx.addMult(count, 'Crystal Goblet')
     }
   }),
   defineCharm({
     id: 'shatter_jar',
     name: 'Shatter Jar',
     category: 'Charm · Material',
-    description: 'Permanently gains {mult:+×0.25 Mult} whenever a Glass piece shatters.',
+    description: 'On Glass piece shattered: Permanently gains {mult:+1 Mult}.',
     rarity: 'rare',
     cost: 6,
     copyable: true,
     initRuntime: () => ({ multBonus: 0 }),
     visual: {
       icon: 'i-material-symbols-broken-image',
-      bgClass: 'bg-cyan-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-cyan-200',
+      bgClass: 'bg-np-onando/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-mizu',
       badgeColorClass: 'text-rose-400'
     },
     onGlassShattered(ctx, item) {
       if (ctx.state.fatigueActive) return
       const cur = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
-      item.runtime.multBonus = Number((cur + 0.25).toFixed(2))
-      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Shatter Jar', label: 'Grew +0.25×', value: 0.25, tone: 'mult' })
+      item.runtime.multBonus = cur + 1
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Shatter Jar', label: 'Grew +1 Mult', value: 1, tone: 'mult' })
     },
     onScoreLine(ctx, item) {
       const m = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
-      if (m > 0) ctx.mulMult(Number((1 + m).toFixed(2)), 'Shatter Jar')
+      if (m > 0) ctx.addMult(m, 'Shatter Jar')
     },
     getLiveBadge(item) {
       const m = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
-      return m > 0 ? `×${(1 + m).toFixed(2)}` : undefined
+      return m > 0 ? `+${m}` : undefined
     }
   }),
   defineCharm({
@@ -1119,9 +1099,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-view-agenda',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-masuhana',
+      iconColorClass: 'text-np-imayoh'
     },
     onScoreLine(ctx) {
       const steelInHand = ctx.state.hand.filter(p => p && getMaterialMatches(p, ['steel'])).length
@@ -1138,9 +1118,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-shield',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-noshime/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-masuhana'
     },
     onScorePiece(ctx) {
       if (getMaterialMatches(ctx.piece, ['steel'])) {
@@ -1158,9 +1138,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-ring-volume',
-      bgClass: 'bg-yellow-950/80',
-      borderClass: 'border-yellow-400',
-      iconColorClass: 'text-yellow-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-sora'
     },
     onScorePiece(ctx) {
       if (getMaterialMatches(ctx.piece, ['gold'])) {
@@ -1183,9 +1163,9 @@ export const CHARMS = [
     amberEngravingRetriggers: 2,
     visual: {
       icon: 'i-material-symbols-spa',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-kohaku',
+      iconColorClass: 'text-np-fuji'
     }
   }),
   defineCharm({
@@ -1199,9 +1179,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: 'i-material-symbols-science',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300',
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-kohaku',
+      iconColorClass: 'text-np-sora',
       badgeColorClass: 'text-sky-400'
     },
     onScoreLine(ctx, item) {
@@ -1223,19 +1203,19 @@ export const CHARMS = [
     id: 'copper_coil',
     name: 'Copper Coil',
     category: 'Charm · Material',
-    description: 'Each Copper piece scored advances your Action Gauge by {count:+10%} (cap {count:+30%}/line).',
+    description: 'On Copper piece scored: Advance action {count:10%}.',
     rarity: 'common',
     cost: 4,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-cable',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-usugaki',
+      iconColorClass: 'text-np-sora'
     },
     onScoreLine(ctx) {
       const copperCount = ctx.pieces.filter(p => getMaterialMatches(p.piece, ['copper'])).length
-      const adv = Math.min(30, copperCount * 10)
+      const adv = copperCount * 10
       if (adv > 0) {
         advancePlayerGauge(ctx.state, adv, ctx.config, ctx.events, 'Copper Coil', { fromLineScore: true })
       }
@@ -1251,9 +1231,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-toll',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-teal-400',
-      iconColorClass: 'text-teal-300'
+      bgClass: 'bg-np-onando/85',
+      borderClass: 'border-np-rokusyoh',
+      iconColorClass: 'text-np-usugaki'
     },
     onScorePiece(ctx) {
       if (!getMaterialMatches(ctx.piece, ['copper'])) return
@@ -1273,9 +1253,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-volcano',
-      bgClass: 'bg-purple-950/80',
-      borderClass: 'border-purple-400',
-      iconColorClass: 'text-purple-300'
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-sora'
     },
     onScorePiece(ctx) {
       if (getMaterialMatches(ctx.piece, ['obsidian'])) {
@@ -1288,15 +1268,15 @@ export const CHARMS = [
     id: 'obsidian_fang',
     name: 'Obsidian Fang',
     category: 'Charm · Material',
-    description: 'If all {count:3} pieces in a scored line are Obsidian, gain {mult:×2.5 Mult} and destroy {count:1} random enemy O.',
+    description: 'On line scored by 3 Obsidian pieces: grants {mult:×2.5 Mult} and destroys {count:1} random Enemy piece.',
     rarity: 'rare',
     cost: 7,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-security',
-      bgClass: 'bg-purple-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-purple-200'
+      bgClass: 'bg-np-tetsukon/95',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-fuji'
     },
     onScoreLine(ctx) {
       if (ctx.pieces.length === 3 && ctx.pieces.every(p => getMaterialMatches(p.piece, ['obsidian']))) {
@@ -1331,24 +1311,24 @@ export const CHARMS = [
     clearJadeBonusMult: 2,
     visual: {
       icon: 'i-material-symbols-hexagon',
-      bgClass: 'bg-emerald-950/80',
-      borderClass: 'border-emerald-400',
-      iconColorClass: 'text-emerald-300'
+      bgClass: 'bg-np-chitose/85',
+      borderClass: 'border-np-wakatake',
+      iconColorClass: 'text-np-moegi'
     }
   }),
   defineCharm({
     id: 'imperial_pendant',
     name: 'Imperial Pendant',
     category: 'Charm · Material',
-    description: '{mult:+×0.2 Mult} for every Jade piece in your Permanent Bag (starts at ×1.0).',
+    description: '{mult:+×0.2 Mult} for every Jade piece in your Permanent Bag.',
     rarity: 'rare',
     cost: 7,
     copyable: true,
     visual: {
       icon: 'i-material-symbols-diamond',
-      bgClass: 'bg-emerald-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-emerald-200'
+      bgClass: 'bg-np-chitose/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-wakatake'
     },
     onScoreLine(ctx) {
       const count = countPermanentMaterial(ctx.run, 'jade')
@@ -1366,9 +1346,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-build',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-noshime/80',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-byakuroku'
     },
     onScorePiece(ctx) {
       if (ctx.piece.engraving) ctx.addBase(10, 'Chisel Kit')
@@ -1385,9 +1365,9 @@ export const CHARMS = [
     initRuntime: () => ({ bonusMult: 0 }),
     visual: {
       icon: 'i-material-symbols-search',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300',
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-imayoh',
       badgeColorClass: 'text-rose-400'
     },
     onEngravingApplied(ctx) {
@@ -1416,9 +1396,9 @@ export const CHARMS = [
     initRuntime: () => ({ activeEngraving: null }),
     visual: {
       icon: 'i-material-symbols-auto-stories',
-      bgClass: 'bg-violet-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-violet-200'
+      bgClass: 'bg-np-tetsukon/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onCombatStart(ctx, item) {
       const picked = pickRandom(ALL_STANDARD_ENGRAVINGS, ctx.rngState) ?? 'blazing'
@@ -1448,9 +1428,9 @@ export const CHARMS = [
     firstEngravingRetrigger: true,
     visual: {
       icon: 'i-material-symbols-verified',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-benimidori',
+      iconColorClass: 'text-np-imayoh'
     }
   }),
   // G. Boss & Enemy Interaction (3)
@@ -1466,16 +1446,14 @@ export const CHARMS = [
     disablesMinorBoss: true,
     visual: {
       icon: 'i-material-symbols-theater-comedy',
-      bgClass: 'bg-red-950/80',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kuwazome/90', borderClass: 'border-np-yamabuki', iconColorClass: 'text-np-enji'
     }
   }),
   defineCharm({
     id: 'censors_seal',
     name: "Censor's Seal",
     category: 'Charm · Counterplay',
-    description: 'Once per round, negate a Boss effect that would seal, crack, or lock a cell or Charm. Gain {coins:+$3} only when triggered.',
+    description: 'Once per round, negate a Boss effect that would seal, crack, or lock a cell or Charm. Gain {coins:+$3} when the negation triggered.',
     rarity: 'uncommon',
     cost: 5,
     copyable: false,
@@ -1483,25 +1461,25 @@ export const CHARMS = [
     negatesBossSealCrackLock: true,
     visual: {
       icon: 'i-material-symbols-gavel',
-      bgClass: 'bg-emerald-950/80',
-      borderClass: 'border-emerald-400',
-      iconColorClass: 'text-emerald-300'
+      bgClass: 'bg-np-chitose/85',
+      borderClass: 'border-np-wakatake',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
   defineCharm({
     id: 'vulture_claw',
     name: 'Vulture Claw',
     category: 'Charm · Growth',
-    description: 'Permanently gains {base:+3 Base} whenever an enemy O is removed without being scored.',
+    description: 'Permanently gains {base:+3 Base} whenever an Enemy piece is removed without being scored.',
     rarity: 'uncommon',
     cost: 5,
     copyable: true,
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: 'i-material-symbols-pest-control',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-orange-300',
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-kohaku',
+      iconColorClass: 'text-np-sora',
       badgeColorClass: 'text-sky-400'
     },
     onEnemyRemovedUnscored(ctx, item) {
@@ -1530,9 +1508,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-inbox',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-keshizumi/85',
+      borderClass: 'border-np-usugaki',
+      iconColorClass: 'text-np-imayoh'
     },
     onScoreLine(ctx) {
       const cap = getVolatileTrayCap(ctx.state, ctx.config)
@@ -1553,9 +1531,9 @@ export const CHARMS = [
     discardBonus: 1,
     visual: {
       icon: 'i-material-symbols-pan-tool',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-byakuroku'
     }
   }),
   defineCharm({
@@ -1568,9 +1546,9 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-scale',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScoreLine(ctx) {
       const total = getCombinedOwnedSellValue(ctx.state, ctx.config)
@@ -1587,13 +1565,188 @@ export const CHARMS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-crop-square',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-slate-200'
+      bgClass: 'bg-np-sumi/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-imayoh'
     },
     onScoreLine(ctx) {
       const empty = Math.max(0, ctx.config.charmCap - ctx.state.charms.length)
       if (empty > 0) ctx.addMult(empty * 5, 'Minimalist Box')
+    }
+  }),
+  // V7 New Charms (5)
+  defineCharm({
+    id: 'corner_mirror',
+    name: 'Corner Mirror',
+    category: 'Charm · Bag',
+    description: 'On first piece played each round (bottom-right corner): create a copy of it in your discard pile.',
+    rarity: 'rare',
+    cost: 7,
+    copyable: false,
+    blacklistedForCopy: true,
+    initRuntime: () => ({ usedThisRound: false }),
+    visual: {
+      icon: 'i-material-symbols-flip',
+      bgClass: 'bg-np-kachi/90',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-sora'
+    },
+    onCombatStart(_ctx, item) {
+      item.runtime.usedThisRound = false
+    },
+    onPiecePlaced(ctx, item) {
+      if (ctx.cell !== 8 || item.runtime.usedThisRound) return
+      item.runtime.usedThisRound = true
+      if (ctx.piece.isVolatile || ctx.piece.isAnchor) return
+      const copy = {
+        ...ctx.piece,
+        uid: createUid(ctx.run, 'copy'),
+        isVanishing: false,
+        placedThisTurn: false,
+        movedThisTurn: false,
+        obsidianSurviveUsed: false,
+        tempMaterial: undefined,
+        runtime: ctx.piece.runtime ? { ...ctx.piece.runtime } : undefined
+      }
+      ctx.state.discardPile.push(copy)
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Corner Mirror', label: 'Copied to Discard', cell: ctx.cell, tone: 'count' })
+    }
+  }),
+  defineCharm({
+    id: 'tribute_chute',
+    name: 'Tribute Chute',
+    category: 'Charm · Economy',
+    description: 'On first piece played each round (top-right corner): if Bag has {count:9+} pieces, mark it Vanishing and grant {coins:$2}, plus {coins:$2} per Material or Engraving on it.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    initRuntime: () => ({ usedThisRound: false }),
+    visual: {
+      icon: 'i-material-symbols-savings',
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-yamabuki'
+    },
+    onCombatStart(_ctx, item) {
+      item.runtime.usedThisRound = false
+    },
+    onPiecePlaced(ctx, item) {
+      if (ctx.cell !== 2 || item.runtime.usedThisRound) return
+      item.runtime.usedThisRound = true
+      if (ctx.piece.isVanishing) return
+      const canVanish = ctx.piece.isVolatile || getEffectivePermanentBagSize(ctx.run) >= 9
+      if (!canVanish) return
+      ctx.piece.isVanishing = true
+      const upgrades = (getEffectiveMaterial(ctx.piece) ? 1 : 0) + (ctx.piece.engraving ? 1 : 0)
+      const reward = 2 + upgrades * 2
+      addCoins(ctx.state, reward, ctx.events, 'Tribute Chute')
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Tribute Chute', label: `Vanishing + $${reward}`, cell: ctx.cell, tone: 'coins' })
+    }
+  }),
+  defineCharm({
+    id: 'blank_die',
+    name: 'Blank Die',
+    category: 'Charm · Retrigger',
+    description: 'On piece with no Material scored: retrigger it {count:1} extra time.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: true,
+    visual: {
+      icon: 'i-material-symbols-check-box-outline-blank',
+      bgClass: 'bg-np-sumi/90',
+      borderClass: 'border-np-benimidori',
+      iconColorClass: 'text-np-byakuroku'
+    },
+    getExternalRetriggerCount(_line, cell, _idx, _item, state) {
+      const p = state.grid[cell]
+      if (p && p.owner === 'player' && !getEffectiveMaterial(p)) return 1
+      return 0
+    }
+  }),
+  defineCharm({
+    id: 'scribes_nib',
+    name: "Scribe's Nib",
+    category: 'Charm · Growth',
+    description: 'On first piece played each round: if it has no Engraving, etch a random Engraving onto it.',
+    rarity: 'uncommon',
+    cost: 6,
+    copyable: false,
+    blacklistedForCopy: true,
+    initRuntime: () => ({ usedThisRound: false }),
+    visual: {
+      icon: 'i-material-symbols-ink-pen',
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-moegi'
+    },
+    onCombatStart(_ctx, item) {
+      item.runtime.usedThisRound = false
+    },
+    onPiecePlaced(ctx, item) {
+      if (item.runtime.usedThisRound) return
+      item.runtime.usedThisRound = true
+      if (ctx.piece.isVolatile || ctx.piece.isAnchor || ctx.piece.engraving) return
+      const picked = pickRandom(ALL_STANDARD_ENGRAVINGS, ctx.rngState)
+      if (!picked) return
+      ctx.piece.engraving = picked
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: "Scribe's Nib", label: `Etched ${picked}`, cell: ctx.cell, tone: 'count' })
+    }
+  }),
+  defineCharm({
+    id: 'pumice_block',
+    name: 'Pumice Block',
+    category: 'Charm · Growth',
+    description: 'On scoring: Permanently gains {mult:+0.5 Mult} per Engraving triggered; remove all Engravings from all scored pieces afterward.',
+    rarity: 'rare',
+    cost: 7,
+    copyable: true,
+    initRuntime: () => ({ multBonus: 0 }),
+    visual: {
+      icon: 'i-material-symbols-cleaning-services',
+      bgClass: 'bg-np-keshizumi/90',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-nadeshiko',
+      badgeColorClass: 'text-np-imayoh'
+    },
+    onScoringSession(ctx, item) {
+      if (!ctx.state.fatigueActive && ctx.engravingTriggersCount > 0) {
+        const gained = Number((ctx.engravingTriggersCount * 0.5).toFixed(2))
+        const cur = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+        item.runtime.multBonus = Number((cur + gained).toFixed(2))
+        ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Pumice Block', label: `+${gained} Mult`, value: gained, tone: 'mult' })
+      }
+      const totalM = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      if (totalM > 0) {
+        ctx.addMult(totalM, 'Pumice Block')
+      }
+      for (const cell of ctx.scoredCells) {
+        const p = ctx.state.grid[cell]
+        if (p && p.owner === 'player' && p.engraving) {
+          if (p.engraving === 'wandering') p.bonusBase = 0
+          p.engraving = undefined
+        }
+      }
+    },
+    getLiveBadge(item) {
+      const m = typeof item.runtime.multBonus === 'number' ? item.runtime.multBonus : 0
+      return m > 0 ? `+${m}` : undefined
+    }
+  }),
+  defineCharm({
+    id: 'rabbits_foot',
+    name: "Rabbit's Foot",
+    category: 'Charm · Probability',
+    description: 'You are luckier.',
+    rarity: 'uncommon',
+    cost: 5,
+    copyable: false,
+    blacklistedForCopy: true,
+    visual: {
+      icon: 'i-material-symbols-cruelty-free',
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-mizu'
     }
   })
 ]

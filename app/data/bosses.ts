@@ -14,9 +14,9 @@ export const BOSS_RULES = [
     description: 'Center cell (4) is sealed until your first scored line clear.',
     visual: {
       icon: 'i-material-symbols-lock',
-      bgClass: 'bg-red-950/80',
-      borderClass: 'border-red-500',
-      iconColorClass: 'text-red-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onCombatStart(ctx) {
       if (tryNegateBossSealCrackLock(ctx.run, ctx.state, ctx.config, ctx.events, 'Seal')) return
@@ -31,9 +31,9 @@ export const BOSS_RULES = [
     description: 'Diagonal lines deal {mult:×0.5} total damage.',
     visual: {
       icon: 'i-material-symbols-south-east',
-      bgClass: 'bg-red-950/80',
-      borderClass: 'border-red-500',
-      iconColorClass: 'text-red-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     },
     getLineGlobalMult(line) {
       return line.isDiagonal ? 0.5 : 1
@@ -46,9 +46,9 @@ export const BOSS_RULES = [
     description: 'Tiles cost {coins:$1} to fire when scoring (suppressed if under {coins:$1}).',
     visual: {
       icon: 'i-material-symbols-payments',
-      bgClass: 'bg-red-950/80',
-      borderClass: 'border-amber-500',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
   defineBossRule({
@@ -59,9 +59,9 @@ export const BOSS_RULES = [
     blocksBeaconsOnPlainLine: true,
     visual: {
       icon: 'i-material-symbols-volume-off',
-      bgClass: 'bg-red-950/80',
-      borderClass: 'border-rose-500',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     }
   }),
   defineBossRule({
@@ -71,9 +71,9 @@ export const BOSS_RULES = [
     description: 'When O scores a line, destroys the last Volatile piece in your Tray.',
     visual: {
       icon: 'i-material-symbols-pest-control',
-      bgClass: 'bg-red-950/80',
-      borderClass: 'border-red-500',
-      iconColorClass: 'text-red-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onEnemyLineScored(ctx) {
       if (ctx.state.volatileTray.length > 0) {
@@ -92,9 +92,9 @@ export const BOSS_RULES = [
     immuneToSlowAndDelay: true,
     visual: {
       icon: 'i-material-symbols-signal-wifi-off',
-      bgClass: 'bg-slate-900',
-      borderClass: 'border-sky-500',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-sora'
     }
   }),
   defineBossRule({
@@ -105,9 +105,9 @@ export const BOSS_RULES = [
     suppressesForkBonus: true,
     visual: {
       icon: 'i-material-symbols-block',
-      bgClass: 'bg-red-950/80',
-      borderClass: 'border-pink-500',
-      iconColorClass: 'text-pink-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     }
   }),
   defineBossRule({
@@ -118,9 +118,9 @@ export const BOSS_RULES = [
     trickCoinCost: 2,
     visual: {
       icon: 'i-material-symbols-cancel',
-      bgClass: 'bg-indigo-950/80',
-      borderClass: 'border-indigo-400',
-      iconColorClass: 'text-indigo-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-fuji'
     }
   }),
   defineBossRule({
@@ -131,9 +131,9 @@ export const BOSS_RULES = [
     materialBasePenalty: 10,
     visual: {
       icon: 'i-material-symbols-hardware',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-orange-500',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-kohaku',
+      iconColorClass: 'text-np-kohaku'
     }
   }),
   defineBossRule({
@@ -144,9 +144,9 @@ export const BOSS_RULES = [
     disablesFirstEngraving: true,
     visual: {
       icon: 'i-material-symbols-ink-eraser',
-      bgClass: 'bg-zinc-900',
-      borderClass: 'border-slate-400',
-      iconColorClass: 'text-slate-200'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     }
   }),
   defineBossRule({
@@ -157,22 +157,22 @@ export const BOSS_RULES = [
     disablesDiscardAll: true,
     visual: {
       icon: 'i-material-symbols-do-not-disturb-on',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-amber-600',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
   defineBossRule({
     id: 'taxman',
     name: 'Taxman',
     bossClass: 'minor',
-    description: 'All in-combat Coin gains are reduced to {coins:$0}.',
+    description: 'All in-combat Coin rewards are reduced to {coins:$0}.',
     zeroesCombatCoins: true,
     visual: {
       icon: 'i-material-symbols-account-balance',
-      bgClass: 'bg-amber-950/90',
-      borderClass: 'border-yellow-500',
-      iconColorClass: 'text-yellow-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
 
@@ -186,9 +186,9 @@ export const BOSS_RULES = [
     description: '{count:1} random cleared cell cracks after each line clear until the next Board Wipe.',
     visual: {
       icon: 'i-material-symbols-broken-image',
-      bgClass: 'bg-red-950/90',
-      borderClass: 'border-orange-500',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kachi/95',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onLineCleared(ctx) {
       const candidates = ctx.clearedPieces
@@ -210,9 +210,9 @@ export const BOSS_RULES = [
     sovereignHpThresholdPct: 0.4,
     visual: {
       icon: 'i-material-symbols-workspace-premium',
-      bgClass: 'bg-amber-950/90',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kachi/95',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-nadeshiko'
     }
   }),
   defineBossRule({
@@ -223,9 +223,9 @@ export const BOSS_RULES = [
     wipeBossPctOverride: 0,
     visual: {
       icon: 'i-material-symbols-receipt-long',
-      bgClass: 'bg-red-950/90',
-      borderClass: 'border-orange-500',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kachi/95',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
   defineBossRule({
@@ -236,9 +236,9 @@ export const BOSS_RULES = [
     rotatesBoardOnClear: true,
     visual: {
       icon: 'i-material-symbols-rotate-right',
-      bgClass: 'bg-purple-950/90',
-      borderClass: 'border-purple-400',
-      iconColorClass: 'text-purple-300'
+      bgClass: 'bg-np-kachi/95',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-fuji'
     }
   }),
   defineBossRule({
@@ -250,23 +250,23 @@ export const BOSS_RULES = [
     internalRetriggerCap: 1,
     visual: {
       icon: 'i-material-symbols-dark-mode',
-      bgClass: 'bg-purple-950/90',
-      borderClass: 'border-fuchsia-400',
-      iconColorClass: 'text-fuchsia-300'
+      bgClass: 'bg-np-kachi/95',
+      borderClass: 'border-np-nadeshiko',
+      iconColorClass: 'text-np-nadeshiko'
     }
   }),
   defineBossRule({
     id: 'chronophage',
     name: 'Chronophage',
     bossClass: 'major',
-    description: 'Gains {count:+15%} Enemy Speed after every scored line clear (resets on Wipe). Board Wipes deal {dmg:0%} Boss damage.',
+    description: 'Increases Enemy speed by {count:+15%} after every scored line clear (resets on Wipe). Board Wipes deal {dmg:0%} Boss damage.',
     wipeBossPctOverride: 0,
     speedGainPerClear: 0.15,
     visual: {
       icon: 'i-material-symbols-hourglass-bottom',
-      bgClass: 'bg-cyan-950/90',
-      borderClass: 'border-cyan-400',
-      iconColorClass: 'text-cyan-300'
+      bgClass: 'bg-np-kachi/95',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-mizu'
     }
   })
 ]

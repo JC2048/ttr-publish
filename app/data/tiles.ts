@@ -36,9 +36,9 @@ export const TILES = [
     cost: 4,
     visual: {
       icon: 'i-material-symbols-battery-charging-full',
-      bgClass: 'bg-sky-500/15',
-      borderClass: 'border-sky-400/50',
-      iconColorClass: 'text-sky-400'
+      bgClass: 'bg-np-noshime/30',
+      borderClass: 'border-np-sora/60',
+      iconColorClass: 'text-np-sora'
     },
     onScorePiece(ctx) {
       ctx.addBase(30, 'Battery Tile')
@@ -53,9 +53,9 @@ export const TILES = [
     cost: 4,
     visual: {
       icon: 'i-material-symbols-local-fire-department',
-      bgClass: 'bg-rose-500/15',
-      borderClass: 'border-rose-400/50',
-      iconColorClass: 'text-rose-400'
+      bgClass: 'bg-np-kuwazome/35',
+      borderClass: 'border-np-imayoh/60',
+      iconColorClass: 'text-np-imayoh'
     },
     onScorePiece(ctx) {
       ctx.addMult(2.5, 'Forge-Tile')
@@ -70,9 +70,9 @@ export const TILES = [
     cost: 5,
     visual: {
       icon: 'i-material-symbols-layers',
-      bgClass: 'bg-amber-500/15',
-      borderClass: 'border-amber-400/50',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/35',
+      borderClass: 'border-np-kohaku/65',
+      iconColorClass: 'text-np-usugaki'
     },
     onScorePiece(ctx) {
       if (getEffectiveMaterial(ctx.piece)) {
@@ -89,9 +89,9 @@ export const TILES = [
     cost: 4,
     visual: {
       icon: 'i-material-symbols-savings',
-      bgClass: 'bg-amber-500/20',
-      borderClass: 'border-amber-400/60',
-      iconColorClass: 'text-amber-400'
+      bgClass: 'bg-np-kyara/40',
+      borderClass: 'border-np-yamabuki/65',
+      iconColorClass: 'text-np-yamabuki'
     },
     onPiecePlaced(ctx, item) {
       withPerRoundCap(ctx.state, `mint_${item.uid}`, 1, () => {
@@ -111,9 +111,9 @@ export const TILES = [
     cost: 4,
     visual: {
       icon: 'i-material-symbols-crisis-alert',
-      bgClass: 'bg-orange-500/20',
-      borderClass: 'border-orange-400/60',
-      iconColorClass: 'text-orange-400'
+      bgClass: 'bg-np-kuwazome/40',
+      borderClass: 'border-np-kohaku/70',
+      iconColorClass: 'text-np-kohaku'
     },
     onEnemyPlaced(ctx) {
       ctx.state.enemyHp -= 25
@@ -136,9 +136,9 @@ export const TILES = [
     cost: 5,
     visual: {
       icon: 'i-material-symbols-shield',
-      bgClass: 'bg-cyan-500/15',
-      borderClass: 'border-cyan-400/50',
-      iconColorClass: 'text-cyan-300'
+      bgClass: 'bg-np-onando/40',
+      borderClass: 'border-np-mizu/65',
+      iconColorClass: 'text-np-mizu'
     },
     onScorePiece(ctx, item) {
       withPerRoundCap(ctx.state, `aegis_${item.uid}`, 1, () => {
@@ -155,9 +155,9 @@ export const TILES = [
     cost: 7,
     visual: {
       icon: 'i-material-symbols-double-arrow',
-      bgClass: 'bg-indigo-500/20',
-      borderClass: 'border-indigo-400/60',
-      iconColorClass: 'text-indigo-300'
+      bgClass: 'bg-np-tetsukon/45',
+      borderClass: 'border-np-benimidori/70',
+      iconColorClass: 'text-np-benimidori'
     },
     onScorePiece(ctx) {
       ctx.triggerInternalPieceRetrigger('amplifying_tile', 'Amplifying Tile')
@@ -172,9 +172,9 @@ export const TILES = [
     cost: 4,
     visual: {
       icon: 'i-material-symbols-east',
-      bgClass: 'bg-teal-500/15',
-      borderClass: 'border-teal-400/50',
-      iconColorClass: 'text-teal-300'
+      bgClass: 'bg-np-onando/35',
+      borderClass: 'border-np-rokusyoh/65',
+      iconColorClass: 'text-np-rokusyoh'
     },
     onPiecePlaced(ctx) {
       // Anti-ping-pong guardrail: max 1 slide per piece per turn.
@@ -209,9 +209,9 @@ export const TILES = [
     cost: 5,
     visual: {
       icon: 'i-material-symbols-precision-manufacturing',
-      bgClass: 'bg-orange-500/15',
-      borderClass: 'border-orange-400/50',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kyara/35',
+      borderClass: 'border-np-usugaki/65',
+      iconColorClass: 'text-np-usugaki'
     },
     onLineCleared(ctx, item) {
       withPerRoundCap(ctx.state, `fab_${item.uid}`, 1, () => {
@@ -230,12 +230,12 @@ export const TILES = [
     cost: 5,
     visual: {
       icon: 'i-material-symbols-casino',
-      bgClass: 'bg-purple-500/20',
-      borderClass: 'border-purple-400/60',
-      iconColorClass: 'text-purple-300'
+      bgClass: 'bg-np-tetsukon/45',
+      borderClass: 'border-np-fuji/70',
+      iconColorClass: 'text-np-fuji'
     },
     onScorePiece(ctx) {
-      const won = rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar })
+      const won = rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })
       if (won) {
         ctx.mulMult(2.2, 'Roulette Win')
       } else {
@@ -253,23 +253,21 @@ export const TILES = [
     preventsWipe: true,
     visual: {
       icon: 'i-material-symbols-hourglass-bottom',
-      bgClass: 'bg-indigo-600/20',
-      borderClass: 'border-cyan-300/70',
-      iconColorClass: 'text-cyan-200'
+      bgClass: 'bg-np-kachi/70', borderClass: 'border-np-mizu/75', iconColorClass: 'text-np-mizu'
     }
   }),
   defineTile({
     id: 'tempo_tile',
     name: 'Tempo Tile',
     category: 'Tile · Tempo',
-    description: 'Placing an X here advances Player Gauge by {count:+15%} (max {count:1}/turn).',
+    description: 'On piece played here: Advance action {count:15%} (max {count:1}/turn).',
     rarity: 'uncommon',
     cost: 5,
     visual: {
       icon: 'i-material-symbols-speed',
-      bgClass: 'bg-sky-500/20',
-      borderClass: 'border-sky-300/70',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-noshime/40',
+      borderClass: 'border-np-sora/70',
+      iconColorClass: 'text-np-sora'
     },
     onPiecePlaced(ctx, item) {
       withPerRoundCap(ctx.state, `tempo_${item.uid}_t${ctx.state.turn}`, 1, () => {
@@ -281,14 +279,14 @@ export const TILES = [
     id: 'tar_tile',
     name: 'Tar Tile',
     category: 'Tile · Counterplay',
-    description: 'Whenever O is placed here, delay Enemy Gauge by {dmg:-30%} and reduce Enemy Speed by {dmg:10} for {count:1} turn.',
+    description: 'On Enemy piece played here: Delay enemy action {dmg:30%} and decrease Enemy speed by {dmg:10} for {count:1} turn.',
     rarity: 'uncommon',
     cost: 5,
     visual: {
       icon: 'i-material-symbols-slow-motion-video',
-      bgClass: 'bg-slate-700/40',
-      borderClass: 'border-red-400/60',
-      iconColorClass: 'text-red-300'
+      bgClass: 'bg-np-keshizumi/55',
+      borderClass: 'border-np-enji/70',
+      iconColorClass: 'text-np-imayoh'
     },
     onEnemyPlaced(ctx) {
       delayEnemyGauge(ctx.state, 30, ctx.events, 'Tar Tile', ctx.cell)
@@ -306,9 +304,9 @@ export const TILES = [
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: 'i-material-symbols-construction',
-      bgClass: 'bg-slate-600/35',
-      borderClass: 'border-sky-400/70',
-      iconColorClass: 'text-sky-300',
+      bgClass: 'bg-np-noshime/45',
+      borderClass: 'border-np-masuhana',
+      iconColorClass: 'text-np-sora',
       badgeColorClass: 'text-sky-400'
     },
     onScorePiece(ctx, item) {
@@ -341,9 +339,9 @@ export const TILES = [
     cost: 4,
     visual: {
       icon: 'i-material-symbols-terrain',
-      bgClass: 'bg-stone-600/30',
-      borderClass: 'border-sky-400/60',
-      iconColorClass: 'text-stone-300'
+      bgClass: 'bg-np-keshizumi/45',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-byakuroku'
     },
     onScorePiece(ctx) {
       if (!ctx.piece.engraving) {
@@ -360,9 +358,9 @@ export const TILES = [
     cost: 5,
     visual: {
       icon: 'i-material-symbols-fireplace',
-      bgClass: 'bg-rose-800/30',
-      borderClass: 'border-rose-400/70',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-kuwazome/45',
+      borderClass: 'border-np-imayoh/75',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onScorePiece(ctx) {
       if (ctx.piece.isVolatile) {
@@ -382,9 +380,7 @@ export const TILES = [
     preventsGlassShatter: true,
     visual: {
       icon: 'i-material-symbols-health-and-safety',
-      bgClass: 'bg-cyan-700/25',
-      borderClass: 'border-cyan-300/70',
-      iconColorClass: 'text-cyan-200'
+      bgClass: 'bg-np-onando/45', borderClass: 'border-np-mizu/70', iconColorClass: 'text-np-byakuroku'
     }
   })
 ]

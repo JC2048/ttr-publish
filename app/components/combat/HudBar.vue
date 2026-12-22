@@ -52,9 +52,9 @@ const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
           <span>{{ combat?.aegisStacks }}</span>
         </div>
 
-        <div class="flex items-center gap-1 rounded-lg bg-slate-950/90 border border-amber-400/40 px-2.5 py-1 text-xs font-bold text-amber-400">
-          <UIcon name="i-material-symbols-monetization-on" class="text-sm" />
-          <span>{{ combat?.coins ?? runStore.run?.coins ?? 0 }}c</span>
+        <div class="flex items-center gap-1 rounded-lg bg-np-yamabuki border border-amber-300/80 px-2.5 py-1 text-xs font-bold text-amber-950 shadow">
+          <UIcon name="i-material-symbols-monetization-on" class="text-sm text-amber-950" />
+          <span>${{ combat?.coins ?? runStore.run?.coins ?? 0 }}</span>
         </div>
       </div>
 

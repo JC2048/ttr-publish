@@ -65,6 +65,7 @@ const props = withDefaults(defineProps<{
   activeGlow?: boolean
   plainRect?: boolean
   suppressFloatingTooltip?: boolean
+  hoverScale?: boolean
   itemTag?: ItemTag
   masteryTier?: number
 }>(), {
@@ -77,7 +78,8 @@ const props = withDefaults(defineProps<{
   popSeq: 0,
   activeGlow: false,
   plainRect: false,
-  suppressFloatingTooltip: false
+  suppressFloatingTooltip: false,
+  hoverScale: false
 })
 
 const { parseSemanticTooltip } = useTooltipFormatter()
@@ -111,7 +113,12 @@ const buttonRef = ref<HTMLElement | null>(null)
 let scope: ReturnType<typeof createScope> | null = null
 
 const tooltipVisible = ref(false)
+const isHovered = ref(false)
 const tooltipStyle = ref<Record<string, string>>({})
+
+const shouldEnlarge = computed(() =>
+  !props.disabled && (props.hoverScale || effectiveKind.value === 'beacon' || effectiveKind.value === 'charm')
+)
 
 const sizeClasses = computed(() => {
   if (effectiveKind.value === 'trick') {
@@ -213,12 +220,14 @@ function updateTooltipPosition() {
 }
 
 function onPointerEnter() {
+  isHovered.value = true
   if (props.suppressFloatingTooltip) return
   updateTooltipPosition()
   tooltipVisible.value = true
 }
 
 function onPointerLeave() {
+  isHovered.value = false
   tooltipVisible.value = false
 }
 
@@ -261,46 +270,53 @@ onBeforeUnmount(() => {
       type="button"
       :draggable="draggable"
       :disabled="disabled"
-      class="relative flex items-center justify-center transition-[transform,colors,opacity,box-shadow] duration-300 select-none shrink-0"
+      class="relative flex items-center justify-center select-none shrink-0"
       :class="[
         sizeClasses,
-        silhouetteClass,
-        !isPolygonKind ? visual.bgClass : '',
-        !isPolygonKind ? visual.borderClass : '',
-        !isPolygonKind && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
-        !isPolygonKind && !selected ? 'hover:scale-105' : '',
-        isPolygonKind ? 'hover:scale-105' : '',
-        isPolygonKind && selected ? 'scale-105' : '',
-        !isPolygonKind && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
-        disabled ? 'opacity-40 cursor-not-allowed hover:scale-100' : 'cursor-pointer',
-        !isPolygonKind && locked ? 'opacity-65 ring-1 ring-red-500/70' : '',
+        disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer',
+        !isPolygonKind && locked ? 'opacity-65' : '',
         isPolygonKind && locked ? 'opacity-65' : ''
       ]"
-      :style="isPolygonKind ? polygonFilterStyle : undefined"
       @pointerenter="onPointerEnter"
       @pointerleave="onPointerLeave"
       @pointerdown="onPointerDown"
       @dragstart="onPointerLeave"
     >
-      <svg
-        v-if="isPolygonKind"
-        viewBox="0 0 100 100"
-        :preserveAspectRatio="effectiveKind === 'beacon' ? 'xMidYMid meet' : 'none'"
-        class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-        aria-hidden="true"
+      <span
+        class="pointer-events-none relative flex h-full w-full items-center justify-center transition-[transform,colors,opacity,box-shadow] duration-200 ease-out"
+        :class="[
+          silhouetteClass,
+          !isPolygonKind ? visual.bgClass : '',
+          !isPolygonKind ? visual.borderClass : '',
+          !isPolygonKind && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
+          !isPolygonKind && !selected && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
+          isPolygonKind && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
+          isPolygonKind && selected && !(shouldEnlarge && isHovered) ? 'scale-105' : '',
+          !isPolygonKind && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
+          !isPolygonKind && locked ? 'ring-1 ring-red-500/70' : ''
+        ]"
+        :style="isPolygonKind ? polygonFilterStyle : undefined"
       >
-        <polygon
-          class="ttr-svg-fade"
-          :points="polygonPoints"
-          :fill="polygonFill"
-          :stroke="polygonStroke"
-          stroke-width="2"
-          stroke-linejoin="round"
-          :stroke-dasharray="polygonDasharray"
-          vector-effect="non-scaling-stroke"
-        />
-      </svg>
-      <UIcon v-if="!plainRect" :name="visual.icon" class="relative z-10" :class="[iconSizeClass, visual.iconColorClass]" />
+        <svg
+          v-if="isPolygonKind"
+          viewBox="0 0 100 100"
+          :preserveAspectRatio="effectiveKind === 'beacon' ? 'xMidYMid meet' : 'none'"
+          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <polygon
+            class="ttr-svg-fade"
+            :points="polygonPoints"
+            :fill="polygonFill"
+            :stroke="polygonStroke"
+            stroke-width="2"
+            stroke-linejoin="round"
+            :stroke-dasharray="polygonDasharray"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        <UIcon v-if="!plainRect" :name="visual.icon" class="relative z-10" :class="[iconSizeClass, visual.iconColorClass]" />
+      </span>
     </button>
 
     <!-- Top-Left: Locked indicator (strict non-overlapping corner anchor) -->
@@ -343,7 +359,7 @@ onBeforeUnmount(() => {
       v-if="typeof price === 'number'"
       class="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0 text-[10px] font-bold rounded-full bg-slate-950 border border-amber-400/70 text-amber-400 whitespace-nowrap"
     >
-      {{ price }}c
+      ${{ price }}
     </span>
 
     <!-- Strict non-sticky tooltip (pointer-events-none, teleported to body) -->

@@ -76,14 +76,41 @@ export function rollBeaconTag(run: RunState, config: GameConfig): BeaconTag | un
   return undefined
 }
 
+export function getEffectiveRarityWeights(run: RunState): { common: number; uncommon: number; rare: number } {
+  const hasRabbitsFoot = run.charms.some(c => c.defId === 'rabbits_foot' && !c.locked)
+  if (hasRabbitsFoot) {
+    return { common: 50, uncommon: 35, rare: 15 }
+  }
+  return getEffectiveConfig(run.difficultyTier).shop.rarityWeights
+}
+
 function rollRarity(run: RunState, forceRare = false): Rarity {
   if (forceRare) return 'rare'
-  const weights = getEffectiveConfig(run.difficultyTier).shop.rarityWeights
+  const weights = getEffectiveRarityWeights(run)
   const total = weights.common + weights.uncommon + weights.rare
   const r = nextInt(run.rngState, total)
   if (r < weights.common) return 'common'
   if (r < weights.common + weights.uncommon) return 'uncommon'
   return 'rare'
+}
+
+function pickDistinctByRarity<T extends { id: string; rarity: Rarity }>(
+  run: RunState,
+  pool: readonly T[],
+  count: number
+): T[] {
+  const remaining = [...pool]
+  const picked: T[] = []
+  while (picked.length < count && remaining.length > 0) {
+    const targetRarity = rollRarity(run, false)
+    const rarityPool = remaining.filter(item => item.rarity === targetRarity)
+    const chosen = pickRandom(rarityPool.length > 0 ? rarityPool : remaining, run.rngState)
+    if (!chosen) break
+    picked.push(chosen)
+    const idx = remaining.findIndex(item => item.id === chosen.id)
+    if (idx >= 0) remaining.splice(idx, 1)
+  }
+  return picked
 }
 
 export function getShopRerollCost(run: RunState): number {
@@ -107,7 +134,6 @@ function pickOfferForKind(
     const all = Array.from(charmRegistry.values()).filter(d =>
       !ownedIds.has(d.id)
       && !excludedCharmIds?.has(d.id)
-      && (config.useAnchorX || d.id !== 'twin_lens')
     )
     const pool = all.filter(d => d.rarity === targetRarity)
     const def = pickRandom(pool.length > 0 ? pool : all, run.rngState)
@@ -410,8 +436,11 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
       })
     }
   } else if (pack.packKind === 'tile') {
-    const distinctTiles = shuffleInPlace(Array.from(tileRegistry.values()), run.rngState)
-      .slice(0, config.shop.packOfferCount)
+    const distinctTiles = pickDistinctByRarity(
+      run,
+      Array.from(tileRegistry.values()),
+      config.shop.packOfferCount
+    )
     for (const t of distinctTiles) {
       options.push({
         uid: createUid(run, 'popt'),
@@ -421,8 +450,11 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
       })
     }
   } else if (pack.packKind === 'beacon') {
-    const distinctBeacons = shuffleInPlace(Array.from(beaconRegistry.values()), run.rngState)
-      .slice(0, config.shop.packOfferCount)
+    const distinctBeacons = pickDistinctByRarity(
+      run,
+      Array.from(beaconRegistry.values()),
+      config.shop.packOfferCount
+    )
     for (const b of distinctBeacons) {
       const beaconTag = rollBeaconTag(run, config)
       options.push({
@@ -436,12 +468,12 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
   } else if (pack.packKind === 'charm') {
     const ownedIds = new Set(run.charms.map(c => c.defId))
     const unowned = Array.from(charmRegistry.values()).filter(d =>
-      !ownedIds.has(d.id) && (config.useAnchorX || d.id !== 'twin_lens')
+      !ownedIds.has(d.id)
     )
     if (unowned.length === 0) {
       return { ok: false, error: 'All Charms already owned' }
     }
-    const distinctCharms = shuffleInPlace(unowned, run.rngState).slice(0, config.shop.packOfferCount)
+    const distinctCharms = pickDistinctByRarity(run, unowned, config.shop.packOfferCount)
     for (const c of distinctCharms) {
       const charmTag = rollCharmTag(run, config)
       options.push({

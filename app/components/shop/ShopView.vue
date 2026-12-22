@@ -100,31 +100,31 @@ function packVisual(kind: PackKind): { name: string; desc: string; visual: Visua
       return {
         name: 'Piece Pack',
         desc: 'Roll {count:3} random upgraded Permanent Pieces; pick {count:1} to add to your Bag.',
-        visual: { icon: 'i-material-symbols-add-circle', bgClass: 'bg-emerald-950/80', borderClass: 'border-emerald-400', iconColorClass: 'text-emerald-300' }
+        visual: { icon: 'i-material-symbols-add-circle', bgClass: 'bg-np-chitose/85', borderClass: 'border-np-wakatake', iconColorClass: 'text-np-byakuroku' }
       }
     case 'volatile':
       return {
         name: 'Volatile Pack',
         desc: 'Roll {count:3} Volatiles; pick {count:1} to add to your Tray.',
-        visual: { icon: 'i-material-symbols-local-fire-department', bgClass: 'bg-orange-950/80', borderClass: 'border-orange-400 border-dashed', iconColorClass: 'text-orange-300' }
+        visual: { icon: 'i-material-symbols-local-fire-department', bgClass: 'bg-np-kyara/85', borderClass: 'border-np-usugaki border-dashed', iconColorClass: 'text-np-usugaki' }
       }
     case 'tile':
       return {
         name: 'Tile Pack',
         desc: 'Roll {count:3} different Tiles; pick {count:1} to install on the board.',
-        visual: { icon: 'i-material-symbols-grid-on', bgClass: 'bg-teal-950/80', borderClass: 'border-teal-400', iconColorClass: 'text-teal-300' }
+        visual: { icon: 'i-material-symbols-grid-on', bgClass: 'bg-np-onando/85', borderClass: 'border-np-rokusyoh', iconColorClass: 'text-np-byakuroku' }
       }
     case 'beacon':
       return {
         name: 'Beacon Pack',
         desc: 'Roll {count:3} different Beacons; pick {count:1} to install on the perimeter.',
-        visual: { icon: 'i-material-symbols-wb-sunny', bgClass: 'bg-sky-950/80', borderClass: 'border-sky-400', iconColorClass: 'text-sky-300' }
+        visual: { icon: 'i-material-symbols-wb-sunny', bgClass: 'bg-np-noshime/85', borderClass: 'border-np-sora', iconColorClass: 'text-np-sora' }
       }
     case 'charm':
       return {
         name: 'Charm Pack',
         desc: 'Roll {count:3} different unowned Charms; pick {count:1} to keep.',
-        visual: { icon: 'i-material-symbols-auto-awesome', bgClass: 'bg-violet-950/80', borderClass: 'border-violet-400', iconColorClass: 'text-violet-300' }
+        visual: { icon: 'i-material-symbols-auto-awesome', bgClass: 'bg-np-tetsukon/90', borderClass: 'border-np-fuji', iconColorClass: 'text-np-nadeshiko' }
       }
   }
 }
@@ -257,10 +257,10 @@ onMounted(() => {
 
           <div
             ref="coinsBoxRef"
-            class="rounded-xl border border-amber-400/60 bg-amber-950/30 px-4 py-1.5 flex items-center gap-3 shadow"
+            class="rounded-xl border border-amber-300/80 bg-np-yamabuki px-4 py-1.5 flex items-center gap-3 shadow"
           >
-            <span class="text-[11px] font-bold uppercase text-amber-300/80">Coins</span>
-            <span class="text-lg font-black text-amber-400 tabular-nums">{{ runStore.run?.coins ?? 0 }}c</span>
+            <span class="text-[11px] font-bold uppercase text-amber-950/80">Coins</span>
+            <span class="text-lg font-black text-amber-950 tabular-nums">${{ runStore.run?.coins ?? 0 }}</span>
           </div>
 
           <UButton
@@ -268,11 +268,11 @@ onMounted(() => {
             color="warning"
             variant="soft"
             icon="i-material-symbols-refresh"
-            class="font-bold"
+            class="font-bold cursor-pointer"
             :disabled="(runStore.run?.coins ?? 0) < rerollCost"
             @click="runStore.shopReroll()"
           >
-            Reroll ({{ rerollCost }}c)
+            Reroll (${{ rerollCost }})
           </UButton>
         </div>
 

@@ -27,7 +27,8 @@ import {
   getPieceUpgrade,
   getTileDef,
   getTrickDef,
-  type HookBaseCtx
+  type HookBaseCtx,
+  type ScoreSessionCtx
 } from './factories'
 import { detectAiLines, detectPlayerLines } from './lineDetector'
 import { chooseAiMove } from './minimax'
@@ -135,7 +136,7 @@ function syncRunFromCombat(run: RunState, state: CombatState): void {
   run.volatileTray = state.volatileTray
   // Rebuild permanentBag from surviving non-anchor, non-volatile player pieces.
   const onBoard = state.grid.filter(
-    (p): p is PieceInstance => p !== null && p.owner === 'player' && !p.isAnchor && !p.isVolatile
+    (p): p is PieceInstance => p !== null && p.owner === 'player' && !p.isAnchor && !p.isVolatile && !p.isVanishing
   )
   const handPieces = state.hand.filter((p): p is PieceInstance => p !== null)
   const allPerm = [
@@ -312,6 +313,7 @@ export function initCombat(run: RunState): EngineActionResult {
     aiDepth,
     playerGauge: 0,
     enemyGauge: 0,
+    queuedPlayerTurns: 0,
     playerBaseSpeed: config.playerBaseSpeed,
     enemyBaseSpeed: config.enemyBaseSpeed,
     enemySpeedPenaltyTurns: 0,
@@ -363,21 +365,6 @@ export function initCombat(run: RunState): EngineActionResult {
     if (tile) tile.runtime.usedThisRound = false
   }
 
-  // Spawn X* Anchor only if config.useAnchorX is enabled (V2+ disables X* in favor of Action Gauge!)
-  if (config.useAnchorX) {
-    const anchorCell: CellIndex = 4
-    state.grid[anchorCell] = {
-      uid: createUid(run, 'anchor'),
-      owner: 'player',
-      isAnchor: true,
-      baseValue: config.basePieceValue,
-      bonusBase: 0,
-      bonusMult: 0,
-      placedTurn: 0
-    }
-    events.push({ type: 'ANCHOR_SPAWNED', cell: anchorCell })
-  }
-
   const baseCtx = makeBaseCtx(run, state, events)
 
   // Boss combat start hook (e.g., Gatekeeper seals center — disabled if Heckler's Mask active)
@@ -402,6 +389,29 @@ export function initCombat(run: RunState): EngineActionResult {
 
 function dispatchNextActor(run: RunState, state: CombatState, events: GameEvent[]): void {
   const config = getEffectiveConfig(run.difficultyTier)
+
+  if (state.queuedPlayerTurns > 0) {
+    state.queuedPlayerTurns -= 1
+    state.subPhase = 'PLAYER_INPUT'
+    state.consecutivePlayerActions += 1
+    if (state.consecutivePlayerActions === 2) {
+      const cbCtx = makeBaseCtx(run, state, events)
+      for (const charm of state.charms) {
+        if (!isCharmActive(state, charm.uid)) continue
+        getCharmDef(charm.defId)?.onConsecutivePlayerTurns?.(cbCtx, charm)
+      }
+    }
+    events.push({
+      type: 'GAUGE_ADVANCED',
+      playerGauge: state.playerGauge,
+      enemyGauge: state.enemyGauge,
+      nextActor: 'player',
+      nextQueue: predictNextActors(state, 3, config.actionGaugeGoal)
+    })
+    events.push({ type: 'TURN_CHANGED', turn: state.turn, next: 'player' })
+    return
+  }
+
   const { playerSpeed, enemySpeed } = getEffectiveSpeeds(state)
   const step = advanceToNextActor(
     state.playerGauge,
@@ -453,7 +463,7 @@ function applyPlayerDamage(
   rawAmount: number,
   events: GameEvent[],
   source: string,
-  opts: { isWipe?: boolean; aegisCap?: number } = {}
+  opts: { isWipe?: boolean; aegisAbsorb?: number; aegisCap?: number } = {}
 ): number {
   let dmg = Math.max(0, rawAmount)
   if (opts.isWipe && state.smokeActive) {
@@ -469,13 +479,15 @@ function applyPlayerDamage(
     if (typeof cap === 'number') dmg = Math.min(dmg, cap)
   }
 
-  const aegisCap = opts.isWipe ? (opts.aegisCap ?? 0) : 0
-  if (dmg > aegisCap && state.aegisStacks > 0) {
+  if (dmg > 0 && state.aegisStacks > 0) {
     state.aegisStacks -= 1
-    if (aegisCap > 0) {
-      state.playerHp = Math.max(0, state.playerHp - aegisCap)
-      events.push({ type: 'PLAYER_DAMAGED', amount: aegisCap, remainingHp: state.playerHp, source: `${source} (Aegis cap ${aegisCap})`, blockedByAegis: true })
-      return aegisCap
+    const absorb = opts.aegisAbsorb ?? Infinity
+    const cap = opts.aegisCap ?? 0
+    const finalDmg = Math.min(cap, Math.max(0, dmg - absorb))
+    if (finalDmg > 0) {
+      state.playerHp = Math.max(0, state.playerHp - finalDmg)
+      events.push({ type: 'PLAYER_DAMAGED', amount: finalDmg, remainingHp: state.playerHp, source: `${source} (Aegis cap ${cap})`, blockedByAegis: true })
+      return finalDmg
     }
     events.push({ type: 'PLAYER_DAMAGED', amount: 0, remainingHp: state.playerHp, source: `${source} (Aegis)`, blockedByAegis: true })
     return 0
@@ -522,12 +534,13 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
     events.push({ type: 'ENEMY_DAMAGED', amount: preview.bossDamage, remainingHp: Math.max(0, state.enemyHp), source: 'Board Wipe' })
   }
 
-  // Compute raw pre-Aegis wipe damage so applyPlayerDamage consumes Aegis and applies config.aegisWipeDamageCap cleanly.
+  // Compute raw pre-Aegis wipe damage so applyPlayerDamage consumes Aegis and applies Absorb + Cap cleanly.
   const basePlayerDmg = state.wipeBasePlayerOverride ?? config.defaultWipeBasePlayerDmg
   const rawWipePlayerDmg = basePlayerDmg * Math.pow(2, wipeNumber - 1)
   const actualPlayerDmg = applyPlayerDamage(state, rawWipePlayerDmg, events, 'Board Wipe', {
     isWipe: true,
-    aegisCap: config.aegisWipeDamageCap
+    aegisAbsorb: config.aegisAbsorb,
+    aegisCap: config.aegisCap
   })
 
   // Un-crack Fracture cells, reset Chronophage speed stacks & unlock Sovereign-locked Charms on Wipe
@@ -566,7 +579,7 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
       getPieceUpgrade(piece.engraving)?.onPieceCleared?.({ ...baseCtx, cell, piece, reason: 'wipe' })
       getPieceUpgrade(piece.volatileTrait)?.onPieceCleared?.({ ...baseCtx, cell, piece, reason: 'wipe' })
 
-      if (!piece.isAnchor && !piece.isVolatile) {
+      if (!piece.isAnchor && !piece.isVolatile && !piece.isVanishing) {
         piece.tempMaterial = undefined
         piece.obsidianSurviveUsed = false
         state.discardPile.push(piece)
@@ -707,6 +720,11 @@ export function placePlayerPiece(
     state.lastPlacedCell = finalCell as CellIndex
   }
   const placedCellFinal = (finalCell >= 0 ? finalCell : targetCell) as CellIndex
+  const finalPlacedCtx = { ...placedCtx, cell: placedCellFinal }
+  for (const charm of state.charms) {
+    if (!isCharmActive(state, charm.uid)) continue
+    getCharmDef(charm.defId)?.onPiecePlaced?.(finalPlacedCtx, charm)
+  }
   const skipsTurn = Boolean(getPieceUpgrade(piece.volatileTrait)?.skipsTurnConsumption)
   const triggersShatter = Boolean(getPieceUpgrade(piece.volatileTrait)?.triggersShatterLineOnPlace)
 
@@ -803,7 +821,7 @@ export function placePlayerPiece(
       if (effMat === 'glass' && !tileDef?.preventsGlassShatter && !matDef?.cannotShatter) {
         const currentPermCount = countPermanentBagPieces(run)
         if (currentPermCount > config.minBagFloor) {
-          if (rollChance(1, 3, state, run.rngState, { isHazard: true, hasGuidingStar })) {
+          if (rollChance(1, 3, state, run.rngState, { isHazard: true, hasGuidingStar, rabbitsFootMode: 'prevent_hazard' })) {
             shattered = true
             events.push({ type: 'PIECE_SHATTERED', pieceUid: clearedPiece.uid, reason: 'Glass shattered!' })
             notifyGlassShattered(run, state, config, events)
@@ -811,7 +829,7 @@ export function placePlayerPiece(
         }
       }
 
-      if (!shattered) {
+      if (!shattered && !clearedPiece.isVanishing) {
         clearedPiece.tempMaterial = undefined
         clearedPiece.obsidianSurviveUsed = false
         state.discardPile.push(clearedPiece)
@@ -875,7 +893,7 @@ export function placePlayerPiece(
       const cell = i as CellIndex
       const p = state.grid[cell]
       if (!p) continue
-      if (p.owner === 'player' && !p.isAnchor && !p.isVolatile) {
+      if (p.owner === 'player' && !p.isAnchor && !p.isVolatile && !p.isVanishing) {
         p.tempMaterial = undefined
         p.obsidianSurviveUsed = false
         state.discardPile.push(p)
@@ -1025,10 +1043,9 @@ export function placePlayerPiece(
   const forkMult = 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, completedLines.length - 1)
   events.push({ type: 'LINE_DETECTED', lines: completedLines, forkMult })
 
-  // Stage 4: Score each completed line sequentially
+  // Stage 4: Evaluate each completed line, then combine Fork into a single hit
   const scoredLines: CompletedLine[] = []
-  let lethalLineId: string | null = null
-  let totalForkDamage = 0
+  const lineResults = []
   if (completedLines.length > 1) {
     run.forksTriggered += 1
   }
@@ -1044,55 +1061,121 @@ export function placePlayerPiece(
       snapshots
     })
     scoredLines.push(line)
-
-    state.enemyHp -= result.totalDamage
-    totalForkDamage += result.totalDamage
-    run.totalDamageDealt += result.totalDamage
-    run.totalLinesScored += 1
-    state.bestSingleHit = Math.max(state.bestSingleHit, result.totalDamage)
+    lineResults.push(result)
     state.lastScoredLineId = line.id
     state.scoredLineCountsThisRound[line.id] = (state.scoredLineCountsThisRound[line.id] ?? 0) + 1
     recordSolarDialLineScored(line.id)
-    state.lastLine = {
-      lineLabel: line.isTorus ? 'TORUS WRAP' : line.id,
-      lineCount: completedLines.length,
-      base: result.base,
-      mult: result.mult,
-      forkMult: result.forkMult,
-      globalMult: result.globalMult,
-      followUp: result.followUp,
-      totalDamage: result.totalDamage,
-      cells: [...line.cells]
-    }
+  }
 
-    events.push({
-      type: 'ENEMY_DAMAGED',
-      amount: result.totalDamage,
-      remainingHp: Math.max(0, state.enemyHp),
-      source: line.id
-    })
+  const effectiveForkMult = lineResults[0]?.forkMult ?? forkMult
+  const sumLineDamage = lineResults.reduce(
+    (acc, r) => acc + Math.floor(r.base * r.mult * r.globalMult),
+    0
+  )
+  const sumFollowUp = lineResults.reduce((acc, r) => acc + r.followUp, 0)
+  const combinedAfterFork = Math.floor(sumLineDamage * effectiveForkMult)
 
-    // Sovereign boss rule: single hit >= 40% of Boss Max HP locks 1 random unlocked Charm until Wipe
-    if (state.bossRule === 'sovereign' && result.totalDamage >= Math.ceil(state.enemyMaxHp * 0.4)) {
-      const unlockable = state.charms.filter(c => !state.lockedCharmUids.includes(c.uid))
-      if (unlockable.length > 0 && !tryNegateBossSealCrackLock(run, state, config, events, 'Charm Lock')) {
-        const picked = pickRandom(unlockable, run.rngState)
-        if (picked) {
-          state.lockedCharmUids.push(picked.uid)
-          events.push({ type: 'BOSS_EVENT', bossRule: 'sovereign', message: 'Locked 1 Charm until Wipe' })
-        }
+  let sessionBaseAdd = 0
+  let sessionAddMult = 0
+  let sessionMulMult = 1
+  let sessionFollowUp = 0
+  const totalEngravingTriggers = lineResults.reduce((acc, r) => acc + r.engravingTriggersCount, 0)
+  const scoredCellsSet = new Set<CellIndex>()
+  for (const r of lineResults) {
+    for (const c of r.scoredCells) scoredCellsSet.add(c)
+  }
+  const scoredCells = Array.from(scoredCellsSet)
+
+  const sessionCtx: ScoreSessionCtx = {
+    ...makeBaseCtx(run, state, events),
+    lines: scoredLines,
+    lineCount: completedLines.length,
+    scoredCells,
+    engravingTriggersCount: totalEngravingTriggers,
+    addBase: (amt) => { sessionBaseAdd += amt },
+    addMult: (amt) => { sessionAddMult += amt },
+    mulMult: (fac) => { sessionMulMult *= fac },
+    addFollowUp: (amt) => { sessionFollowUp += amt },
+    healPlayer: (amt, src) => {
+      if (amt <= 0) return
+      const prev = state.playerHp
+      state.playerHp = Math.min(state.playerMaxHp, state.playerHp + amt)
+      const gained = state.playerHp - prev
+      if (gained > 0) {
+        events.push({ type: 'PLAYER_HEALED', amount: gained, remainingHp: state.playerHp, source: src })
+      }
+    },
+    gainAegis: (amt, src) => {
+      if (amt <= 0) return
+      const before = state.aegisStacks
+      state.aegisStacks = Math.min(2, state.aegisStacks + amt)
+      const gained = state.aegisStacks - before
+      if (gained > 0) {
+        events.push({ type: 'AEGIS_GAINED', total: state.aegisStacks, source: src })
       }
     }
+  }
 
-    // Record lethal and exit scoring loop, but still run Stage 5 post-clear hooks before finishing victory
-    if (state.enemyHp <= 0) {
-      lethalLineId = line.id
-      break
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!
+    if (!isCharmActive(state, charm.uid)) continue
+    const cDef = getCharmDef(charm.defId)
+    cDef?.onScoringSession?.(sessionCtx, charm)
+    const copied = snapshots.charmCopies.get(i)
+    if (copied) {
+      getCharmDef(copied.defId)?.onScoringSession?.(sessionCtx, copied)
     }
   }
+
+  const combinedTotalDamage = Math.max(
+    0,
+    Math.floor((combinedAfterFork + sessionBaseAdd) * (1 + sessionAddMult) * sessionMulMult) + sumFollowUp + sessionFollowUp
+  )
+
+  state.enemyHp -= combinedTotalDamage
+  run.totalDamageDealt += combinedTotalDamage
+  run.totalLinesScored += completedLines.length
+  state.bestSingleHit = Math.max(state.bestSingleHit, combinedTotalDamage)
   if (completedLines.length > 1) {
-    run.biggestFork = Math.max(run.biggestFork, totalForkDamage)
+    run.biggestFork = Math.max(run.biggestFork, combinedTotalDamage)
   }
+
+  const primaryLine = completedLines[0]!
+  const primaryResult = lineResults[0]!
+  state.lastLine = {
+    lineLabel: completedLines.length > 1
+      ? `FORK (${completedLines.map(l => l.isTorus ? 'TORUS' : l.id).join('+')})`
+      : (primaryLine.isTorus ? 'TORUS WRAP' : primaryLine.id),
+    lineCount: completedLines.length,
+    base: lineResults.reduce((acc, r) => acc + r.base, 0),
+    mult: Number((lineResults.reduce((acc, r) => acc + r.mult, 0) + sessionAddMult).toFixed(2)),
+    forkMult: effectiveForkMult,
+    globalMult: Number((primaryResult.globalMult * sessionMulMult).toFixed(2)),
+    followUp: sumFollowUp + sessionFollowUp,
+    totalDamage: combinedTotalDamage,
+    cells: scoredCells
+  }
+
+  events.push({
+    type: 'ENEMY_DAMAGED',
+    amount: combinedTotalDamage,
+    remainingHp: Math.max(0, state.enemyHp),
+    source: completedLines.length > 1 ? 'FORK' : primaryLine.id
+  })
+
+  // Sovereign boss rule: single hit >= 40% of Boss Max HP locks 1 random unlocked Charm until Wipe
+  if (state.bossRule === 'sovereign' && combinedTotalDamage >= Math.ceil(state.enemyMaxHp * 0.4)) {
+    const unlockable = state.charms.filter(c => !state.lockedCharmUids.includes(c.uid))
+    if (unlockable.length > 0 && !tryNegateBossSealCrackLock(run, state, config, events, 'Charm Lock')) {
+      const picked = pickRandom(unlockable, run.rngState)
+      if (picked) {
+        state.lockedCharmUids.push(picked.uid)
+        events.push({ type: 'BOSS_EVENT', bossRule: 'sovereign', message: 'Locked 1 Charm until Wipe' })
+      }
+    }
+  }
+
+  const lethalLineId = state.enemyHp <= 0 ? (completedLines.length > 1 ? 'FORK' : primaryLine.id) : null
   run.mostCoinsHeld = Math.max(run.mostCoinsHeld, state.coins)
 
   // Stage 5: Post-Clear Cleanup (runs even on lethal clears so Splintering, Foundry, Glass, etc. fire)
@@ -1266,7 +1349,10 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   if (aiLines.length > 0) {
     const lineDmg = state.bossRule ? config.bossLineDamage : config.enemyLineDamage
     for (const line of aiLines) {
-      applyPlayerDamage(state, lineDmg, events, `Enemy Line (${line.id})`)
+      applyPlayerDamage(state, lineDmg, events, `Enemy Line (${line.id})`, {
+        aegisAbsorb: config.aegisAbsorb,
+        aegisCap: config.aegisCap
+      })
       for (const cell of line.cells) {
         const p = state.grid[cell]
         if (!p) continue

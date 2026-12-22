@@ -415,8 +415,13 @@ onBeforeUnmount(() => {
         v-for="(piece, vIdx) in volatileTray"
         :key="piece.uid"
         :ref="(el) => { volatileSlotRefs[vIdx] = (el as HTMLElement | null) }"
-        class="relative touch-none"
-        :class="interaction.draggingPiece.value?.active && interaction.draggingPiece.value?.uid === piece.uid ? 'opacity-30' : ''"
+        class="relative touch-none transition-transform duration-150 ease-out"
+        :class="[
+          interaction.draggingPiece.value?.active && interaction.draggingPiece.value?.uid === piece.uid ? 'opacity-30' : '',
+          interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid
+            ? '-translate-y-3.5'
+            : 'hover:-translate-y-2'
+        ]"
         @pointerdown="onPiecePointerDown('volatile', piece, $event)"
         @pointerenter="hoverInspector.inspectPiece(piece)"
         @pointerleave="hoverInspector.clearInspected()"
@@ -460,10 +465,13 @@ onBeforeUnmount(() => {
             v-if="piece"
             :ref="(el) => { handSlotRefs[slotIdx] = (el as HTMLElement | null) }"
             :data-hand-piece-uid="piece.uid"
-            class="relative touch-none"
+            class="relative touch-none transition-transform duration-150 ease-out"
             :class="[
               interaction.draggingPiece.value?.active && interaction.draggingPiece.value?.uid === piece.uid ? 'opacity-30' : '',
-              mode === 'shop' ? 'opacity-90' : ''
+              mode === 'shop' ? 'opacity-90' : '',
+              interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid
+                ? '-translate-y-3.5'
+                : 'hover:-translate-y-2'
             ]"
             @pointerdown="onPiecePointerDown('hand', piece, $event)"
             @pointerenter="hoverInspector.inspectPiece(piece)"
@@ -477,7 +485,7 @@ onBeforeUnmount(() => {
               :description="pieceMeta(piece).description"
               :sections="pieceMeta(piece).sections"
               :live-value="pieceMeta(piece).liveValue"
-              :selected="mode === 'combat' && interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
+              :selected="interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
               :suppress-floating-tooltip="true"
               size="lg"
             />
@@ -530,7 +538,7 @@ onBeforeUnmount(() => {
         class="absolute right-0 bottom-full mb-2 z-50 grid grid-cols-2 gap-1.5 w-44"
       >
         <button
-          v-if="mode === 'combat' && activeTrickMeta.usable && !interaction.draggingTrick.value?.active"
+          v-if="activeTrickMeta.usable && !interaction.draggingTrick.value?.active"
           type="button"
           class="flex items-center justify-center gap-1 rounded-xl border-2 border-sky-400 bg-sky-950/95 px-2.5 py-1.5 text-xs font-black uppercase tracking-wider text-sky-200 shadow-xl hover:bg-sky-900 cursor-pointer"
           @click="useSelectedTrick"
@@ -562,8 +570,13 @@ onBeforeUnmount(() => {
       <div
         v-for="item in tricks"
         :key="item.uid"
-        class="flex flex-col items-center touch-none"
-        :class="interaction.draggingTrick.value?.active && interaction.draggingTrick.value?.uid === item.uid ? 'opacity-30' : ''"
+        class="flex flex-col items-center touch-none transition-transform duration-150 ease-out"
+        :class="[
+          interaction.draggingTrick.value?.active && interaction.draggingTrick.value?.uid === item.uid ? 'opacity-30' : '',
+          interaction.selectedTrickUid.value === item.uid || (mode === 'combat' && interaction.activeTrickUid.value === item.uid)
+            ? '-translate-y-3.5'
+            : 'hover:-translate-y-2'
+        ]"
         @pointerdown="onTrickPointerDown(item, $event)"
       >
         <CommonAppIcon

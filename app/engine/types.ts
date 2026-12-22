@@ -72,6 +72,7 @@ export interface PieceInstance {
   owner: 'player' | 'enemy'
   isAnchor?: boolean
   isVolatile?: boolean
+  isVanishing?: boolean
   baseValue: number
   bonusBase: number
   bonusMult: number
@@ -173,6 +174,7 @@ export interface CombatState {
   aiDepth: number
   playerGauge: number
   enemyGauge: number
+  queuedPlayerTurns: number
   playerBaseSpeed: number
   enemyBaseSpeed: number
   enemySpeedPenaltyTurns: number

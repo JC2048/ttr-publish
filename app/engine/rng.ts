@@ -36,11 +36,16 @@ export function rollChance(
   denominator: number,
   state: CombatState,
   rngState: RngState,
-  opts: { isHazard?: boolean; hasGuidingStar?: boolean } = {}
+  opts: {
+    isHazard?: boolean
+    hasGuidingStar?: boolean
+    rabbitsFootMode?: 'positive_reroll' | 'prevent_hazard'
+  } = {}
 ): boolean {
   if (denominator <= 0) return false
   const hasLoadedDie = state.charms.some(c => c.defId === 'loaded_die' && !state.lockedCharmUids.includes(c.uid))
   const hasWeightedCoin = state.charms.some(c => c.defId === 'weighted_coin' && !state.lockedCharmUids.includes(c.uid))
+  const hasRabbitsFoot = state.charms.some(c => c.defId === 'rabbits_foot' && !state.lockedCharmUids.includes(c.uid))
 
   let num = numerator
 
@@ -54,9 +59,26 @@ export function rollChance(
 
   const prob = Math.min(1, Math.max(0, num / denominator))
   const rollOnce = () => nextFloat(rngState) < prob
-  const success = opts.hasGuidingStar && !opts.isHazard
+  let success = opts.hasGuidingStar && !opts.isHazard
     ? (rollOnce() || rollOnce())
     : rollOnce()
+
+  // Rabbit's Foot (hidden): 25% chance to reroll failed Fated/Destined/Roulette rolls
+  // and take the better result, or 25% chance to prevent a Glass shatter roll.
+  if (hasRabbitsFoot) {
+    if (opts.rabbitsFootMode === 'positive_reroll' && !success) {
+      if (nextFloat(rngState) < 0.25) {
+        const second = opts.hasGuidingStar && !opts.isHazard
+          ? (rollOnce() || rollOnce())
+          : rollOnce()
+        success = second
+      }
+    } else if (opts.rabbitsFootMode === 'prevent_hazard' && success) {
+      if (nextFloat(rngState) < 0.25) {
+        success = false
+      }
+    }
+  }
 
   if (!opts.isHazard && hasWeightedCoin) {
     state.weightedCoinPity = success ? 0 : state.weightedCoinPity + 1

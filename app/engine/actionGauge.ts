@@ -123,6 +123,10 @@ export function predictNextActors(
     queue.push('enemy')
   }
 
+  for (let i = 0; i < (state.queuedPlayerTurns ?? 0) && queue.length < count; i++) {
+    queue.push('player')
+  }
+
   while (queue.length < count) {
     const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal)
     queue.push(step.actor)
@@ -149,9 +153,12 @@ export function advancePlayerGauge(
   }
   if (allowed <= 0) return 0
 
-  const before = state.playerGauge
-  state.playerGauge = Math.min(config.actionGaugeGoal, state.playerGauge + allowed)
-  const applied = Number((state.playerGauge - before).toFixed(2))
+  state.playerGauge += allowed
+  while (state.playerGauge >= config.actionGaugeGoal) {
+    state.playerGauge -= config.actionGaugeGoal
+    state.queuedPlayerTurns += 1
+  }
+  const applied = Number(allowed.toFixed(2))
   events.push({
     type: 'GAUGE_MODIFIED',
     target: 'player',

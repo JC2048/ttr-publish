@@ -20,9 +20,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-wb-sunny',
-      bgClass: 'bg-sky-900/70',
-      borderClass: 'border-sky-400',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-sora',
+      iconColorClass: 'text-np-sora'
     },
     onScoreLine(ctx) {
       ctx.addBase(45, 'Power Beam')
@@ -38,9 +38,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-flare',
-      bgClass: 'bg-rose-900/70',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-imayoh'
     },
     onScoreLine(ctx) {
       ctx.addMult(4, 'Momentum Flare')
@@ -56,9 +56,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-bolt',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-rose-500',
-      iconColorClass: 'text-rose-300'
+      bgClass: 'bg-np-kuwazome/95',
+      borderClass: 'border-np-enji',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onScoreLine(ctx) {
       ctx.mulMult(1.5, 'Overclock Beam')
@@ -74,9 +74,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-auto-awesome',
-      bgClass: 'bg-fuchsia-950/75',
-      borderClass: 'border-fuchsia-400',
-      iconColorClass: 'text-fuchsia-300'
+      bgClass: 'bg-np-tetsukon/90',
+      borderClass: 'border-np-nadeshiko',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onScoreLine(ctx) {
       if (ctx.pieces.length < 3) return
@@ -98,9 +98,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-change-history',
-      bgClass: 'bg-amber-950/75',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-imayoh',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScoreLine(ctx) {
       if (ctx.line.isDiagonal) {
@@ -118,9 +118,9 @@ export const BEACONS = [
     copyable: false,
     visual: {
       icon: 'i-material-symbols-toll',
-      bgClass: 'bg-amber-900/70',
-      borderClass: 'border-amber-300',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-usugaki'
     },
     onEnemyPlaced(ctx, _lineId, item) {
       withPerRoundCap(ctx.state, `toll_${item.uid}`, 3, () => {
@@ -138,9 +138,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-ac-unit',
-      bgClass: 'bg-cyan-950/80',
-      borderClass: 'border-cyan-400',
-      iconColorClass: 'text-cyan-200'
+      bgClass: 'bg-np-onando/90',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-byakuroku'
     },
     onScoreLine(ctx) {
       if (ctx.state.wipeCountThisFight > 0) {
@@ -159,9 +159,9 @@ export const BEACONS = [
     copyable: false,
     visual: {
       icon: 'i-material-symbols-content-copy',
-      bgClass: 'bg-indigo-950/85',
-      borderClass: 'border-indigo-400',
-      iconColorClass: 'text-indigo-200'
+      bgClass: 'bg-np-tetsukon/90',
+      borderClass: 'border-np-benimidori',
+      iconColorClass: 'text-np-sora'
     }
   }),
   defineBeacon({
@@ -174,9 +174,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-replay',
-      bgClass: 'bg-violet-950/80',
-      borderClass: 'border-violet-400',
-      iconColorClass: 'text-violet-200'
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-benimidori'
     },
     getExternalRetriggerCount(_line, _cell, pieceIndexInLine) {
       return pieceIndexInLine === 1 ? 1 : 0
@@ -192,9 +192,9 @@ export const BEACONS = [
     copyable: false,
     visual: {
       icon: 'i-material-symbols-north-west',
-      bgClass: 'bg-teal-950/80',
-      borderClass: 'border-teal-400',
-      iconColorClass: 'text-teal-200'
+      bgClass: 'bg-np-onando/85',
+      borderClass: 'border-np-rokusyoh',
+      iconColorClass: 'text-np-byakuroku'
     },
     onPostClear(ctx, lineId) {
       const targetLineCells = STANDARD_LINES[lineId]
@@ -231,9 +231,9 @@ export const BEACONS = [
     grantsGuidingStar: true,
     visual: {
       icon: 'i-material-symbols-star',
-      bgClass: 'bg-purple-950/80',
-      borderClass: 'border-purple-400',
-      iconColorClass: 'text-purple-200'
+      bgClass: 'bg-np-tetsukon/90',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-yamabuki'
     }
   }),
   defineBeacon({
@@ -246,9 +246,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-flash-on',
-      bgClass: 'bg-orange-950/80',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-kohaku',
+      iconColorClass: 'text-np-usugaki'
     },
     onScoreLine(ctx) {
       delayEnemyGauge(ctx.state, 35, ctx.events, 'Strobe Flare')
@@ -258,15 +258,15 @@ export const BEACONS = [
     id: 'tailwind_beam',
     name: 'Tailwind Beam',
     category: 'Beacon · Tempo',
-    description: 'While at least {count:1} of your Xs sits on this line, Player gains {count:+15} Speed.',
+    description: 'While at least {count:1} of your pieces sits on this line, increase Player speed by {count:15}.',
     rarity: 'uncommon',
     cost: 5,
     copyable: false,
     visual: {
       icon: 'i-material-symbols-air',
-      bgClass: 'bg-sky-950/80',
-      borderClass: 'border-sky-300',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-noshime/85',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-sora'
     },
     getSpeedModifiers(state, lineId) {
       const cells = STANDARD_LINES[lineId]
@@ -284,9 +284,9 @@ export const BEACONS = [
     copyable: true,
     visual: {
       icon: 'i-material-symbols-paid',
-      bgClass: 'bg-amber-900/75',
-      borderClass: 'border-amber-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/85',
+      borderClass: 'border-np-yamabuki',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScoreLine(ctx, item) {
       const key = `gilded_lantern_${item.uid}`
@@ -315,9 +315,9 @@ export const BEACONS = [
     copyable: false,
     visual: {
       icon: 'i-material-symbols-recycling',
-      bgClass: 'bg-amber-950/80',
-      borderClass: 'border-orange-400',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-usugaki',
+      iconColorClass: 'text-np-yamabuki'
     },
     onPostClear(ctx, _lineId, item) {
       if (!ctx.clearedPieces.some(cp => cp.piece.isVolatile)) return
@@ -337,9 +337,9 @@ export const BEACONS = [
     initRuntime: () => ({ bonusBase: 0, bonusMultX: 1 }),
     visual: {
       icon: 'i-material-symbols-prism',
-      bgClass: 'bg-fuchsia-950/80',
-      borderClass: 'border-fuchsia-400',
-      iconColorClass: 'text-fuchsia-300',
+      bgClass: 'bg-np-tetsukon/85',
+      borderClass: 'border-np-nadeshiko',
+      iconColorClass: 'text-np-sora',
       badgeColorClass: 'text-sky-400'
     },
     onScoreLine(ctx, item) {
@@ -396,9 +396,9 @@ export const BEACONS = [
     initRuntime: () => ({ bonusMult: 0 }),
     visual: {
       icon: 'i-material-symbols-graphic-eq',
-      bgClass: 'bg-rose-950/80',
-      borderClass: 'border-rose-400',
-      iconColorClass: 'text-rose-300',
+      bgClass: 'bg-np-kuwazome/85',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-imayoh',
       badgeColorClass: 'text-rose-400'
     },
     onScoreLine(ctx, item) {

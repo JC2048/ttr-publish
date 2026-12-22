@@ -45,8 +45,8 @@ const bossDef = computed(() => getBossRuleDef(runStore.run?.bossSchedule[round.v
 
       <!-- Compact Run Stats & Controls pulled near center -->
       <div class="flex items-center gap-3 text-xs font-bold">
-        <span class="rounded-lg border border-amber-400/40 bg-amber-950/30 px-2.5 py-1 text-amber-400">
-          {{ runStore.run?.coins ?? 0 }}c
+        <span class="rounded-lg border border-amber-300/80 bg-np-yamabuki px-2.5 py-1 font-bold text-amber-950 shadow">
+          ${{ runStore.run?.coins ?? 0 }}
         </span>
         <span class="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-emerald-400">
           ♥ {{ runStore.run?.playerHp ?? 0 }} / {{ runStore.run?.playerMaxHp ?? 10 }}

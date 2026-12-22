@@ -14,7 +14,7 @@ export const POLYGON_POINTS: Readonly<Record<PolygonShapeKind, string>> = {
 
 export const BOARD_CELL_POLYGON_POINTS = '12,2 88,2 98,12 98,88 88,98 12,98 2,88 2,12'
 
-const TOKEN_RE = /(?:^|\s)(bg|border)-([a-z]+)(?:-(\d+))?(?:\/(\d+))?(?=\s|$)/g
+const TOKEN_RE = /(?:^|\s)(bg|border)-([a-z]+(?:-[a-z]+)*)(?:-(\d+))?(?:\/(\d+))?(?=\s|$)/g
 
 /**
  * Converts a Tailwind v4 color utility class (e.g. `bg-purple-950/85`, `border-sky-400/50`)

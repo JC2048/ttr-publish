@@ -398,9 +398,10 @@ export function calculateWipePreview(state: CombatState, config: GameConfig): Wi
     rawPlayerDmg = Math.min(2, rawPlayerDmg)
   }
 
-  const aegisCap = config.aegisWipeDamageCap
-  const blockedByAegis = !negatedBySmoke && rawPlayerDmg > aegisCap && state.aegisStacks > 0
-  const playerDamage = blockedByAegis ? aegisCap : rawPlayerDmg
+  const blockedByAegis = !negatedBySmoke && rawPlayerDmg > 0 && state.aegisStacks > 0
+  const playerDamage = blockedByAegis
+    ? Math.min(config.aegisCap, Math.max(0, rawPlayerDmg - config.aegisAbsorb))
+    : rawPlayerDmg
 
   return {
     bossDamage: rawBossDmg,
@@ -443,6 +444,17 @@ export function countPermanentBagPieces(run: RunState): number {
       p => p && p.owner === 'player' && !p.isAnchor && !p.isVolatile
     ).length
     const inHand = run.combat.hand.filter(p => p !== null).length
+    return run.combat.drawPile.length + run.combat.discardPile.length + inHand + onBoard
+  }
+  return run.permanentBag.length
+}
+
+export function getEffectivePermanentBagSize(run: RunState): number {
+  if (run.combat) {
+    const onBoard = run.combat.grid.filter(
+      p => p && p.owner === 'player' && !p.isAnchor && !p.isVolatile && !p.isVanishing
+    ).length
+    const inHand = run.combat.hand.filter(p => p !== null && !p.isVanishing).length
     return run.combat.drawPile.length + run.combat.discardPile.length + inHand + onBoard
   }
   return run.permanentBag.length

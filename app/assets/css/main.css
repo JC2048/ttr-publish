@@ -1,6 +1,39 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+@theme {
+  /* Dark Surfaces & Neutrals */
+  --color-np-kachi: #08192D;
+  --color-np-sumi: #1C1C1C;
+  --color-np-keshizumi: #434343;
+  --color-np-ainezumi: #566C73;
+  --color-np-tetsukon: #261E47;
+  --color-np-kuwazome: #64363C;
+  --color-np-onando: #0C4842;
+  --color-np-chitose: #36563C;
+  --color-np-kyara: #78552B;
+  --color-np-noshime: #2B5F75;
+
+  /* Core Semantic Stat Accents */
+  --color-np-sora: #58B2DC;
+  --color-np-imayoh: #D05A6E;
+  --color-np-yamabuki: #FFB11B;
+  --color-np-wakatake: #5DAC81;
+  --color-np-fuji: #8B81C3;
+
+  /* Material & Specialty Accents */
+  --color-np-masuhana: #577C8A;
+  --color-np-mizu: #81C7D4;
+  --color-np-kohaku: #CA7A2C;
+  --color-np-usugaki: #ECB88A;
+  --color-np-rokusyoh: #24936E;
+  --color-np-nadeshiko: #DC9FB4;
+  --color-np-benimidori: #7B90D2;
+  --color-np-enji: #9F353A;
+  --color-np-moegi: #7BA23F;
+  --color-np-byakuroku: #A8D8B9;
+}
+
 html,
 body,
 #__nuxt {

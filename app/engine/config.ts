@@ -45,7 +45,8 @@ export interface GameConfig {
   baseDiscardsPerRound: number
   bossCadence: number
   hpCurveTier: HpCurveTier
-  aegisWipeDamageCap: number
+  aegisAbsorb: number
+  aegisCap: number
   everlastingEnabled: boolean
   anchoringEnabled: boolean
   rentalEnabled: boolean
@@ -59,7 +60,6 @@ export interface GameConfig {
   defaultWipeBasePlayerDmg: number
   debtLimit: number
   totalRounds: number
-  useAnchorX: boolean
   playerBaseSpeed: number
   enemyBaseSpeed: number
   actionGaugeGoal: number
@@ -123,7 +123,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   volatileTrayCap: 3,
   charmCap: 5,
   trickCap: 2,
-  minBagFloor: 5,
+  minBagFloor: 8,
   starterBagCount: 10,
   playerStartMaxHp: 10,
   enemyLineDamage: 1,
@@ -131,7 +131,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   baseDiscardsPerRound: 2,
   bossCadence: 3,
   hpCurveTier: 1,
-  aegisWipeDamageCap: 0,
+  aegisAbsorb: Infinity,
+  aegisCap: 0,
   everlastingEnabled: false,
   anchoringEnabled: false,
   rentalEnabled: false,
@@ -145,11 +146,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   defaultWipeBasePlayerDmg: 1,
   debtLimit: -15,
   totalRounds: 12,
-  useAnchorX: false,
   playerBaseSpeed: 100,
   enemyBaseSpeed: 50,
   actionGaugeGoal: 100,
-  maxGaugeAdvancePerScore: 100,
+  maxGaugeAdvancePerScore: 300,
   maxEnemyPiecesOnBoard: null,
   economy: {
     startingCoins: 6,
@@ -196,26 +196,32 @@ export function getEffectiveConfig(difficultyTier = 0, base: GameConfig = DEFAUL
       ? Math.round(base.enemyBaseSpeed * 1.2)
       : base.enemyBaseSpeed
   const defaultWipeBasePlayerDmg = tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg
+  const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp
   const everlastingEnabled = tier >= 4
   const anchoringEnabled = tier >= 6
-  const aegisWipeDamageCap = tier >= 10 ? 2 : tier >= 6 ? 1 : 0
+  const aegisAbsorb = tier >= 10 ? 1 : tier >= 6 ? 2 : Infinity
+  const aegisCap = tier >= 10 ? 2 : tier >= 6 ? 1 : 0
   const volatileTrayCap = tier >= 7 ? Math.max(1, base.volatileTrayCap - 1) : base.volatileTrayCap
   const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize
   const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct
   const rentalEnabled = tier >= 9
   const fragileEnabled = tier >= 9
   const bossCadence = tier >= 11 ? 2 : base.bossCadence
+  const enemyLineDamage = tier >= 12 ? 2 : base.enemyLineDamage
   const bossLineDamage = tier >= 12 ? 2 : base.bossLineDamage
 
   return {
     ...base,
     handSize,
     volatileTrayCap,
+    playerStartMaxHp,
     baseDiscardsPerRound,
     bossCadence,
+    enemyLineDamage,
     bossLineDamage,
     hpCurveTier,
-    aegisWipeDamageCap,
+    aegisAbsorb,
+    aegisCap,
     everlastingEnabled,
     anchoringEnabled,
     rentalEnabled,

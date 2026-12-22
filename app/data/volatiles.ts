@@ -33,9 +33,9 @@ export const VOLATILES = [
     description: '{mult:×3 Mult} on score.',
     visual: {
       icon: 'i-material-symbols-whatshot',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-orange-300'
+      bgClass: 'bg-np-kuwazome/75',
+      borderClass: 'border-np-usugaki border-dashed',
+      iconColorClass: 'text-np-imayoh'
     },
     onScore(ctx) {
       ctx.mulMult(3, 'Smoldering')
@@ -49,9 +49,9 @@ export const VOLATILES = [
     description: 'On place, copies its Material to {count:1} orthogonally adjacent X (prioritizes pieces with no Material).',
     visual: {
       icon: 'i-material-symbols-open-with',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-amber-200'
+      bgClass: 'bg-np-kyara/70',
+      borderClass: 'border-np-usugaki border-dashed',
+      iconColorClass: 'text-np-yamabuki'
     },
     onPiecePlaced(ctx) {
       const mat = getEffectiveMaterial(ctx.piece)
@@ -86,9 +86,9 @@ export const VOLATILES = [
     description: 'Retriggers itself {count:1} extra time per cycle.',
     visual: {
       icon: 'i-material-symbols-replay',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-noshime/75',
+      borderClass: 'border-np-usugaki border-dashed',
+      iconColorClass: 'text-np-benimidori'
     },
     onScore(ctx) {
       ctx.triggerInternalPieceRetrigger('echoing', 'Echoing')
@@ -102,9 +102,9 @@ export const VOLATILES = [
     description: 'When cleared, adds {count:1} random Volatile piece to Volatile Tray (cannot spawn Splintering).',
     visual: {
       icon: 'i-material-symbols-auto-awesome',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-pink-200'
+      bgClass: 'bg-np-tetsukon/75',
+      borderClass: 'border-np-usugaki border-dashed',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onPieceCleared(ctx) {
       // Self-exclusion guardrail: Splintering never spawns Splintering.
@@ -122,9 +122,7 @@ export const VOLATILES = [
     skipsTurnConsumption: true,
     visual: {
       icon: 'i-material-symbols-fast-forward',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-sky-200'
+      bgClass: 'bg-np-noshime/75', borderClass: 'border-np-usugaki border-dashed', iconColorClass: 'text-np-sora'
     }
   }),
   definePieceUpgrade({
@@ -132,12 +130,12 @@ export const VOLATILES = [
     slot: 'volatile',
     name: 'Cleansing',
     category: 'Volatile · Control',
-    description: 'On placement, immediately destroy {count:1} orthogonally adjacent enemy O.',
+    description: 'On Cleansing piece played: immediately destroy {count:1} orthogonally adjacent Enemy piece.',
     visual: {
       icon: 'i-material-symbols-cleaning-services',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-emerald-200'
+      bgClass: 'bg-np-chitose/75',
+      borderClass: 'border-np-usugaki border-dashed',
+      iconColorClass: 'text-np-wakatake'
     },
     onPiecePlaced(ctx) {
       const adjEnemies = getOrthogonalNeighbors(ctx.cell).filter(
@@ -182,9 +180,9 @@ export const VOLATILES = [
     triggersOverloadBeacons: true,
     visual: {
       icon: 'i-material-symbols-electric-meter',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-violet-200'
+      bgClass: 'bg-np-tetsukon/80',
+      borderClass: 'border-np-usugaki border-dashed',
+      iconColorClass: 'text-np-fuji'
     }
   }),
   definePieceUpgrade({
@@ -196,9 +194,9 @@ export const VOLATILES = [
     triggersShatterLineOnPlace: true,
     visual: {
       icon: 'i-material-symbols-explosion',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-rose-200'
+      bgClass: 'bg-np-kuwazome/80',
+      borderClass: 'border-np-kohaku border-dashed',
+      iconColorClass: 'text-np-enji'
     }
   }),
   definePieceUpgrade({
@@ -206,12 +204,12 @@ export const VOLATILES = [
     slot: 'volatile',
     name: 'Gilding',
     category: 'Volatile · Currency',
-    description: 'When scored, gain {coins:Coins} equal to half the cube root of the line score (max {coins:25c}).',
+    description: 'When scored, gain {coins:Coins} equal to half the cube root of the line score (max {coins:$25}).',
     visual: {
       icon: 'i-material-symbols-monetization-on',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-amber-300'
+      bgClass: 'bg-np-kyara/80',
+      borderClass: 'border-np-yamabuki border-dashed',
+      iconColorClass: 'text-np-yamabuki'
     },
     onLineScoreFinal(ctx, finalDamage) {
       const coins = Math.min(25, Math.floor(0.5 * Math.cbrt(Math.max(0, finalDamage))))
@@ -225,13 +223,13 @@ export const VOLATILES = [
     slot: 'volatile',
     name: 'Rewinding',
     category: 'Volatile · Tempo',
-    description: 'When scored, clear the board (no Wipe dmg), set Enemy Gauge to {count:0%}, and refund {count:1} Discard All.',
+    description: 'When scored, clear the board, set Enemy Gauge to {count:0%}, and refund {count:1} Discard All.',
     triggersBoardRewind: true,
     visual: {
       icon: 'i-material-symbols-history',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-orange-400 border-dashed',
-      iconColorClass: 'text-cyan-200'
+      bgClass: 'bg-np-onando/80',
+      borderClass: 'border-np-mizu border-dashed',
+      iconColorClass: 'text-np-mizu'
     }
   })
 ]

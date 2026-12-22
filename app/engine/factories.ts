@@ -55,6 +55,19 @@ export interface ScoreLineCtx extends HookBaseCtx {
   gainAegis: (amount: number, source: string) => void
 }
 
+export interface ScoreSessionCtx extends HookBaseCtx {
+  lines: CompletedLine[]
+  lineCount: number
+  scoredCells: CellIndex[]
+  engravingTriggersCount: number
+  addBase: (amount: number, source: string) => void
+  addMult: (amount: number, source: string) => void
+  mulMult: (factor: number, source: string) => void
+  addFollowUp: (amount: number, source: string) => void
+  healPlayer: (amount: number, source: string) => void
+  gainAegis: (amount: number, source: string) => void
+}
+
 export interface PiecePlacedCtx extends HookBaseCtx {
   cell: CellIndex
   piece: PieceInstance
@@ -186,6 +199,7 @@ export interface CharmDef {
   initRuntime?: () => JsonRecord
   getSellValue?: (item: OwnedItemState, config: GameConfig) => number
   onCombatStart?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onPiecePlaced?: (ctx: PiecePlacedCtx, item: OwnedItemState) => void
   onEnemyTurnTaken?: (ctx: HookBaseCtx, item: OwnedItemState) => void
   onTurnElapsed?: (ctx: HookBaseCtx, item: OwnedItemState, actor: 'player' | 'enemy') => void
   onTrickPlayed?: (ctx: HookBaseCtx, item: OwnedItemState) => void
@@ -197,6 +211,7 @@ export interface CharmDef {
   onItemSold?: (ctx: { run: RunState; state: CombatState | null; item: OwnedItemState; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; events?: GameEvent[] }) => void
   getSpeedModifiers?: (state: CombatState, item: OwnedItemState) => { playerSpeed?: number; enemySpeed?: number }
   onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState) => void
+  onScoringSession?: (ctx: ScoreSessionCtx, item: OwnedItemState) => void
   onScorePiece?: (ctx: ScorePieceCtx, item: OwnedItemState) => void
   getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
   onVolatileScoredClear?: (ctx: PieceClearedCtx, item: OwnedItemState) => void

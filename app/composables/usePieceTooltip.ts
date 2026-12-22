@@ -98,7 +98,7 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
   if (eng) {
     sections.push({
       title: eng.name,
-      tag: 'Engraving',
+      tag: eng.volatileOnly ? 'Volatile Engraving' : 'Engraving',
       headerClass: eng.visual.iconColorClass || 'text-sky-300',
       description: eng.description
     })
@@ -106,7 +106,7 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
   if (mat) {
     sections.push({
       title: mat.name,
-      tag: 'Material',
+      tag: mat.volatileOnly ? 'Volatile Material' : 'Material',
       headerClass: mat.visual.iconColorClass || 'text-amber-300',
       description: mat.description
     })

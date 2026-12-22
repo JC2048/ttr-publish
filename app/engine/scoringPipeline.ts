@@ -36,7 +36,6 @@ import {
 const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   'blazing',
   'wandering',
-  'vampiric',
   'jagged',
   'resonant',
   'fated',
@@ -135,6 +134,8 @@ export interface LineScoreResult {
   followUp: number
   totalDamage: number
   pieceExecutions: Record<number, number>
+  engravingTriggersCount: number
+  scoredCells: CellIndex[]
 }
 
 export function scoreCompletedLine(opts: {
@@ -158,6 +159,7 @@ export function scoreCompletedLine(opts: {
   let lineBase = 0
   let lineMult = 1
   let followUp = 0
+  let engravingTriggersCount = 0
 
   type StepTarget = {
     targetKind: 'piece' | 'tile' | 'beacon' | 'charm' | 'line'
@@ -401,6 +403,7 @@ export function scoreCompletedLine(opts: {
           }
           for (let er = 0; er < engRuns; er++) {
             engDef?.onScore?.(pCtx)
+            engravingTriggersCount += 1
           }
         }
         const volDef = getPieceUpgrade(piece.volatileTrait)
@@ -654,6 +657,8 @@ export function scoreCompletedLine(opts: {
     globalMult,
     followUp,
     totalDamage,
-    pieceExecutions
+    pieceExecutions,
+    engravingTriggersCount,
+    scoredCells: linePieces.map(lp => lp.cell)
   }
 }

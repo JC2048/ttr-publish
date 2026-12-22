@@ -13,9 +13,9 @@ export const ENGRAVINGS = [
     description: '{mult:+3 Mult} when scored.',
     visual: {
       icon: 'i-material-symbols-local-fire-department',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-rose-400'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-imayoh'
     },
     onScore(ctx) {
       ctx.addMult(3, 'Blazing')
@@ -29,9 +29,9 @@ export const ENGRAVINGS = [
     description: 'Permanently gains {base:+5 Base} every time this piece scores.',
     visual: {
       icon: 'i-material-symbols-explore',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-sky-400'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-sora'
     },
     onScore(ctx) {
       if (!ctx.state.fatigueActive) {
@@ -51,19 +51,17 @@ export const ENGRAVINGS = [
     id: 'vampiric',
     slot: 'engraving',
     name: 'Vampiric',
-    category: 'Engraving · Survival',
-    description: 'Heal {hp:+1 HP} if this piece scores.',
+    category: 'Volatile Engraving',
+    description: 'On piece scored: Heal {hp:+1 HP}.',
+    volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-favorite',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-emerald-400'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-wakatake'
     },
     onScore(ctx) {
-      // Simplified for vertical slice: heals on score (spec: finishing blow)
-      if (ctx.state.enemyHp <= ctx.state.enemyMaxHp * 0.4 || ctx.isCompletingPiece) {
-        ctx.healPlayer(1, 'Vampiric')
-      }
+      ctx.healPlayer(1, 'Vampiric')
     }
   }),
   definePieceUpgrade({
@@ -74,9 +72,9 @@ export const ENGRAVINGS = [
     description: 'Deals {dmg:25} flat follow-up damage when cleared (score or Wipe).',
     visual: {
       icon: 'i-material-symbols-electric-bolt',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-orange-400'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-kohaku'
     },
     onPieceCleared(ctx) {
       ctx.state.enemyHp -= 25
@@ -97,9 +95,9 @@ export const ENGRAVINGS = [
     description: 'Retriggers the Tile directly beneath it {count:1} extra time per cycle.',
     visual: {
       icon: 'i-material-symbols-waves',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-indigo-300'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-benimidori'
     },
     onScore(ctx) {
       ctx.triggerInternalTileRetrigger('resonant', 'Resonant')
@@ -113,15 +111,15 @@ export const ENGRAVINGS = [
     description: '{chance:1-in-3} chance for {base:+25 Base} and {chance:1-in-5} chance for {coins:+4 Coins}.',
     visual: {
       icon: 'i-material-symbols-casino',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-purple-400'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-fuji'
     },
     onScore(ctx) {
-      if (rollChance(1, 3, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar })) {
+      if (rollChance(1, 3, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })) {
         ctx.addBase(25, 'Fated')
       }
-      if (rollChance(1, 5, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar })) {
+      if (rollChance(1, 5, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })) {
         addCoins(ctx.state, 4, ctx.events, 'Fated')
       }
     }
@@ -134,9 +132,9 @@ export const ENGRAVINGS = [
     description: 'On score, advance Player Gauge by {count:+25%}.',
     visual: {
       icon: 'i-material-symbols-bolt',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-yellow-300'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-yamabuki'
     },
     onScore(ctx) {
       advancePlayerGauge(ctx.state, 25, ctx.config, ctx.events, 'Swift', { cell: ctx.cell, fromLineScore: true })
@@ -147,12 +145,12 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Chilling',
     category: 'Engraving · Counterplay',
-    description: 'On score, slow Enemy Speed by {dmg:10%} (stackable up to {dmg:80%}) until the enemy acts.',
+    description: 'On piece scored: slow Enemy speed by {dmg:10%} (stackable up to {dmg:80%}) until the enemy acts.',
     visual: {
       icon: 'i-material-symbols-ac-unit',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-cyan-300'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-mizu'
     },
     onScore(ctx) {
       ctx.state.enemyChillStacks += 1
@@ -176,18 +174,18 @@ export const ENGRAVINGS = [
     id: 'destined',
     slot: 'engraving',
     name: 'Destined',
-    category: 'Engraving · Volatile Variant',
+    category: 'Volatile Engraving',
     description: 'Guaranteed {base:+25 Base} and {chance:1-in-2} chance for {coins:+4 Coins}.',
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-casino',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-purple-300'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-nadeshiko'
     },
     onScore(ctx) {
       ctx.addBase(25, 'Destined')
-      if (rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar })) {
+      if (rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })) {
         addCoins(ctx.state, 4, ctx.events, 'Destined')
       }
     }
@@ -196,14 +194,14 @@ export const ENGRAVINGS = [
     id: 'seasoned',
     slot: 'engraving',
     name: 'Seasoned',
-    category: 'Engraving · Volatile Variant',
+    category: 'Volatile Engraving',
     description: 'Fixed {base:+50 Base} when scored.',
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-explore',
-      bgClass: 'bg-slate-800',
-      borderClass: 'border-slate-300',
-      iconColorClass: 'text-sky-300'
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-byakuroku'
     },
     onScore(ctx) {
       ctx.addBase(50, 'Seasoned')
