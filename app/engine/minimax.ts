@@ -262,7 +262,7 @@ export function predictAiResponse(
   cloned[hypotheticalPlayerCell] = {
     uid: '_sim_x',
     owner: 'player',
-    baseValue: 25,
+    baseValue: 15,
     bonusBase: 0,
     bonusMult: 0
   }

@@ -20,7 +20,7 @@ const ALL_VOLATILE_IDS: readonly VolatileId[] = [
   'splintering',
   'hasting',
   'cleansing',
-  'overloading',
+  'guarding',
   'shattering',
   'gilding',
   'rewinding'
@@ -32,7 +32,7 @@ export const TILES = [
     id: 'battery_tile',
     name: 'Battery Tile',
     category: 'Tile · Charge',
-    description: 'On piece scored here: {chance:+1 Charge}.',
+    description: 'On piece scored here: {charge:+1 Charge}.',
     rarity: 'common',
     cost: 4,
     visual: {

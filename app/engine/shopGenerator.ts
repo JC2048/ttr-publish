@@ -321,7 +321,9 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
     openPack: null,
     pendingTileDefId: null,
     pendingBeaconDefId: null,
-    pendingBeaconTag: null
+    pendingBeaconTag: null,
+    pendingBeaconOfferUid: null,
+    pendingBeaconPrice: null
   }
   run.shop = shop
   for (const charm of run.charms) {
@@ -459,6 +461,8 @@ export function buyShopOffer(
     run.shop.purchasesMade += 1
     run.shop.pendingBeaconDefId = def.id
     run.shop.pendingBeaconTag = offer.beaconTag ?? null
+    run.shop.pendingBeaconOfferUid = offer.uid
+    run.shop.pendingBeaconPrice = offer.price
     return { ok: true }
   }
 
@@ -624,7 +628,7 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     options,
     picksRemaining: 1
   }
-  run.phase = 'PACK_OPEN'
+  run.phase = 'SHOP'
   return { ok: true }
 }
 
@@ -633,7 +637,7 @@ export function pickPackOption(
   optionUid: string,
   target?: { pieceUid?: string; cell?: CellIndex; targetBeaconLine?: LineId }
 ): { ok: boolean; error?: string } {
-  if (run.phase !== 'PACK_OPEN' || !run.shop?.openPack) {
+  if ((run.phase !== 'SHOP' && run.phase !== 'PACK_OPEN') || !run.shop?.openPack) {
     return { ok: false, error: 'No pack open' }
   }
   const pack = run.shop.openPack
@@ -810,6 +814,8 @@ export function installPendingBeacon(run: RunState, lineId: LineId): { ok: boole
       if (mergedTag) existing.beaconTag = mergedTag
       run.shop.pendingBeaconDefId = null
       run.shop.pendingBeaconTag = null
+      run.shop.pendingBeaconOfferUid = null
+      run.shop.pendingBeaconPrice = null
       return { ok: true }
     }
     return { ok: false, error: 'Beacons cannot overwrite different Beacons. Sell one first.' }
@@ -820,17 +826,42 @@ export function installPendingBeacon(run: RunState, lineId: LineId): { ok: boole
     defId: def.id,
     level: 1,
     upgradeProgress: 0,
-    paidCost: def.cost,
+    paidCost: run.shop.pendingBeaconPrice ?? def.cost,
     ...(beaconTag ? { beaconTag } : {}),
     runtime: def.initRuntime ? def.initRuntime() : {}
   }
   run.shop.pendingBeaconDefId = null
   run.shop.pendingBeaconTag = null
+  run.shop.pendingBeaconOfferUid = null
+  run.shop.pendingBeaconPrice = null
+  return { ok: true }
+}
+
+export function cancelPendingBeacon(run: RunState): { ok: boolean; error?: string } {
+  if (run.phase !== 'SHOP' || !run.shop?.pendingBeaconDefId) {
+    return { ok: false, error: 'No pending beacon to cancel' }
+  }
+  const offerUid = run.shop.pendingBeaconOfferUid
+  const def = getBeaconDef(run.shop.pendingBeaconDefId)
+  const refund = run.shop.pendingBeaconPrice ?? def?.cost ?? 0
+  if (refund > 0) {
+    run.coins += refund
+    run.coinsSpent = Math.max(0, run.coinsSpent - refund)
+  }
+  if (offerUid) {
+    const offer = run.shop.itemOffers.find(o => o.uid === offerUid)
+    if (offer) offer.sold = false
+  }
+  run.shop.purchasesMade = Math.max(0, run.shop.purchasesMade - 1)
+  run.shop.pendingBeaconDefId = null
+  run.shop.pendingBeaconTag = null
+  run.shop.pendingBeaconOfferUid = null
+  run.shop.pendingBeaconPrice = null
   return { ok: true }
 }
 
 export function skipPack(run: RunState): { ok: boolean; error?: string } {
-  if (run.phase !== 'PACK_OPEN' || !run.shop?.openPack) {
+  if ((run.phase !== 'SHOP' && run.phase !== 'PACK_OPEN') || !run.shop?.openPack) {
     return { ok: false, error: 'No pack open' }
   }
   run.shop.openPack = null

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { animate } from "animejs";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { useHoverInspector } from "~/composables/useHoverInspector";
 import {
@@ -18,9 +18,9 @@ import {
   getTileDef,
   getTrickDef,
 } from "~/engine/factories";
-import { getShopRerollCost } from "~/engine/shopGenerator";
 import {
   LINE_ORDER,
+  formatCharmCategory,
   type LineId,
   type PackKind,
   type ShopItemOffer,
@@ -44,10 +44,40 @@ const coinsBoxRef = ref<HTMLElement | null>(null);
 const boardBoxRef = ref<HTMLElement | null>(null);
 
 const shop = computed(() => runStore.run?.shop ?? null);
-const rerollCost = computed(() =>
-  runStore.run ? getShopRerollCost(runStore.run) : 2,
-);
-const bankedFreeRerolls = computed(() => runStore.run?.bankedFreeRerolls ?? 0);
+
+function cancelBeaconPlacement() {
+  if (shop.value?.pendingBeaconDefId) {
+    runStore.shopCancelPendingBeacon();
+  } else if (pendingBeaconOfferUid.value) {
+    pendingBeaconOfferUid.value = null;
+  }
+}
+
+function onShopKeydown(e: KeyboardEvent) {
+  if (
+    e.key === "Escape" &&
+    (shop.value?.pendingBeaconDefId || pendingBeaconOfferUid.value)
+  ) {
+    e.preventDefault();
+    cancelBeaconPlacement();
+  }
+}
+
+function onShopBackgroundClick(e: MouseEvent) {
+  if (!shop.value?.pendingBeaconDefId) return;
+  const target = e.target as HTMLElement | null;
+  if (!target) return;
+  if (boardBoxRef.value?.contains(target)) return;
+  if (target.closest("[data-beacon-banner]")) return;
+  if (target.closest("[data-shop-offer]")) return;
+  cancelBeaconPlacement();
+}
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("keydown", onShopKeydown);
+  }
+});
 
 // Only show unsold items so remaining items re-center cleanly in each category
 const charmAndBeaconOffers = computed(
@@ -110,7 +140,7 @@ function getOfferMeta(offer: ShopItemOffer): {
     const def = getCharmDef(offer.defId);
     return {
       name: def?.name ?? offer.defId,
-      category: def?.category ?? "Charm",
+      category: def ? formatCharmCategory(def) : "Charm",
       description: def?.description ?? "",
       visual: def?.visual ?? fallbackVisual,
       isMaterialImbue: false,
@@ -384,6 +414,9 @@ watch(
 
 // Reverse Battle -> Shop entry transition choreography
 onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("keydown", onShopKeydown);
+  }
   if (runStore.sceneTransition === "to_shop") {
     if (shopCenterRef.value) {
       animate(shopCenterRef.value, {
@@ -414,7 +447,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="relative flex flex-col h-full w-full overflow-hidden">
+  <div
+    class="relative flex flex-col h-full w-full overflow-hidden"
+    @click="onShopBackgroundClick"
+    @contextmenu.prevent="cancelBeaconPlacement"
+  >
     <!-- Top Center: Reorderable Charms -->
     <div class="shrink-0 pt-1">
       <CombatCharmAndTrickBar :show-sell="true" />
@@ -437,6 +474,7 @@ onMounted(() => {
     </div>
     <div
       v-else-if="pendingBeaconDef || pendingBeaconOfferUid"
+      data-beacon-banner
       class="absolute top-14 left-1/2 -translate-x-1/2 z-50 rounded-xl border-2 border-dashed border-indigo-400/85 bg-slate-950/95 px-4 py-2 text-xs text-indigo-200 shadow-2xl backdrop-blur-md flex items-center justify-center gap-2 whitespace-nowrap"
     >
       <UIcon
@@ -450,11 +488,11 @@ onMounted(() => {
         }}.</span
       >
       <UButton
-        v-if="!pendingBeaconDef"
         size="xs"
         color="error"
-        variant="ghost"
-        @click="pendingBeaconOfferUid = null"
+        variant="soft"
+        class="cursor-pointer"
+        @click.stop="cancelBeaconPlacement"
         >Cancel</UButton
       >
     </div>
@@ -496,24 +534,6 @@ onMounted(() => {
               >${{ runStore.run?.coins ?? 0 }}</span
             >
           </div>
-
-          <UButton
-            size="md"
-            color="warning"
-            variant="soft"
-            icon="i-material-symbols-refresh"
-            class="font-bold cursor-pointer"
-            :disabled="
-              bankedFreeRerolls === 0 && (runStore.run?.coins ?? 0) < rerollCost
-            "
-            @click="runStore.shopReroll()"
-          >
-            {{
-              bankedFreeRerolls > 0
-                ? `Reroll (Free · ${bankedFreeRerolls})`
-                : `Reroll ($${rerollCost})`
-            }}
-          </UButton>
         </div>
 
         <!-- Fading Shop Shelves & Next Stage Row -->
@@ -536,6 +556,7 @@ onMounted(() => {
               <div
                 v-for="offer in charmAndBeaconOffers"
                 :key="offer.uid"
+                data-shop-offer
                 class="transition-transform duration-150 ease-out hover:-translate-y-2"
                 @pointerenter="onOfferEnter(offer)"
                 @pointerleave="onOfferLeave"
@@ -558,8 +579,9 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- Packs & Kits (3) + Tricks (2) -->
-          <div class="w-full flex items-stretch gap-3">
+          <!-- Packs & Kits (3) + Tricks (2) with anchored non-blocking Pack Pop-up -->
+          <div class="relative w-full flex items-stretch gap-3">
+            <ModalsPackOpenModal v-if="shop?.openPack" :anchored="true" />
             <div
               class="flex-[3] rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5"
             >
@@ -672,7 +694,11 @@ onMounted(() => {
               trailing-icon="i-material-symbols-arrow-forward"
               class="shrink-0 px-6 font-black text-base shadow-lg shadow-sky-500/20"
               :disabled="
-                Boolean(shop?.pendingTileDefId || shop?.pendingBeaconDefId)
+                Boolean(
+                  shop?.openPack ||
+                  shop?.pendingTileDefId ||
+                  shop?.pendingBeaconDefId,
+                )
               "
               @click="runStore.shopNextRound()"
             >

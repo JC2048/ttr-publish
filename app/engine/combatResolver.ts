@@ -20,6 +20,7 @@ import {
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
   getEffectiveMaterial,
+  getGuidingStarRollsForCell,
   isBeaconMaxed,
   isChargeGainingBeacon,
   isCharmActive,
@@ -67,25 +68,37 @@ export interface RoundSpec {
 export function getRoundSpec(round: number, configOrTier: GameConfig | number = 0): RoundSpec {
   const config = typeof configOrTier === 'number' ? getEffectiveConfig(configOrTier) : configOrTier
   const isBoss = round > 0 && round % config.bossCadence === 0
-  const isMajor = round > 0 && round % 6 === 0
+  const isMajor = round > 0 && round % 12 === 0
   const labels: Record<number, string> = {
     1: 'Skirmisher',
     2: 'Scout',
     3: 'Sentinel',
-    4: 'Tactician',
-    5: 'Warden',
-    6: 'Archon',
+    4: 'Minor Boss',
+    5: 'Tactician',
+    6: 'Warden',
     7: 'Executioner',
-    8: 'Duelist',
-    9: 'Vanguard',
-    10: 'Grandmaster',
+    8: 'Minor Boss',
+    9: 'Duelist',
+    10: 'Vanguard',
     11: 'Harbinger',
-    12: 'Final Boss'
+    12: 'Major Boss',
+    13: 'Inquisitor',
+    14: 'Arbiter',
+    15: 'Marshal',
+    16: 'Minor Boss',
+    17: 'Bulwark',
+    18: 'Ravager',
+    19: 'Strategist',
+    20: 'Minor Boss',
+    21: 'Grandmaster',
+    22: 'Overlord',
+    23: 'Emissary',
+    24: 'Final Boss'
   }
-  const idx = Math.min(11, Math.max(0, round - 1))
-  const r12Hp = ROUND_HP_TABLES[config.hpCurveTier][11]!
+  const idx = Math.min(23, Math.max(0, round - 1))
+  const r24Hp = ROUND_HP_TABLES[config.hpCurveTier][23]!
 
-  if (round >= 1 && round <= 12) {
+  if (round >= 1 && round <= 24) {
     const baseHp = BASE_ROUND_HP[idx]!
     const label = isMajor ? `Major Boss · R${round}` : isBoss ? `Minor Boss · R${round}` : (labels[round] ?? `Round ${round}`)
     return {
@@ -99,7 +112,7 @@ export function getRoundSpec(round: number, configOrTier: GameConfig | number = 
 
   return {
     round,
-    baseHp: getEndlessEnemyHp(round, r12Hp),
+    baseHp: getEndlessEnemyHp(round, r24Hp),
     aiDepth: 4,
     isBoss,
     label: isMajor ? `Major Boss · R${round}` : isBoss ? `Minor Boss · R${round}` : `Endless ${round}`
@@ -108,16 +121,16 @@ export function getRoundSpec(round: number, configOrTier: GameConfig | number = 
 
 export function getEnemyMaxHpForRun(round: number, difficultyTier = 0): number {
   const config = getEffectiveConfig(difficultyTier)
-  const r12Hp = ROUND_HP_TABLES[config.hpCurveTier][11]!
+  const r24Hp = ROUND_HP_TABLES[config.hpCurveTier][23]!
 
-  if (round >= 1 && round <= 12) {
+  if (round >= 1 && round <= 24) {
     return ROUND_HP_TABLES[config.hpCurveTier][round - 1]!
   }
-  return getEndlessEnemyHp(round, r12Hp)
+  return getEndlessEnemyHp(round, r24Hp)
 }
 
 export function getAiDepthForRun(round: number, _difficultyTier = 0): number {
-  if (round >= 1 && round <= 12) return ROUND_AI_DEPTH[round - 1] ?? 4
+  if (round >= 1 && round <= 24) return ROUND_AI_DEPTH[round - 1] ?? 4
   return 4
 }
 
@@ -229,8 +242,19 @@ function checkFatigue(state: CombatState, run: RunState, events: GameEvent[]): v
 
 export function finishCombatVictory(run: RunState, state: CombatState, events: GameEvent[], reason: string): void {
   state.subPhase = 'COMBAT_END'
+  state.aegisStacks = 0
   const overkill = Math.max(0, -state.enemyHp)
   state.enemyHp = 0
+  const config = getEffectiveConfig(run.difficultyTier)
+  const spec = getRoundSpec(run.round, config)
+  if (spec.isBoss && config.bossClearHeal > 0) {
+    const prev = state.playerHp
+    state.playerHp = Math.min(state.playerMaxHp, state.playerHp + config.bossClearHeal)
+    const gained = state.playerHp - prev
+    if (gained > 0) {
+      events.push({ type: 'PLAYER_HEALED', amount: gained, remainingHp: state.playerHp, source: 'Boss Clear' })
+    }
+  }
   run.totalTurns += state.turn
   run.mostCoinsHeld = Math.max(run.mostCoinsHeld, state.coins)
   syncRunFromCombat(run, state)
@@ -238,8 +262,6 @@ export function finishCombatVictory(run: RunState, state: CombatState, events: G
   run.combat = state
 
   // Store overkill for round clear summary/Momentum Capacitor (consumed by stateMachine).
-  const config = getEffectiveConfig(run.difficultyTier)
-  const spec = getRoundSpec(run.round, config)
   const rentalUpkeep = state.charms.filter(c => c.charmTag === 'rental').length * config.economy.rentalUpkeepPerRound
   let interestStep = config.economy.interestStep
   for (const charm of state.charms) {
@@ -274,6 +296,7 @@ export function finishCombatVictory(run: RunState, state: CombatState, events: G
 
 export function finishCombatDefeat(run: RunState, state: CombatState, events: GameEvent[], reason: string): void {
   state.subPhase = 'COMBAT_END'
+  state.aegisStacks = 0
   state.playerHp = Math.max(0, state.playerHp)
   run.totalTurns += state.turn
   run.mostCoinsHeld = Math.max(run.mostCoinsHeld, state.coins)
@@ -508,6 +531,15 @@ function applyPlayerDamage(
     if (typeof cap === 'number') dmg = Math.min(dmg, cap)
   }
 
+  const notifyDamaged = (damageTaken: number) => {
+    if (damageTaken <= 0) return
+    const cfg = getEffectiveConfig(state.difficultyTier)
+    for (const charm of state.charms) {
+      if (!isCharmActive(state, charm.uid)) continue
+      getCharmDef(charm.defId)?.onPlayerDamaged?.({ state, config: cfg, events, item: charm, damageTaken })
+    }
+  }
+
   if (dmg > 0 && state.aegisStacks > 0) {
     state.aegisStacks -= 1
     const absorb = opts.aegisAbsorb ?? Infinity
@@ -516,6 +548,7 @@ function applyPlayerDamage(
     if (finalDmg > 0) {
       state.playerHp = Math.max(0, state.playerHp - finalDmg)
       events.push({ type: 'PLAYER_DAMAGED', amount: finalDmg, remainingHp: state.playerHp, source: `${source} (Aegis cap ${cap})`, blockedByAegis: true })
+      notifyDamaged(finalDmg)
       return finalDmg
     }
     events.push({ type: 'PLAYER_DAMAGED', amount: 0, remainingHp: state.playerHp, source: `${source} (Aegis)`, blockedByAegis: true })
@@ -525,6 +558,7 @@ function applyPlayerDamage(
   if (dmg > 0) {
     state.playerHp = Math.max(0, state.playerHp - dmg)
     events.push({ type: 'PLAYER_DAMAGED', amount: dmg, remainingHp: state.playerHp, source })
+    notifyDamaged(dmg)
   }
   return dmg
 }
@@ -849,12 +883,8 @@ export function placePlayerPiece(
     for (const { cell, piece: clearedPiece } of clearedRecords) {
       if (clearedPiece.owner === 'enemy') continue
 
-      const watchedLine = linesToClean.find(l => l.cells.includes(cell))
-      const hasGuidingStar = Boolean(
-        watchedLine?.beaconLineId
-        && state.beacons[watchedLine.beaconLineId]
-        && getBeaconDef(state.beacons[watchedLine.beaconLineId]!.defId)?.grantsGuidingStar
-      )
+      const guidingStarRolls = getGuidingStarRollsForCell(state, cell)
+      const hasGuidingStar = guidingStarRolls > 1
 
       if (getPieceUpgrade(clearedPiece.volatileTrait)?.triggersBoardRewind) {
         rewindTriggered = true
@@ -1100,6 +1130,8 @@ export function placePlayerPiece(
   state.focalBatteryUsedThisSession = false
   state.crowningActiveThisSession = false
   state.kaleidoscopePendingRotate = false
+  state.momentumFlareDoubledThisSession = false
+  state.pillarPinUsedThisSession = false
   state.scoringSessions += 1
   // Reset "once until player scores" flags on any player line trigger
   for (const lineId of LINE_ORDER) {
@@ -1191,8 +1223,9 @@ export function placePlayerPiece(
     },
     gainAegis: (amt, src) => {
       if (amt <= 0) return
+      const maxStacks = config.aegisMaxStacks ?? 2
       const before = state.aegisStacks
-      state.aegisStacks = Math.min(2, state.aegisStacks + amt)
+      state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amt)
       const gained = state.aegisStacks - before
       if (gained > 0) {
         events.push({ type: 'AEGIS_GAINED', total: state.aegisStacks, source: src })

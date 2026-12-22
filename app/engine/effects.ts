@@ -283,6 +283,12 @@ export function gainCharge(
       value: delta,
       tone: 'chance'
     })
+    if (before < baseCap && state.charge >= baseCap) {
+      for (const charm of state.charms) {
+        if (!isCharmActive(state, charm.uid)) continue
+        getCharmDef(charm.defId)?.onFullChargeReached?.({ state, config, events, item: charm })
+      }
+    }
   }
   return delta
 }
@@ -479,7 +485,7 @@ export function createPieceInstance(opts: {
   return {
     uid: opts.uid,
     owner: opts.owner ?? 'player',
-    baseValue: opts.baseValue ?? 25,
+    baseValue: opts.baseValue ?? 15,
     bonusBase: 0,
     bonusMult: 0,
     ...(opts.isAnchor ? { isAnchor: true } : {}),
@@ -711,6 +717,42 @@ export function addVolatileToTray(
   state.volatileTray.push(piece)
   events.push({ type: 'VOLATILE_GAINED', pieceUid: piece.uid, source })
   return true
+}
+
+export function addAegis(
+  state: CombatState,
+  config: GameConfig,
+  amount: number,
+  events: GameEvent[],
+  source: string
+): number {
+  if (amount <= 0) return 0
+  const maxStacks = config.aegisMaxStacks ?? 2
+  const before = state.aegisStacks
+  state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amount)
+  const gained = state.aegisStacks - before
+  if (gained > 0) {
+    events.push({ type: 'AEGIS_GAINED', total: state.aegisStacks, source })
+  }
+  return gained
+}
+
+export function getGuidingStarRollsForCell(
+  state: CombatState,
+  cell: CellIndex
+): number {
+  let best = 1
+  for (const lineId of LINE_ORDER) {
+    if (!STANDARD_LINES[lineId].includes(cell)) continue
+    const b = state.beacons[lineId]
+    if (!b) continue
+    const bDef = getBeaconDef(b.defId)
+    if (!bDef?.grantsGuidingStar) continue
+    const effLvl = getEffectiveBeaconLevel(b, bDef, state.crowningActiveThisSession)
+    const rolls = [2, 3, 4, 5][Math.max(0, Math.min(3, effLvl - 1))] ?? 2
+    if (rolls > best) best = rolls
+  }
+  return best
 }
 
 export function calculateWipePreview(state: CombatState, config: GameConfig): WipePreview {

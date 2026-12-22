@@ -188,6 +188,38 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     description: '{chance:1-in-5} hazardous chance to break whenever it scores or is triggered externally.'
   },
   {
+    key: 'overcharge',
+    pattern: /\bOvercharg(?:e|ing|ed)\b/gi,
+    title: 'Overcharge',
+    tag: 'Keyword',
+    headerClass: 'text-np-fuji',
+    description: 'Charge stored above your base Max Charge cap (from Surge Conduit or Overload Fuse).'
+  },
+  {
+    key: 'once',
+    pattern: /\bOnce(?=:|\b)/g,
+    title: 'Once',
+    tag: 'Trigger Cap',
+    headerClass: 'text-amber-300',
+    description: 'Triggers at most {count:1} time until its {count:Reset} condition is met.'
+  },
+  {
+    key: 'limit',
+    pattern: /\bLimit:/g,
+    title: 'Limit',
+    tag: 'Trigger Cap',
+    headerClass: 'text-amber-300',
+    description: 'Triggers at most the listed number of times until its {count:Reset} condition is met.'
+  },
+  {
+    key: 'reset',
+    pattern: /\bReset:/g,
+    title: 'Reset',
+    tag: 'Trigger Cap',
+    headerClass: 'text-sky-300',
+    description: 'When a {count:Once} or {count:Limit} counter refills: {count:Round}, {count:Scoring} (per turn scoring phase), {count:Line score}, {count:Board Wipe}, or {count:Turn}.'
+  },
+  {
     key: 'fork',
     pattern: /\bForks?\b/g,
     title: 'Fork',

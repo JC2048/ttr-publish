@@ -7,7 +7,7 @@ import { canSellCharm, getSellValueForCharm } from '~/engine/effects'
 import { getCharmDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
-import type { OwnedItemState, VisualToken } from '~/engine/types'
+import { formatCharmCategory, type OwnedItemState, type VisualToken } from '~/engine/types'
 
 withDefaults(defineProps<{
   showSell?: boolean
@@ -33,7 +33,7 @@ function getCharmMeta(item: OwnedItemState) {
   const def = getCharmDef(item.defId)
   return {
     name: def?.name ?? item.defId,
-    category: def?.category ?? 'Charm',
+    category: def ? formatCharmCategory(def) : 'Charm',
     description: def?.description ?? '',
     visual: def?.visual ?? fallbackVisual,
     liveValue: def?.getLiveBadge?.(item),

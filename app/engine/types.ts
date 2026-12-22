@@ -47,6 +47,7 @@ export type EngravingId =
   | 'chilling'
   | 'destined'
   | 'seasoned'
+  | 'warding'
 export type VolatileId =
   | 'smoldering'
   | 'surging'
@@ -54,7 +55,7 @@ export type VolatileId =
   | 'splintering'
   | 'hasting'
   | 'cleansing'
-  | 'overloading'
+  | 'guarding'
   | 'shattering'
   | 'gilding'
   | 'rewinding'
@@ -103,6 +104,77 @@ export interface PieceInstance {
 
 export type CharmTag = 'everlasting' | 'rental'
 export type BeaconTag = 'anchoring' | 'fragile'
+
+export type CharmTrigger =
+  | 'line'
+  | 'fork'
+  | 'place'
+  | 'enhancement'
+  | 'beacon'
+  | 'currency'
+  | 'tempo'
+  | 'combat'
+  | 'passive'
+
+export type CharmEffect =
+  | 'base'
+  | 'mult'
+  | 'retrigger'
+  | 'currency'
+  | 'action'
+  | 'survival'
+  | 'charge'
+  | 'utility'
+
+export const CHARM_TRIGGER_ORDER: readonly CharmTrigger[] = [
+  'line',
+  'fork',
+  'place',
+  'enhancement',
+  'beacon',
+  'currency',
+  'tempo',
+  'combat',
+  'passive'
+] as const
+
+export const CHARM_EFFECT_ORDER: readonly CharmEffect[] = [
+  'base',
+  'mult',
+  'retrigger',
+  'currency',
+  'action',
+  'survival',
+  'charge',
+  'utility'
+] as const
+
+export const CHARM_TRIGGER_META: Readonly<Record<CharmTrigger, { label: string; bgClass: string; borderClass: string }>> = {
+  line:        { label: 'Line',        bgClass: 'bg-np-sumi/90',      borderClass: 'border-np-shironezumi' },
+  fork:        { label: 'Fork',        bgClass: 'bg-np-kachi/90',     borderClass: 'border-np-benimidori' },
+  place:       { label: 'Place',       bgClass: 'bg-np-chitose/90',   borderClass: 'border-np-wakatake' },
+  enhancement: { label: 'Enhancement', bgClass: 'bg-np-noshime/90',   borderClass: 'border-np-sora' },
+  beacon:      { label: 'Beacon',      bgClass: 'bg-np-tetsukon/90',  borderClass: 'border-np-fuji' },
+  currency:    { label: 'Currency',    bgClass: 'bg-np-kyara/90',     borderClass: 'border-np-yamabuki' },
+  tempo:       { label: 'Tempo',       bgClass: 'bg-np-onando/90',    borderClass: 'border-np-rokusyoh' },
+  combat:      { label: 'Combat',      bgClass: 'bg-np-kuwazome/90',  borderClass: 'border-np-imayoh' },
+  passive:     { label: 'Passive',     bgClass: 'bg-np-keshizumi/90', borderClass: 'border-np-ainezumi' }
+} as const
+
+export const CHARM_EFFECT_META: Readonly<Record<CharmEffect, { label: string; iconColorClass: string }>> = {
+  base:      { label: 'Base',      iconColorClass: 'text-np-sora' },
+  mult:      { label: 'Mult',      iconColorClass: 'text-np-nadeshiko' },
+  retrigger: { label: 'Retrigger', iconColorClass: 'text-np-usugaki' },
+  currency:  { label: 'Currency',  iconColorClass: 'text-np-yamabuki' },
+  action:    { label: 'Action',    iconColorClass: 'text-np-mizu' },
+  survival:  { label: 'Survival',  iconColorClass: 'text-np-byakuroku' },
+  charge:    { label: 'Charge',    iconColorClass: 'text-np-fuji' },
+  utility:   { label: 'Utility',   iconColorClass: 'text-np-shironezumi' }
+} as const
+
+export function formatCharmCategory(def: { trigger: CharmTrigger; effect: CharmEffect }): string {
+  return `Charm · ${CHARM_TRIGGER_META[def.trigger].label} / ${CHARM_EFFECT_META[def.effect].label}`
+}
 
 export interface OwnedItemState {
   uid: string
@@ -205,6 +277,8 @@ export interface CombatState {
   focalBatteryUsedThisSession: boolean
   crowningActiveThisSession: boolean
   kaleidoscopePendingRotate: boolean
+  momentumFlareDoubledThisSession?: boolean
+  pillarPinUsedThisSession?: boolean
   discardsRemaining: number
   solarDialLineId: string | null
   solarDialTurns: number
@@ -305,6 +379,8 @@ export interface ShopState {
   pendingTileDefId: string | null
   pendingBeaconDefId: string | null
   pendingBeaconTag: BeaconTag | null
+  pendingBeaconOfferUid?: string | null
+  pendingBeaconPrice?: number | null
 }
 
 export interface RoundClearSummary {

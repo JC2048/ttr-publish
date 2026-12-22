@@ -22,7 +22,7 @@ export function isBossRound(round: number, config: GameConfig): boolean {
 }
 
 export function isMajorBossRound(round: number): boolean {
-  return round > 0 && round % 6 === 0
+  return round > 0 && round % 12 === 0
 }
 
 export function isStableCheckpointPhase(run: RunState): boolean {
@@ -60,11 +60,11 @@ function rollBossForClass(run: RunState, round: number, bossClass: 'minor' | 'ma
   const all = Array.from(bossRuleRegistry.values()).filter(b => b.bossClass === bossClass)
   if (all.length === 0) return bossClass === 'major' ? 'fracture' : 'gatekeeper'
 
-  if (round <= 12) {
-    // No-repeat within the same 12-round run.
+  if (round <= 24) {
+    // No-repeat within the same 24-round run.
     const usedInRun = new Set(
       Object.entries(run.bossSchedule)
-        .filter(([r]) => Number(r) <= 12)
+        .filter(([r]) => Number(r) <= 24)
         .map(([, id]) => id)
     )
     const fresh = all.filter(b => !usedInRun.has(b.id))
@@ -72,7 +72,7 @@ function rollBossForClass(run: RunState, round: number, bossClass: 'minor' | 'ma
     return picked?.id ?? all[0]!.id
   }
 
-  // Endless Mode (R13+): prevent back-to-back repeats within the same pool.
+  // Endless Mode (R25+): prevent back-to-back repeats within the same pool.
   const prevId = getPreviousScheduledBossInPool(run, round, bossClass)
   const fresh = prevId ? all.filter(b => b.id !== prevId) : all
   const picked = pickRandom(fresh.length > 0 ? fresh : all, run.rngState)

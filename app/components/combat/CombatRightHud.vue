@@ -151,7 +151,7 @@ const enemyStatuses = computed<StatusBadge[]>(() => {
 function inspectCharge() {
   hoverInspector.inspectInfo(
     isOvercharged.value ? 'Charge (Overcharged)' : 'Charge',
-    `Current global Charge: {chance:${chargeValue.value} / ${chargeBaseCap.value}}${chargeMaxCap.value > chargeBaseCap.value ? ` (overcharge max ${chargeMaxCap.value})` : ''}. Holds at cap and resets to {count:0} each combat.`,
+    `Current global Charge: {charge:${chargeValue.value} / ${chargeBaseCap.value}}${chargeMaxCap.value > chargeBaseCap.value ? ` (overcharge max ${chargeMaxCap.value})` : ''}. Holds at cap and resets to {count:0} each combat.`,
     'Global Resource'
   )
 }

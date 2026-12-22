@@ -226,7 +226,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Empowering',
     category: 'Engraving · Charge',
-    description: 'On score (before Beacons): {chance:+1 Charge}.',
+    description: 'On score (before Beacons): {charge:+1 Charge}.',
     visual: {
       icon: 'i-material-symbols-bolt',
       bgClass: 'bg-np-sumi',
@@ -248,6 +248,28 @@ export const ENGRAVINGS = [
       bgClass: 'bg-np-sumi',
       borderClass: 'border-np-ainezumi',
       iconColorClass: 'text-np-yamabuki'
+    }
+  }),
+  definePieceUpgrade({
+    id: 'warding',
+    slot: 'engraving',
+    name: 'Warding',
+    category: 'Engraving · Survival',
+    description: 'On piece scored: {chance:1-in-2} chance to gain {count:1} Aegis.',
+    visual: {
+      icon: 'i-material-symbols-verified-user',
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-wakatake'
+    },
+    onScore(ctx) {
+      if (ctx.state.fatigueActive) return
+      if (rollChance(1, 2, ctx.state, ctx.rngState, {
+        hasGuidingStar: ctx.hasGuidingStar,
+        guidingStarRolls: ctx.guidingStarRolls
+      })) {
+        ctx.gainAegis(1, 'Warding')
+      }
     }
   })
 ]

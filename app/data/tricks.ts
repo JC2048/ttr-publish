@@ -1,6 +1,6 @@
 import { advancePlayerGauge } from '../engine/actionGauge'
 import { getEffectiveConfig } from '../engine/config'
-import { addVolatileToTray, applyMaterialToPiece, createVolatilePiece, getEffectivePermanentBagSize, getVolatileTrayCap, notifyEnemyRemovedUnscored } from '../engine/effects'
+import { addAegis, addVolatileToTray, applyMaterialToPiece, createVolatilePiece, getEffectivePermanentBagSize, getVolatileTrayCap, notifyEnemyRemovedUnscored } from '../engine/effects'
 import { defineTrick } from '../engine/factories'
 import { pickRandom } from '../engine/rng'
 import type { EngravingId, MaterialId, VisualToken, VolatileId } from '../engine/types'
@@ -14,7 +14,7 @@ const ALL_VOLATILE_IDS: readonly VolatileId[] = [
   'splintering',
   'hasting',
   'cleansing',
-  'overloading',
+  'guarding',
   'shattering',
   'gilding',
   'rewinding'
@@ -40,7 +40,8 @@ const ENGRAVING_IMBUE_SPECS: readonly { id: EngravingId; name: string; visual: V
   { id: 'swift', name: 'Swift', visual: { icon: 'i-material-symbols-bolt', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-yamabuki' } },
   { id: 'chilling', name: 'Chilling', visual: { icon: 'i-material-symbols-ac-unit', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-mizu' } },
   { id: 'empowering', name: 'Empowering', visual: { icon: 'i-material-symbols-bolt', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-fuji' } },
-  { id: 'crowning', name: 'Crowning', visual: { icon: 'i-material-symbols-crown', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-yamabuki' } }
+  { id: 'crowning', name: 'Crowning', visual: { icon: 'i-material-symbols-crown', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-yamabuki' } },
+  { id: 'warding', name: 'Warding', visual: { icon: 'i-material-symbols-verified-user', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-wakatake' } }
 ]
 
 // TODO: Confirm provisional Trick prices, rarities, and Material Symbols icons.
@@ -418,6 +419,75 @@ const UTILITY_TRICKS = [
       ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Slow Motion', label: 'Enemy ½ Spd (2)', tone: 'dmg' })
       return { ok: true }
     }
+  }),
+  defineTrick({
+    id: 'tonic_vial',
+    name: 'Tonic Vial',
+    category: 'Trick · Survival',
+    description: 'Recover {hp:+1 HP}.',
+    rarity: 'common',
+    cost: 3,
+    trickGroup: 'utility',
+    targetMode: 'NONE',
+    usableInShop: true,
+    visual: {
+      icon: 'i-material-symbols-science',
+      bgClass: 'bg-np-chitose/80',
+      borderClass: 'border-np-wakatake',
+      iconColorClass: 'text-np-wakatake'
+    },
+    canUse(run) {
+      if (run.combat) {
+        if (run.combat.fatigueActive) return { ok: false, reason: 'Blocked during Fatigue' }
+        if (run.combat.playerHp >= run.combat.playerMaxHp) return { ok: false, reason: 'Already at full HP' }
+        return { ok: true }
+      }
+      if (run.phase === 'SHOP') {
+        if (run.playerHp >= run.playerMaxHp) return { ok: false, reason: 'Already at full HP' }
+        return { ok: true }
+      }
+      return { ok: false, reason: 'Shop or Combat only' }
+    },
+    execute(ctx) {
+      if (ctx.state.fatigueActive) return { ok: false, error: 'Blocked during Fatigue' }
+      if (ctx.state.playerHp >= ctx.state.playerMaxHp) return { ok: false, error: 'Already at full HP' }
+      ctx.state.playerHp = Math.min(ctx.state.playerMaxHp, ctx.state.playerHp + 1)
+      ctx.run.playerHp = ctx.state.playerHp
+      ctx.events.push({ type: 'PLAYER_HEALED', amount: 1, remainingHp: ctx.state.playerHp, source: 'Tonic Vial' })
+      return { ok: true }
+    },
+    executeInShop(run) {
+      if (run.playerHp >= run.playerMaxHp) return { ok: false, error: 'Already at full HP' }
+      run.playerHp = Math.min(run.playerMaxHp, run.playerHp + 1)
+      return { ok: true }
+    }
+  }),
+  defineTrick({
+    id: 'paper_talisman',
+    name: 'Paper Talisman',
+    category: 'Trick · Survival',
+    description: 'Gain {count:1} Aegis.',
+    rarity: 'common',
+    cost: 2,
+    trickGroup: 'utility',
+    targetMode: 'NONE',
+    visual: {
+      icon: 'i-material-symbols-shield',
+      bgClass: 'bg-np-chitose/80',
+      borderClass: 'border-np-mizu',
+      iconColorClass: 'text-np-mizu'
+    },
+    canUse(run) {
+      if (!run.combat) return { ok: false, reason: 'Combat only' }
+      const maxStacks = getEffectiveConfig(run.difficultyTier).aegisMaxStacks ?? 2
+      if (run.combat.aegisStacks >= maxStacks) return { ok: false, reason: 'Already at max Aegis' }
+      return { ok: true }
+    },
+    execute(ctx) {
+      const gained = addAegis(ctx.state, ctx.config, 1, ctx.events, 'Paper Talisman')
+      if (gained <= 0) return { ok: false, error: 'Already at max Aegis' }
+      return { ok: true }
+    }
   })
 ]
 
@@ -426,7 +496,7 @@ const MATERIAL_IMBUE_TRICKS = MATERIAL_IMBUE_SPECS.map(spec =>
     id: `imbue_${spec.id}`,
     name: `Coat: ${spec.name}`,
     category: 'Trick · Material Imbue',
-    description: `Select a Piece in Hand, then play to permanently imbue it with ${spec.name} (resets previous Material growth). Usable in Shop and Combat.`,
+    description: `Select a piece in hand, then use to permanently imbue it with ${spec.name}. Usable in Shop and Combat.`,
     rarity: 'common',
     cost: 3, // TODO: Confirm final Imbue Trick pricing
     trickGroup: 'material_imbue',
@@ -476,7 +546,7 @@ const ENGRAVING_IMBUE_TRICKS = ENGRAVING_IMBUE_SPECS.map(spec =>
     id: `imbue_${spec.id}`,
     name: `Etch: ${spec.name}`,
     category: 'Trick · Engraving Imbue',
-    description: `Select a Piece in Hand, then play to permanently engrave it with ${spec.name}. Usable in Shop and Combat.`,
+    description: `Select a piece in hand, then use to permanently engrave it with ${spec.name}. Usable in Shop and Combat.`,
     rarity: 'common',
     cost: 3, // TODO: Confirm final Imbue Trick pricing
     trickGroup: 'engraving_imbue',

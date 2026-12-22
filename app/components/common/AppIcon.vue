@@ -324,7 +324,16 @@ onBeforeUnmount(() => {
             vector-effect="non-scaling-stroke"
           />
         </svg>
-        <UIcon v-if="!plainRect" :name="visual.icon" class="relative z-10" :class="[iconSizeClass, visual.iconColorClass]" />
+        <UIcon
+          v-if="!plainRect"
+          :name="visual.icon"
+          class="relative z-10"
+          :class="[
+            iconSizeClass,
+            visual.iconColorClass,
+            effectiveKind === 'charm' ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]' : ''
+          ]"
+        />
       </span>
     </button>
 

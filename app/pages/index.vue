@@ -264,13 +264,12 @@ onBeforeUnmount(() => {
       <ModalsRoundClearModal v-if="runStore.run.phase === 'ROUND_CLEAR' && !playbackStore.isPlaying" />
     </template>
 
-    <!-- SHOP (+ PACK_OPEN overlay) -->
+    <!-- SHOP (non-blocking pack pop-up renders inside ShopView over Packs & Tricks row) -->
     <template v-else-if="runStore.run.phase === 'SHOP' || runStore.run.phase === 'PACK_OPEN'">
       <ShopView
         @open-bag="bagOpen = true"
         @open-run-info="runInfoOpen = true"
       />
-      <ModalsPackOpenModal v-if="runStore.run.phase === 'PACK_OPEN'" />
     </template>
 
     <!-- VICTORY / DEFEAT (after scoring/wipe playback finishes) -->

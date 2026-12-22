@@ -57,14 +57,17 @@ export interface GameConfig {
   bossLineDamage: number
   baseDiscardsPerRound: number
   bossCadence: number
+  bossClearHeal: number
   hpCurveTier: HpCurveTier
   aegisAbsorb: number
   aegisCap: number
+  aegisMaxStacks: number
   everlastingEnabled: boolean
   anchoringEnabled: boolean
   rentalEnabled: boolean
   fragileEnabled: boolean
   basePieceValue: number
+  baseLineMult: number
   forkBonusStep: number
   retriggerHardCap: number
   fatigueWipeThreshold: number
@@ -87,16 +90,16 @@ export interface GameConfig {
 }
 
 export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> = {
-  1:  [100, 150, 300, 500,  800, 1500,  2500,  4000,  6000,  9000,  14000,  20000],
-  2:  [100, 150, 350, 600, 1000, 2000,  3500,  6500, 10000, 16000,  25000,  40000],
-  5:  [100, 200, 450, 900, 1600, 3500,  7500, 13000, 20000, 35000,  65000, 100000],
-  10: [100, 250, 600, 1200, 2500, 6000, 12500, 25000, 40000, 70000, 125000, 200000]
+  1:  [100, 130, 170, 220, 280, 350, 450, 600, 750, 950, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6200, 7800, 9500, 11500, 14000, 17000, 20000],
+  2:  [100, 140, 190, 250, 330, 430, 570, 780, 1000, 1300, 1700, 2300, 3000, 3900, 5100, 6600, 8500, 11000, 14000, 18000, 22500, 28000, 34000, 40000],
+  5:  [100, 150, 220, 300, 420, 580, 800, 1150, 1550, 2100, 2900, 4000, 5400, 7400, 10000, 13500, 18000, 24000, 32000, 42000, 54000, 68000, 84000, 100000],
+  10: [100, 160, 250, 360, 520, 750, 1100, 1600, 2200, 3100, 4400, 6400, 9000, 12500, 17500, 24000, 33000, 45000, 61000, 82000, 108000, 138000, 170000, 200000]
 } as const
 
 export const BASE_ROUND_HP: readonly number[] = ROUND_HP_TABLES[1]
 
 export const ROUND_AI_DEPTH: readonly number[] = [
-  1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4
+  1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4
 ] as const
 
 export const HP_CURVE_MULTIPLIERS: Readonly<Record<HpCurveTier, readonly number[]>> = {
@@ -107,22 +110,22 @@ export const HP_CURVE_MULTIPLIERS: Readonly<Record<HpCurveTier, readonly number[
 } as const
 
 export const ENDLESS_CONFIG = {
-  expStartRound: 13,
-  expEndRound: 24,
+  expStartRound: 25,
+  expEndRound: 36,
   polyBase: 1.6,
   polyK: 0.75,
   polyExpStep: 0.2,
   sciNotationThreshold: 1e9
 } as const
 
-export function getEndlessEnemyHp(round: number, round12Hp: number): number {
+export function getEndlessEnemyHp(round: number, round24Hp: number): number {
   if (round <= ENDLESS_CONFIG.expEndRound) {
-    return round12Hp * Math.pow(2, round - 12)
+    return round24Hp * Math.pow(2, round - 24)
   }
-  const anchor24 = round12Hp * Math.pow(2, 12)
+  const anchor36 = round24Hp * Math.pow(2, 12)
   const c = round - ENDLESS_CONFIG.expEndRound
   const d = 1 + ENDLESS_CONFIG.polyExpStep * c
-  const raw = anchor24 * Math.pow(ENDLESS_CONFIG.polyBase + Math.pow(ENDLESS_CONFIG.polyK * c, d), c)
+  const raw = anchor36 * Math.pow(ENDLESS_CONFIG.polyBase + Math.pow(ENDLESS_CONFIG.polyK * c, d), c)
   if (!Number.isFinite(raw)) return Infinity
   const mag = Math.pow(10, Math.floor(Math.log10(raw)) - 1)
   return Math.floor(Math.floor(raw) / mag) * mag
@@ -146,15 +149,18 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   enemyLineDamage: 1,
   bossLineDamage: 1,
   baseDiscardsPerRound: 2,
-  bossCadence: 3,
+  bossCadence: 4,
+  bossClearHeal: 3,
   hpCurveTier: 1,
   aegisAbsorb: Infinity,
   aegisCap: 0,
+  aegisMaxStacks: 2,
   everlastingEnabled: false,
   anchoringEnabled: false,
   rentalEnabled: false,
   fragileEnabled: false,
-  basePieceValue: 25,
+  basePieceValue: 15,
+  baseLineMult: 2,
   forkBonusStep: 0.5,
   retriggerHardCap: 12,
   fatigueWipeThreshold: 4,
@@ -162,7 +168,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   defaultBossWipePct: 0.1,
   defaultWipeBasePlayerDmg: 1,
   debtLimit: -15,
-  totalRounds: 12,
+  totalRounds: 24,
   playerBaseSpeed: 100,
   enemyBaseSpeed: 50,
   actionGaugeGoal: 100,
@@ -233,14 +239,15 @@ export function getEffectiveConfig(difficultyTier = 0, base: GameConfig = DEFAUL
   const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp
   const everlastingEnabled = tier >= 4
   const anchoringEnabled = tier >= 6
-  const aegisAbsorb = tier >= 10 ? 1 : tier >= 6 ? 2 : Infinity
-  const aegisCap = tier >= 10 ? 2 : tier >= 6 ? 1 : 0
+  const aegisAbsorb = tier >= 6 ? 1 : Infinity
+  const aegisCap = tier >= 6 ? 1 : 0
+  const bossClearHeal = tier >= 10 ? 2 : base.bossClearHeal
   const volatileTrayCap = tier >= 7 ? Math.max(1, base.volatileTrayCap - 1) : base.volatileTrayCap
   const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize
   const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct
   const rentalEnabled = tier >= 9
   const fragileEnabled = tier >= 9
-  const bossCadence = tier >= 11 ? 2 : base.bossCadence
+  const bossCadence = tier >= 11 ? 3 : base.bossCadence
   const enemyLineDamage = tier >= 12 ? 2 : base.enemyLineDamage
   const bossLineDamage = tier >= 12 ? 2 : base.bossLineDamage
 
@@ -251,11 +258,13 @@ export function getEffectiveConfig(difficultyTier = 0, base: GameConfig = DEFAUL
     playerStartMaxHp,
     baseDiscardsPerRound,
     bossCadence,
+    bossClearHeal,
     enemyLineDamage,
     bossLineDamage,
     hpCurveTier,
     aegisAbsorb,
     aegisCap,
+    aegisMaxStacks: base.aegisMaxStacks,
     everlastingEnabled,
     anchoringEnabled,
     rentalEnabled,

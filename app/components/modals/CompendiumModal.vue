@@ -10,10 +10,27 @@ import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
-import type { VisualToken } from '~/engine/types'
+import {
+  CHARM_EFFECT_META,
+  CHARM_EFFECT_ORDER,
+  CHARM_TRIGGER_META,
+  CHARM_TRIGGER_ORDER,
+  formatCharmCategory,
+  type CharmEffect,
+  type CharmTrigger,
+  type VisualToken
+} from '~/engine/types'
 import { useMetaStore, type CompendiumCategory } from '~/stores/useMetaStore'
 
 type TabId = 'pieces' | 'board' | 'charms' | 'tricks' | 'bosses'
+type BeaconSortMode = 'category' | 'rarity' | 'price'
+type CharmSortMode = 'trigger' | 'effect' | 'rarity' | 'cost'
+
+interface CompendiumSection<T> {
+  key: string
+  label: string
+  items: T[]
+}
 
 interface CompendiumInspectedEntry {
   key: string
@@ -23,6 +40,7 @@ interface CompendiumInspectedEntry {
   unlocked: boolean
   visual: VisualToken
   iconKind: AppIconKind
+  price?: number
   masteryTier?: number
 }
 
@@ -31,6 +49,122 @@ const metaStore = useMetaStore()
 
 const activeTab = ref<TabId>('pieces')
 const hoveredEntry = ref<CompendiumInspectedEntry | null>(null)
+const beaconSortMode = ref<BeaconSortMode | null>(null)
+const charmSortMode = ref<CharmSortMode | null>(null)
+
+function toggleBeaconSort(mode: BeaconSortMode) {
+  beaconSortMode.value = beaconSortMode.value === mode ? null : mode
+}
+
+function toggleCharmSort(mode: CharmSortMode) {
+  charmSortMode.value = charmSortMode.value === mode ? null : mode
+}
+
+const RARITY_ORDER: Record<string, number> = {
+  common: 0,
+  uncommon: 1,
+  rare: 2,
+  cursed: 3
+}
+
+const RARITY_LABEL: Record<string, string> = {
+  common: 'Common',
+  uncommon: 'Uncommon',
+  rare: 'Rare',
+  cursed: 'Cursed'
+}
+
+const TRIGGER_ORDER_INDEX: Record<CharmTrigger, number> = Object.fromEntries(
+  CHARM_TRIGGER_ORDER.map((t, i) => [t, i])
+) as Record<CharmTrigger, number>
+
+const EFFECT_ORDER_INDEX: Record<CharmEffect, number> = Object.fromEntries(
+  CHARM_EFFECT_ORDER.map((e, i) => [e, i])
+) as Record<CharmEffect, number>
+
+function compareBeacons(
+  a: (typeof BEACONS)[number],
+  b: (typeof BEACONS)[number],
+  mode: BeaconSortMode
+): number {
+  const byCategory = () => a.category.localeCompare(b.category)
+  const byRarity = () => (RARITY_ORDER[a.rarity] ?? 9) - (RARITY_ORDER[b.rarity] ?? 9)
+  const byPrice = () => a.cost - b.cost
+  const byName = () => a.name.localeCompare(b.name)
+
+  if (mode === 'category') return byCategory() || byRarity() || byName()
+  if (mode === 'rarity') return byRarity() || byCategory() || byName()
+  return byPrice() || byCategory() || byName()
+}
+
+function compareCharms(
+  a: (typeof CHARMS)[number],
+  b: (typeof CHARMS)[number],
+  mode: CharmSortMode
+): number {
+  const byTrigger = () => TRIGGER_ORDER_INDEX[a.trigger] - TRIGGER_ORDER_INDEX[b.trigger]
+  const byEffect = () => EFFECT_ORDER_INDEX[a.effect] - EFFECT_ORDER_INDEX[b.effect]
+  const byRarity = () => (RARITY_ORDER[a.rarity] ?? 9) - (RARITY_ORDER[b.rarity] ?? 9)
+  const byCost = () => a.cost - b.cost
+  const byName = () => a.name.localeCompare(b.name)
+
+  if (mode === 'trigger') return byTrigger() || byEffect() || byRarity() || byName()
+  if (mode === 'effect') return byEffect() || byTrigger() || byRarity() || byName()
+  if (mode === 'rarity') return byRarity() || byTrigger() || byEffect() || byName()
+  return byCost() || byRarity() || byTrigger() || byEffect() || byName()
+}
+
+const beaconSections = computed<CompendiumSection<(typeof BEACONS)[number]>[]>(() => {
+  const mode = beaconSortMode.value
+  if (mode === null) return [{ key: '__all__', label: '', items: [...BEACONS] }]
+  const sorted = [...BEACONS].sort((a, b) => compareBeacons(a, b, mode))
+  const sections: CompendiumSection<(typeof BEACONS)[number]>[] = []
+  const map = new Map<string, CompendiumSection<(typeof BEACONS)[number]>>()
+  for (const item of sorted) {
+    const key = mode === 'category' ? item.category : mode === 'rarity' ? item.rarity : String(item.cost)
+    const label = mode === 'category' ? item.category : mode === 'rarity' ? (RARITY_LABEL[item.rarity] ?? item.rarity) : `$${item.cost}`
+    let sec = map.get(key)
+    if (!sec) {
+      sec = { key, label, items: [] }
+      map.set(key, sec)
+      sections.push(sec)
+    }
+    sec.items.push(item)
+  }
+  return sections
+})
+
+const charmSections = computed<CompendiumSection<(typeof CHARMS)[number]>[]>(() => {
+  const mode = charmSortMode.value
+  if (mode === null) return [{ key: '__all__', label: '', items: [...CHARMS] }]
+  const sorted = [...CHARMS].sort((a, b) => compareCharms(a, b, mode))
+  const sections: CompendiumSection<(typeof CHARMS)[number]>[] = []
+  const map = new Map<string, CompendiumSection<(typeof CHARMS)[number]>>()
+  for (const item of sorted) {
+    const key = mode === 'trigger'
+      ? item.trigger
+      : mode === 'effect'
+        ? item.effect
+        : mode === 'rarity'
+          ? item.rarity
+          : String(item.cost)
+    const label = mode === 'trigger'
+      ? CHARM_TRIGGER_META[item.trigger].label
+      : mode === 'effect'
+        ? CHARM_EFFECT_META[item.effect].label
+        : mode === 'rarity'
+          ? (RARITY_LABEL[item.rarity] ?? item.rarity)
+          : `$${item.cost}`
+    let sec = map.get(key)
+    if (!sec) {
+      sec = { key, label, items: [] }
+      map.set(key, sec)
+      sections.push(sec)
+    }
+    sec.items.push(item)
+  }
+  return sections
+})
 
 const referencedCards = computed<KeywordTooltipCard[]>(() => {
   const entry = hoveredEntry.value
@@ -62,7 +196,7 @@ const tabs: readonly { id: TabId; label: string; summary: string }[] = [
   {
     id: 'bosses',
     label: 'Bosses',
-    summary: 'Elite encounters with unique combat rules. Minor Bosses appear on standard Boss rounds; Major Bosses appear on multiples of 6.'
+    summary: 'Elite encounters with unique combat rules. Minor Bosses appear on standard Boss rounds; Major Bosses appear on multiples of 12.'
   }
 ]
 
@@ -87,7 +221,8 @@ function hoverEntry(
   unlocked: boolean,
   visual: VisualToken,
   iconKind: AppIconKind,
-  masteryTier?: number
+  masteryTier?: number,
+  price?: number
 ) {
   if (!unlocked) {
     hoveredEntry.value = {
@@ -101,7 +236,7 @@ function hoverEntry(
     }
     return
   }
-  hoveredEntry.value = { key, title, category, description, unlocked: true, visual, iconKind, masteryTier }
+  hoveredEntry.value = { key, title, category, description, unlocked: true, visual, iconKind, price, masteryTier }
 }
 
 function clearHover() {
@@ -160,8 +295,11 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
                   <div class="font-bold text-sm text-slate-50 leading-tight truncate">
                     {{ hoveredEntry.title }}
                   </div>
-                  <div class="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    {{ hoveredEntry.category }}
+                  <div class="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <span>{{ hoveredEntry.category }}</span>
+                    <span v-if="hoveredEntry.unlocked && hoveredEntry.price !== undefined" class="text-amber-400 font-black tabular-nums">
+                      ${{ hoveredEntry.price }}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -317,7 +455,7 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
                     v-for="t in TILES"
                     :key="t.id"
                     class="rounded-lg p-0.5 cursor-pointer"
-                    @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id])"
+                    @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost)"
                     @pointerleave="clearHover"
                   >
                     <CommonAppIcon
@@ -335,27 +473,65 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
               </section>
 
               <section>
-                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Beacons ({{ BEACONS.filter(b => isUnlocked('beacons', b.id)).length }} / {{ BEACONS.length }})
-                </h3>
-                <div class="flex flex-wrap gap-2">
-                  <div
-                    v-for="b in BEACONS"
-                    :key="b.id"
-                    class="rounded-lg p-0.5 cursor-pointer"
-                    @pointerenter="hoverEntry(`beacons:${b.id}`, b.name, b.category, b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id])"
-                    @pointerleave="clearHover"
-                  >
-                    <CommonAppIcon
-                      kind="beacon"
-                      size="sm"
-                      hover-scale
-                      :visual="isUnlocked('beacons', b.id) ? b.visual : lockedVisual"
-                      :name="isUnlocked('beacons', b.id) ? b.name : 'Undiscovered'"
-                      :description="isUnlocked('beacons', b.id) ? b.description : 'Obtain or use to unlock.'"
-                      :mastery-tier="metaStore.meta.compendium.mastery.beacons[b.id]"
-                      suppress-floating-tooltip
-                    />
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Beacons ({{ BEACONS.filter(b => isUnlocked('beacons', b.id)).length }} / {{ BEACONS.length }})
+                  </h3>
+                  <div class="flex items-center gap-1">
+                    <UButton
+                      size="xs"
+                      :color="beaconSortMode === 'category' ? 'primary' : 'neutral'"
+                      :variant="beaconSortMode === 'category' ? 'solid' : 'soft'"
+                      class="cursor-pointer"
+                      @click="toggleBeaconSort('category')"
+                    >
+                      Category
+                    </UButton>
+                    <UButton
+                      size="xs"
+                      :color="beaconSortMode === 'rarity' ? 'primary' : 'neutral'"
+                      :variant="beaconSortMode === 'rarity' ? 'solid' : 'soft'"
+                      class="cursor-pointer"
+                      @click="toggleBeaconSort('rarity')"
+                    >
+                      Rarity
+                    </UButton>
+                    <UButton
+                      size="xs"
+                      :color="beaconSortMode === 'price' ? 'primary' : 'neutral'"
+                      :variant="beaconSortMode === 'price' ? 'solid' : 'soft'"
+                      class="cursor-pointer"
+                      @click="toggleBeaconSort('price')"
+                    >
+                      Price
+                    </UButton>
+                  </div>
+                </div>
+                <div class="space-y-3">
+                  <div v-for="section in beaconSections" :key="section.key">
+                    <h4 v-if="section.label" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80 pb-1 mb-2">
+                      {{ section.label }}
+                    </h4>
+                    <div class="flex flex-wrap gap-2">
+                      <div
+                        v-for="b in section.items"
+                        :key="b.id"
+                        class="rounded-lg p-0.5 cursor-pointer"
+                        @pointerenter="hoverEntry(`beacons:${b.id}`, b.name, b.category, b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost)"
+                        @pointerleave="clearHover"
+                      >
+                        <CommonAppIcon
+                          kind="beacon"
+                          size="sm"
+                          hover-scale
+                          :visual="isUnlocked('beacons', b.id) ? b.visual : lockedVisual"
+                          :name="isUnlocked('beacons', b.id) ? b.name : 'Undiscovered'"
+                          :description="isUnlocked('beacons', b.id) ? b.description : 'Obtain or use to unlock.'"
+                          :mastery-tier="metaStore.meta.compendium.mastery.beacons[b.id]"
+                          suppress-floating-tooltip
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -363,27 +539,74 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
 
             <!-- CHARMS -->
             <section v-else-if="activeTab === 'charms'">
-              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Charms ({{ CHARMS.filter(c => isUnlocked('charms', c.id)).length }} / {{ CHARMS.length }})
-              </h3>
-              <div class="flex flex-wrap gap-2">
-                <div
-                  v-for="c in CHARMS"
-                  :key="c.id"
-                  class="rounded-lg p-0.5 cursor-pointer"
-                  @pointerenter="hoverEntry(`charms:${c.id}`, c.name, c.category, c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id])"
-                  @pointerleave="clearHover"
-                >
-                  <CommonAppIcon
-                    kind="charm"
-                    size="sm"
-                    hover-scale
-                    :visual="isUnlocked('charms', c.id) ? c.visual : lockedVisual"
-                    :name="isUnlocked('charms', c.id) ? c.name : 'Undiscovered'"
-                    :description="isUnlocked('charms', c.id) ? c.description : 'Obtain or use to unlock.'"
-                    :mastery-tier="metaStore.meta.compendium.mastery.charms[c.id]"
-                    suppress-floating-tooltip
-                  />
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Charms ({{ CHARMS.filter(c => isUnlocked('charms', c.id)).length }} / {{ CHARMS.length }})
+                </h3>
+                <div class="flex items-center gap-1">
+                  <UButton
+                    size="xs"
+                    :color="charmSortMode === 'trigger' ? 'primary' : 'neutral'"
+                    :variant="charmSortMode === 'trigger' ? 'solid' : 'soft'"
+                    class="cursor-pointer"
+                    @click="toggleCharmSort('trigger')"
+                  >
+                    Trigger
+                  </UButton>
+                  <UButton
+                    size="xs"
+                    :color="charmSortMode === 'effect' ? 'primary' : 'neutral'"
+                    :variant="charmSortMode === 'effect' ? 'solid' : 'soft'"
+                    class="cursor-pointer"
+                    @click="toggleCharmSort('effect')"
+                  >
+                    Effect
+                  </UButton>
+                  <UButton
+                    size="xs"
+                    :color="charmSortMode === 'rarity' ? 'primary' : 'neutral'"
+                    :variant="charmSortMode === 'rarity' ? 'solid' : 'soft'"
+                    class="cursor-pointer"
+                    @click="toggleCharmSort('rarity')"
+                  >
+                    Rarity
+                  </UButton>
+                  <UButton
+                    size="xs"
+                    :color="charmSortMode === 'cost' ? 'primary' : 'neutral'"
+                    :variant="charmSortMode === 'cost' ? 'solid' : 'soft'"
+                    class="cursor-pointer"
+                    @click="toggleCharmSort('cost')"
+                  >
+                    Cost
+                  </UButton>
+                </div>
+              </div>
+              <div class="space-y-3">
+                <div v-for="section in charmSections" :key="section.key">
+                  <h4 v-if="section.label" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80 pb-1 mb-2">
+                    {{ section.label }}
+                  </h4>
+                  <div class="flex flex-wrap gap-2">
+                    <div
+                      v-for="c in section.items"
+                      :key="c.id"
+                      class="rounded-lg p-0.5 cursor-pointer"
+                      @pointerenter="hoverEntry(`charms:${c.id}`, c.name, formatCharmCategory(c), c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id], c.cost)"
+                      @pointerleave="clearHover"
+                    >
+                      <CommonAppIcon
+                        kind="charm"
+                        size="sm"
+                        hover-scale
+                        :visual="isUnlocked('charms', c.id) ? c.visual : lockedVisual"
+                        :name="isUnlocked('charms', c.id) ? c.name : 'Undiscovered'"
+                        :description="isUnlocked('charms', c.id) ? c.description : 'Obtain or use to unlock.'"
+                        :mastery-tier="metaStore.meta.compendium.mastery.charms[c.id]"
+                        suppress-floating-tooltip
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
@@ -398,7 +621,7 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
                   v-for="t in TRICKS"
                   :key="t.id"
                   class="rounded-lg p-0.5 cursor-pointer"
-                  @pointerenter="hoverEntry(`tricks:${t.id}`, t.name, t.category, t.description, isUnlocked('tricks', t.id), t.visual, 'trick')"
+                  @pointerenter="hoverEntry(`tricks:${t.id}`, t.name, t.category, t.description, isUnlocked('tricks', t.id), t.visual, 'trick', undefined, t.cost)"
                   @pointerleave="clearHover"
                 >
                   <CommonAppIcon
@@ -450,7 +673,7 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
                     v-for="b in majorBosses"
                     :key="b.id"
                     class="rounded-lg p-0.5 cursor-pointer"
-                    @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Major Boss (R6/R12+)', b.description, isUnlocked('bosses', b.id), b.visual, 'circle')"
+                    @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Major Boss (R12/R24+)', b.description, isUnlocked('bosses', b.id), b.visual, 'circle')"
                     @pointerleave="clearHover"
                   >
                     <CommonAppIcon

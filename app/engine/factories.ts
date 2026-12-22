@@ -1,7 +1,10 @@
 import type { GameConfig } from './config'
+import { CHARM_EFFECT_META, CHARM_TRIGGER_META } from './types'
 import type {
   BeaconCategory,
   CellIndex,
+  CharmEffect,
+  CharmTrigger,
   CombatState,
   CompletedLine,
   EngravingId,
@@ -50,6 +53,7 @@ export interface ScoreLineCtx extends HookBaseCtx {
   line: CompletedLine
   lineCount: number
   pieces: { cell: CellIndex; piece: PieceInstance }[]
+  triggeredCell?: CellIndex
   addBase: (amount: number, source: string) => void
   addMult: (amount: number, source: string) => void
   mulMult: (factor: number, source: string) => void
@@ -175,6 +179,7 @@ export interface BeaconDef {
   getSpeedModifiers?: (state: CombatState, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => { playerSpeed?: number; enemySpeed?: number }
   onPiecePlaced?: (ctx: PiecePlacedCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
   onScorePiece?: (ctx: ScorePieceCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
+  onPieceScoredOnLine?: (ctx: ScoreLineCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number, cell: CellIndex, piece: PieceInstance) => void
   onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState, effectiveLevel: number) => void
   onEnemyPlaced?: (ctx: EnemyPlacedCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
   onPostClear?: (ctx: LineClearedCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
@@ -182,10 +187,13 @@ export interface BeaconDef {
   getLiveBadge?: (item: OwnedItemState) => string | undefined
 }
 
+export type CharmVisualInput = Pick<VisualToken, 'icon' | 'badgeText' | 'badgeColorClass'>
+
 export interface CharmDef {
   id: string
   name: string
-  category: string
+  trigger: CharmTrigger
+  effect: CharmEffect
   description: string
   rarity: Rarity
   cost: number
@@ -228,6 +236,8 @@ export interface CharmDef {
   onBeaconTriggered?: (ctx: ScoreLineCtx, beaconItem: OwnedItemState, beaconDef: BeaconDef, effectiveLevel: number, charmItem: OwnedItemState) => void
   onFocalTriggered?: (ctx: ScoreLineCtx, focal: FocalTileInfo, charmItem: OwnedItemState) => void
   onChargeSpent?: (ctx: HookBaseCtx, amount: number, duringScoring: boolean, charmItem: OwnedItemState) => void
+  onFullChargeReached?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState }) => void
+  onPlayerDamaged?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState; damageTaken: number }) => void
   onActionAdvance?: (ctx: HookBaseCtx, charmItem: OwnedItemState) => void
   onFortuneBeaconCoins?: (ctx: HookBaseCtx, coinsGained: number, charmItem: OwnedItemState) => void
   getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
@@ -326,9 +336,24 @@ export function defineBeacon(cfg: BeaconDef): BeaconDef {
   return cfg
 }
 
-export function defineCharm(cfg: CharmDef): CharmDef {
-  charmRegistry.set(cfg.id, cfg)
-  return cfg
+export type CharmDefInput = Omit<CharmDef, 'visual'> & { visual: CharmVisualInput }
+
+export function defineCharm(cfg: CharmDefInput): CharmDef {
+  const triggerMeta = CHARM_TRIGGER_META[cfg.trigger]
+  const effectMeta = CHARM_EFFECT_META[cfg.effect]
+  const resolved: CharmDef = {
+    ...cfg,
+    visual: {
+      icon: cfg.visual.icon,
+      bgClass: triggerMeta.bgClass,
+      borderClass: triggerMeta.borderClass,
+      iconColorClass: effectMeta.iconColorClass,
+      ...(cfg.visual.badgeText !== undefined ? { badgeText: cfg.visual.badgeText } : {}),
+      ...(cfg.visual.badgeColorClass !== undefined ? { badgeColorClass: cfg.visual.badgeColorClass } : {})
+    }
+  }
+  charmRegistry.set(resolved.id, resolved)
+  return resolved
 }
 
 export function defineTrick(cfg: TrickDef): TrickDef {

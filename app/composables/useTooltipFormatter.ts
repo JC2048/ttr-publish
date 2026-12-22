@@ -1,7 +1,7 @@
 import { useRunStore } from '~/stores/useRunStore'
 import { getCombinedKeywordRegex, getKeywordColorClass } from './useTooltipKeywords'
 
-export type SemanticTone = 'plain' | 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'
+export type SemanticTone = 'plain' | 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'charge' | 'count'
 
 export interface TooltipSegment {
   text: string
@@ -26,10 +26,11 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   hp: 'text-emerald-400 font-semibold',
   dmg: 'text-orange-400 font-semibold',
   chance: 'text-purple-400 font-semibold',
+  charge: 'text-purple-400 font-semibold',
   count: 'text-slate-50 font-semibold'
 }
 
-const TOKEN_PATTERN = /\{(base|mult|coins|hp|dmg|chance|count):([^}]+)\}/g
+const TOKEN_PATTERN = /\{(base|mult|coins|hp|dmg|chance|charge|count):([^}]+)\}/g
 const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
 
 function resolveChanceDisplay(

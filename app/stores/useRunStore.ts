@@ -16,6 +16,7 @@ import { calculateWipePreview, getVolatileTrayCap } from '~/engine/effects'
 import {
   buyAndOpenPack,
   buyShopOffer,
+  cancelPendingBeacon,
   installPendingBeacon,
   installPendingTile,
   pickPackOption,
@@ -519,6 +520,13 @@ export const useRunStore = defineStore('run', () => {
     }
   }
 
+  function shopCancelPendingBeacon() {
+    if (!run.value?.shop?.pendingBeaconDefId) return
+    const res = cancelPendingBeacon(run.value)
+    if (!res.ok) setError(res.error ?? 'Cannot cancel beacon purchase')
+    else checkpointIfStable()
+  }
+
   function shopSkipPack() {
     if (!run.value) return
     const res = skipPack(run.value)
@@ -604,6 +612,7 @@ export const useRunStore = defineStore('run', () => {
     shopPickPackOption,
     shopInstallPendingTile,
     shopInstallPendingBeacon,
+    shopCancelPendingBeacon,
     shopSkipPack,
     shopSell,
     sellBeaconAt,

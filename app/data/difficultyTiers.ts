@@ -14,7 +14,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     tier: 0,
     label: 'Base',
     name: 'Coin Palm',
-    description: 'Baseline rules: {count:2} Discard All, {coins:$5} Base Win, {coins:+$3} Boss Extra, Hand {count:4}, Volatiles {count:3}, Boss every {count:3} rounds.',
+    description: 'Baseline rules: {count:2} Discard All, {coins:$5} Base Win, {coins:+$3} Boss Extra, Hand {count:4}, Volatiles {count:3}, Boss every {count:4} rounds.',
     visual: { icon: 'i-material-symbols-stars', bgClass: 'bg-slate-800', borderClass: 'border-slate-500', iconColorClass: 'text-slate-200' }
   },
   {
@@ -56,7 +56,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     tier: 6,
     label: 'Lv 6',
     name: 'Rising Card',
-    description: 'Previous modifiers apply. Additionally: Beacons can be Anchoring. Aegis reduces incoming damage by {dmg:2} (max {dmg:1} damage taken).',
+    description: 'Previous modifiers apply. Additionally: Beacons can be Anchoring. Aegis reduces incoming damage by {dmg:1} (max {dmg:1} damage taken).',
     visual: { icon: 'i-material-symbols-anchor', bgClass: 'bg-slate-800', borderClass: 'border-cyan-500/70', iconColorClass: 'text-cyan-300' }
   },
   {
@@ -84,14 +84,14 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     tier: 10,
     label: 'Lv 10',
     name: 'Straightjacket',
-    description: 'Previous modifiers apply. Additionally: Enemy HP increases faster. Aegis reduces incoming damage by {dmg:1} (max {dmg:2} damage taken).',
+    description: 'Previous modifiers apply. Additionally: Enemy HP increases faster. Boss clear HP recovery reduced from {hp:3} to {hp:2}.',
     visual: { icon: 'i-material-symbols-lock', bgClass: 'bg-slate-800', borderClass: 'border-rose-400', iconColorClass: 'text-rose-200' }
   },
   {
     tier: 11,
     label: 'Lv 11',
     name: 'Bullet Catch',
-    description: 'Previous modifiers apply. Additionally: Bosses appear every {count:2} rounds.',
+    description: 'Previous modifiers apply. Additionally: Bosses appear every {count:3} rounds.',
     visual: { icon: 'i-material-symbols-crisis-alert', bgClass: 'bg-slate-800', borderClass: 'border-red-500', iconColorClass: 'text-red-300' }
   },
   {

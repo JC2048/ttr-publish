@@ -7,6 +7,7 @@ import {
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
   getEffectiveMaterial,
+  getGuidingStarRollsForCell,
   hasActiveCharm,
   isChargeGainingBeacon,
   isCharmActive,
@@ -123,7 +124,7 @@ export function scoreCompletedLine(opts: {
     )
 
   let lineBase = 0
-  let lineMult = 1
+  let lineMult = config.baseLineMult ?? 2
   let followUp = 0
   let engravingTriggersCount = 0
 
@@ -195,8 +196,9 @@ export function scoreCompletedLine(opts: {
   }
   const gainAegis = (amount: number, source: string) => {
     if (amount <= 0) return
+    const maxStacks = config.aegisMaxStacks ?? 2
     const before = state.aegisStacks
-    state.aegisStacks = Math.min(2, state.aegisStacks + amount)
+    state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amount)
     const gained = state.aegisStacks - before
     if (gained > 0) {
       events.push({ type: 'AEGIS_GAINED', total: state.aegisStacks, source })
@@ -218,10 +220,8 @@ export function scoreCompletedLine(opts: {
   const watchedEffLevel = watchedBeacon && watchedBeaconDef
     ? getEffectiveBeaconLevel(watchedBeacon, watchedBeaconDef, state.crowningActiveThisSession)
     : 1
-  const guidingStarRolls = watchedBeacon && watchedBeaconDef?.grantsGuidingStar
-    ? ([2, 3, 4, 5][Math.max(0, Math.min(3, watchedEffLevel - 1))] ?? 2)
-    : 1
-  const hasGuidingStar = guidingStarRolls > 1
+  // Per-piece Guiding Star check covers intersecting lines too (V9).
+  const lineHasGuidingStar = (cell: CellIndex) => getGuidingStarRollsForCell(state, cell) > 1
 
   const allPlain = linePieces.every(lp => isPlainPiece(lp.piece))
   const effectiveBossRule = getEffectiveBossRuleId(state)
@@ -294,6 +294,9 @@ export function scoreCompletedLine(opts: {
       let pendingPieceRetrigger = false
       let pendingTileRetrigger = false
 
+      const cellGuidingRolls = getGuidingStarRollsForCell(state, cell)
+      const cellHasGuidingStar = cellGuidingRolls > 1
+
       const makePieceCtx = (kind: 'piece' | 'tile'): ScorePieceCtx => {
         activeTarget = { targetKind: kind, cell }
         return {
@@ -305,8 +308,8 @@ export function scoreCompletedLine(opts: {
           line,
           cell,
           piece,
-          hasGuidingStar,
-          guidingStarRolls,
+          hasGuidingStar: cellHasGuidingStar,
+          guidingStarRolls: cellGuidingRolls,
           isCompletingPiece,
           addBase: (amt, src) => addBase(amt, src, cell, { targetKind: kind, cell }),
           addMult: (amt, src) => addMult(amt, src, cell, { targetKind: kind, cell }),
@@ -557,7 +560,65 @@ export function scoreCompletedLine(opts: {
     }
   }
 
-  // Helper to run a Beacon trigger + notify onBeaconTriggered Charms (+ Pillar Pin for Vanguard)
+  // Helper to run a Beacon trigger + notify onBeaconTriggered Charms (+ Pillar Pin nerf: first piece only, reset per Scoring)
+  const triggerPillarPinForCell = (targetCell: CellIndex | undefined) => {
+    if (state.pillarPinUsedThisSession) return
+    if (!hasActiveCharm(state, 'pillar_pin')) return
+    const fallbackCell = linePieces[0]?.cell
+    const pinCell = targetCell ?? fallbackCell
+    if (pinCell === undefined) return
+    const pinPiece = state.grid[pinCell]
+    const tileItem = state.tiles[pinCell]
+    const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
+    if (!pinPiece || !tileItem || !tileDef?.onScorePiece) return
+    state.pillarPinUsedThisSession = true
+    const pinRolls = getGuidingStarRollsForCell(state, pinCell)
+    events.push({ type: 'TRIGGER_BADGE', source: 'Pillar Pin', label: 'Retrigger Tile', cell: pinCell, tone: 'count' })
+    const tCtx: ScorePieceCtx = {
+      run,
+      state,
+      config,
+      rngState,
+      events,
+      line,
+      cell: pinCell,
+      piece: pinPiece,
+      hasGuidingStar: pinRolls > 1,
+      guidingStarRolls: pinRolls,
+      isCompletingPiece: state.lastPlacedCell === pinCell,
+      addBase: (amt, src) => addBase(amt, src, pinCell, { targetKind: 'tile', cell: pinCell }),
+      addMult: (amt, src) => addMult(amt, src, pinCell, { targetKind: 'tile', cell: pinCell }),
+      mulMult: (fac, src) => mulMult(fac, src, pinCell, { targetKind: 'tile', cell: pinCell }),
+      addFollowUp: (amt, src) => addFollowUp(amt, src, pinCell, { targetKind: 'tile', cell: pinCell }),
+      healPlayer,
+      gainAegis,
+      triggerInternalPieceRetrigger: () => {},
+      triggerInternalTileRetrigger: () => {}
+    }
+    tileDef.onScorePiece(tCtx, tileItem)
+  }
+
+  const notifyBeaconCharms = (bLineId: LineId, bItem: OwnedItemState, bDef: NonNullable<ReturnType<typeof getBeaconDef>>, effLvl: number, triggeredCell?: CellIndex) => {
+    const bTarget: StepTarget = { targetKind: 'beacon', lineId: bLineId }
+    const bCtx: ScoreLineCtx = {
+      ...makeLineCtx(bTarget),
+      triggeredCell
+    }
+    for (let i = 0; i < state.charms.length; i++) {
+      const charm = state.charms[i]!
+      if (!isCharmActive(state, charm.uid)) continue
+      const cDef = getCharmDef(charm.defId)
+      cDef?.onBeaconTriggered?.(bCtx, bItem, bDef, effLvl, charm)
+      const copied = snapshots.charmCopies.get(i)
+      if (copied) {
+        getCharmDef(copied.defId)?.onBeaconTriggered?.(bCtx, bItem, bDef, effLvl, copied)
+      }
+    }
+    if (bDef.beaconCategory === 'vanguard') {
+      triggerPillarPinForCell(triggeredCell)
+    }
+  }
+
   const triggerBeacon = (bLineId: LineId, bItem: OwnedItemState, repeats = 1) => {
     const bDef = getBeaconDef(bItem.defId)
     if (!bDef) return
@@ -568,75 +629,53 @@ export function scoreCompletedLine(opts: {
     const runCount = Math.max(1, repeats)
     for (let r = 0; r < runCount; r++) {
       bDef.onScoreLine?.(bCtx, bItem, effLvl)
-      // Reset Anvil Beacon / Siphon Flare once-until-player-scores on any player line trigger
       if (bItem.defId === 'anvil_beacon' || bItem.defId === 'siphon_flare') {
         bItem.runtime.usedSinceScore = false
       }
-      // Notify Beacon Charms (Ruby Brooch, Scarlet Core, Granite Lens, Wind Vane, Tariff Stamp, Kaleidoscope)
-      for (let i = 0; i < state.charms.length; i++) {
-        const charm = state.charms[i]!
-        if (!isCharmActive(state, charm.uid)) continue
-        const cDef = getCharmDef(charm.defId)
-        cDef?.onBeaconTriggered?.(bCtx, bItem, bDef, effLvl, charm)
-        const copied = snapshots.charmCopies.get(i)
-        if (copied) {
-          getCharmDef(copied.defId)?.onBeaconTriggered?.(bCtx, bItem, bDef, effLvl, copied)
-        }
-      }
-      // Pillar Pin: On Vanguard Beacon triggered, retrigger Tiles beneath all 3 pieces 1 extra time.
-      if (bDef.beaconCategory === 'vanguard' && hasActiveCharm(state, 'pillar_pin')) {
-        events.push({ type: 'TRIGGER_BADGE', source: 'Pillar Pin', label: 'Retrigger Tiles', tone: 'count' })
-        for (const { cell, piece } of linePieces) {
-          const tileItem = state.tiles[cell]
-          const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
-          if (!tileItem || !tileDef?.onScorePiece) continue
-          const tCtx: ScorePieceCtx = {
-            run,
-            state,
-            config,
-            rngState,
-            events,
-            line,
-            cell,
-            piece,
-            hasGuidingStar,
-            guidingStarRolls,
-            isCompletingPiece: state.lastPlacedCell === cell,
-            addBase: (amt, src) => addBase(amt, src, cell, { targetKind: 'tile', cell }),
-            addMult: (amt, src) => addMult(amt, src, cell, { targetKind: 'tile', cell }),
-            mulMult: (fac, src) => mulMult(fac, src, cell, { targetKind: 'tile', cell }),
-            addFollowUp: (amt, src) => addFollowUp(amt, src, cell, { targetKind: 'tile', cell }),
-            healPlayer,
-            gainAegis,
-            triggerInternalPieceRetrigger: () => {},
-            triggerInternalTileRetrigger: () => {}
-          }
-          tileDef.onScorePiece(tCtx, tileItem)
-        }
-      }
+      notifyBeaconCharms(bLineId, bItem, bDef, effLvl)
     }
   }
 
-  // 2 & 2b. Collect watched Beacon + Overloading non-scoring Beacons.
-  // Always trigger charge-gaining (Voltaic) Beacons first so spenders can consume newly gained Charge.
+  // 2a. V9 "On piece scored on line:" Beacons (own line = 3x, intersecting = 1x, NO piece-retrigger stacking).
+  // Voltaic charge-gaining Beacons execute before spenders so newly gained Charge is available.
+  const pieceLineTriggers: Array<{ bLineId: LineId; bItem: OwnedItemState; cell: CellIndex; piece: PieceInstance }> = []
+  for (const { cell, piece } of linePieces) {
+    for (const bLineId of LINE_ORDER) {
+      if (!STANDARD_LINES[bLineId].includes(cell)) continue
+      if (silencerBlocks && bLineId === line.beaconLineId) continue
+      const bItem = state.beacons[bLineId]
+      if (!bItem) continue
+      const bDef = getBeaconDef(bItem.defId)
+      if (!bDef?.onPieceScoredOnLine) continue
+      pieceLineTriggers.push({ bLineId, bItem, cell, piece })
+    }
+  }
+  const orderedPieceLineTriggers = pieceLineTriggers.sort(
+    (a, b) => Number(isChargeGainingBeacon(b.bItem)) - Number(isChargeGainingBeacon(a.bItem))
+  )
+  for (const pt of orderedPieceLineTriggers) {
+    const bDef = getBeaconDef(pt.bItem.defId)
+    if (!bDef?.onPieceScoredOnLine) continue
+    triggeredBeaconLines.add(pt.bLineId)
+    const effLvl = getEffectiveBeaconLevel(pt.bItem, bDef, state.crowningActiveThisSession)
+    const bTarget: StepTarget = { targetKind: 'beacon', lineId: pt.bLineId }
+    const bCtx: ScoreLineCtx = {
+      ...makeLineCtx(bTarget),
+      triggeredCell: pt.cell
+    }
+    bDef.onPieceScoredOnLine(bCtx, pt.bLineId, pt.bItem, effLvl, pt.cell, pt.piece)
+    notifyBeaconCharms(pt.bLineId, pt.bItem, bDef, effLvl, pt.cell)
+  }
+
+  // 2b. Collect watched "On line trigger:" Beacon.
   const queuedBeacons: Array<{ lineId: LineId; item: OwnedItemState; repeats: number }> = []
   if (watchedBeacon && watchedBeaconDef && line.beaconLineId && !silencerBlocks) {
-    const repeats = watchedBeaconDef.beaconCategory === 'radiant' ? 1 + extraRadiantBeaconTriggers : 1
-    queuedBeacons.push({ lineId: line.beaconLineId, item: watchedBeacon, repeats })
+    if (watchedBeaconDef.onScoreLine) {
+      const repeats = watchedBeaconDef.beaconCategory === 'radiant' ? 1 + extraRadiantBeaconTriggers : 1
+      queuedBeacons.push({ lineId: line.beaconLineId, item: watchedBeacon, repeats })
+    }
   } else if (watchedBeacon && silencerBlocks) {
     events.push({ type: 'BOSS_EVENT', bossRule: 'silencer', message: 'Plain line silenced Beacon' })
-  }
-
-  for (const { cell, piece } of linePieces) {
-    const volDef = getPieceUpgrade(piece.volatileTrait)
-    if (!volDef?.triggersOverloadBeacons) continue
-    for (const otherLineId of LINE_ORDER) {
-      if (otherLineId === line.beaconLineId) continue
-      if (!STANDARD_LINES[otherLineId].includes(cell)) continue
-      const otherBeacon = state.beacons[otherLineId]
-      if (!otherBeacon) continue
-      queuedBeacons.push({ lineId: otherLineId, item: otherBeacon, repeats: 1 })
-    }
   }
 
   const orderedBeacons = queuedBeacons.sort(
@@ -645,6 +684,9 @@ export function scoreCompletedLine(opts: {
   for (const qb of orderedBeacons) {
     triggerBeacon(qb.lineId, qb.item, qb.repeats)
   }
+
+  // Ensure lineHasGuidingStar stays referenced cleanly (no unused local warning).
+  void lineHasGuidingStar
 
   // 2c. Fragile Beacon Break Checks (V5 Rule 6B): 1-in-5 hazardous break check (Loaded Die doubles to 2-in-5).
   for (const bLineId of triggeredBeaconLines) {
