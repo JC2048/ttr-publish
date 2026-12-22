@@ -7,6 +7,7 @@ import {
   tailwindColorToCss,
   type PolygonShapeKind
 } from '~/composables/usePolygonShape'
+import type { GrowthBadgeSegment } from '~/composables/useGrowthBadges'
 import type { TooltipSection } from '~/composables/usePieceTooltip'
 import { useTooltipFormatter } from '~/composables/useTooltipFormatter'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
@@ -53,6 +54,7 @@ const props = withDefaults(defineProps<{
   description: string
   sections?: TooltipSection[]
   liveValue?: string
+  growthBadges?: GrowthBadgeSegment[]
   kind?: AppIconKind
   size?: 'xs' | 'sm' | 'md' | 'lg'
   selected?: boolean
@@ -66,8 +68,10 @@ const props = withDefaults(defineProps<{
   plainRect?: boolean
   suppressFloatingTooltip?: boolean
   hoverScale?: boolean
+  hoverHighlight?: boolean
   itemTag?: ItemTag
   masteryTier?: number
+  activeLevel?: number
 }>(), {
   size: 'md',
   selected: false,
@@ -79,11 +83,12 @@ const props = withDefaults(defineProps<{
   activeGlow: false,
   plainRect: false,
   suppressFloatingTooltip: false,
-  hoverScale: false
+  hoverScale: false,
+  hoverHighlight: false
 })
 
 const { parseSemanticTooltip } = useTooltipFormatter()
-const segments = computed(() => parseSemanticTooltip(props.description))
+const segments = computed(() => parseSemanticTooltip(props.description, true, undefined, props.activeLevel))
 
 const tagInfo = computed(() => (props.itemTag ? TAG_META[props.itemTag] : null))
 
@@ -177,6 +182,9 @@ const polygonFilterStyle = computed<Record<string, string>>(() => {
   if (props.activeGlow) {
     return { filter: 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.65))' }
   }
+  if (props.hoverHighlight && isHovered.value && !props.disabled) {
+    return { filter: 'drop-shadow(0 0 10px rgba(56, 189, 248, 0.7)) brightness(1.12)' }
+  }
   if (props.locked) {
     return { filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.55))' }
   }
@@ -236,8 +244,8 @@ function onPointerDown() {
 }
 
 function runPop() {
-  if (!buttonRef.value) return
-  animate(buttonRef.value, {
+  if (!rootRef.value) return
+  animate(rootRef.value, {
     y: [0, -14, 0],
     scale: [1, 1.18, 1],
     rotate: [0, -5, 4, 0],
@@ -290,6 +298,7 @@ onBeforeUnmount(() => {
           !isPolygonKind ? visual.borderClass : '',
           !isPolygonKind && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
           !isPolygonKind && !selected && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
+          !isPolygonKind && hoverHighlight && isHovered && !disabled ? 'ring-2 ring-sky-300/90 brightness-110 shadow-[0_0_16px_rgba(56,189,248,0.45)]' : '',
           isPolygonKind && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
           isPolygonKind && selected && !(shouldEnlarge && isHovered) ? 'scale-105' : '',
           !isPolygonKind && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
@@ -326,9 +335,21 @@ onBeforeUnmount(() => {
       class="pointer-events-none absolute -top-1.5 -left-1.5 z-20 text-xs text-red-400 bg-slate-950 rounded-full p-0.5"
     />
 
-    <!-- Top-Right: Live scaled stat badge (semantic color) -->
+    <!-- Top-Right: Permanent growth pill badge (Base / Mult / ×Mult) -->
     <span
-      v-if="liveValue || visual.badgeText"
+      v-if="growthBadges && growthBadges.length > 0"
+      class="pointer-events-none absolute -top-1.5 -right-1.5 z-20 inline-flex items-stretch gap-px overflow-hidden rounded-full shadow-md"
+    >
+      <span
+        v-for="seg in growthBadges"
+        :key="seg.kind"
+        class="px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums"
+        :class="seg.kind === 'base' ? 'bg-sky-500' : seg.kind === 'mult' ? 'bg-rose-500' : 'bg-red-800'"
+      >{{ seg.label }}</span>
+    </span>
+    <!-- Fallback Top-Right: Non-growth live scaled stat badge -->
+    <span
+      v-else-if="liveValue || visual.badgeText"
       class="pointer-events-none absolute -top-1.5 -right-1 z-20 px-1 py-0 text-[10px] font-bold leading-tight rounded bg-slate-950/95 border border-slate-700"
       :class="visual.badgeColorClass ?? 'text-slate-100'"
     >
@@ -361,6 +382,9 @@ onBeforeUnmount(() => {
     >
       ${{ price }}
     </span>
+
+    <!-- Optional parent overlay slot (moves together with icon & badges on animation) -->
+    <slot name="overlay" />
 
     <!-- Strict non-sticky tooltip (pointer-events-none, teleported to body) -->
     <Teleport to="body">

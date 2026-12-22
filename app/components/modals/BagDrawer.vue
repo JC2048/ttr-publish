@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
+import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { getPieceUpgrade } from '~/engine/factories'
 import { useRunStore } from '~/stores/useRunStore'
 import type { PieceInstance } from '~/engine/types'
@@ -115,6 +116,7 @@ const totalCount = computed(() =>
                 :description="buildPieceTooltip(piece).description"
                 :sections="buildPieceTooltip(piece).sections"
                 :live-value="buildPieceTooltip(piece).liveValue"
+                :growth-badges="getPieceGrowthBadges(piece)"
                 size="md"
               />
             </div>

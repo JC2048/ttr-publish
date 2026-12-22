@@ -3,6 +3,7 @@ import {
   addCoins,
   addVolatileToTray,
   createVolatilePiece,
+  gainCharge,
   getCellCoords,
   getEffectiveMaterial,
   getMaterialMatches,
@@ -30,18 +31,18 @@ export const TILES = [
   defineTile({
     id: 'battery_tile',
     name: 'Battery Tile',
-    category: 'Tile · Additive',
-    description: '{base:+30 Base} to any piece scoring here.',
+    category: 'Tile · Charge',
+    description: 'On piece scored here: {chance:+1 Charge}.',
     rarity: 'common',
     cost: 4,
     visual: {
       icon: 'i-material-symbols-battery-charging-full',
-      bgClass: 'bg-np-noshime/30',
-      borderClass: 'border-np-sora/60',
-      iconColorClass: 'text-np-sora'
+      bgClass: 'bg-np-tetsukon/45',
+      borderClass: 'border-np-fuji/70',
+      iconColorClass: 'text-np-fuji'
     },
     onScorePiece(ctx) {
-      ctx.addBase(30, 'Battery Tile')
+      gainCharge(ctx.state, ctx.config, 1, ctx.events, 'Battery Tile', { cell: ctx.cell })
     }
   }),
   defineTile({

@@ -7,6 +7,7 @@
   --color-np-sumi: #1C1C1C;
   --color-np-keshizumi: #434343;
   --color-np-ainezumi: #566C73;
+  --color-np-shironezumi: #BDC0BA;
   --color-np-tetsukon: #261E47;
   --color-np-kuwazome: #64363C;
   --color-np-onando: #0C4842;
@@ -127,4 +128,20 @@ body,
   display: inline-block;
   animation: ttr-chance-wave 1.8s ease-in-out infinite;
   will-change: transform;
+}
+
+@keyframes ttr-piece-remove {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+}
+
+.ttr-piece-remove {
+  animation: ttr-piece-remove 360ms ease-out forwards;
+  will-change: transform, opacity;
 }

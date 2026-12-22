@@ -38,13 +38,35 @@ const referencedCards = computed<KeywordTooltipCard[]>(() => {
   return resolveReferencedTooltips([entry.description], [entry.title])
 })
 
-const tabs: readonly { id: TabId; label: string }[] = [
-  { id: 'pieces', label: 'Pieces' },
-  { id: 'board', label: 'Tiles & Beacons' },
-  { id: 'charms', label: 'Charms' },
-  { id: 'tricks', label: 'Tricks' },
-  { id: 'bosses', label: 'Bosses' }
+const tabs: readonly { id: TabId; label: string; summary: string }[] = [
+  {
+    id: 'pieces',
+    label: 'Pieces',
+    summary: 'Permanent X pieces drawn from your Bag each turn (Materials & Engravings), plus single-use Volatile pieces held in your Tray.'
+  },
+  {
+    id: 'board',
+    label: 'Tiles & Beacons',
+    summary: 'Tiles permanently upgrade individual board cells. Beacons mount on the 8 perimeter lines; matching-type intersections create Focal Tiles.'
+  },
+  {
+    id: 'charms',
+    label: 'Charms',
+    summary: 'Passive relics held in your Charm slots that amplify scoring, economy, speed, and Beacon synergies across every line.'
+  },
+  {
+    id: 'tricks',
+    label: 'Tricks',
+    summary: 'Single-use tactical consumables played during combat (or in the Shop for Hand/Board utility) to manipulate pieces, enemies, or turns.'
+  },
+  {
+    id: 'bosses',
+    label: 'Bosses',
+    summary: 'Elite encounters with unique combat rules. Minor Bosses appear on standard Boss rounds; Major Bosses appear on multiples of 6.'
+  }
 ]
+
+const activeTabMeta = computed(() => tabs.find(t => t.id === activeTab.value) ?? tabs[0]!)
 
 const lockedVisual: VisualToken = {
   icon: 'i-material-symbols-question-mark',
@@ -166,8 +188,16 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
                 </div>
               </div>
             </template>
-            <div v-else class="flex-1 flex items-center justify-center text-center px-2 text-xs text-slate-500">
-              Hover an entry to inspect details.
+            <div v-else class="flex flex-col items-start justify-start text-left gap-2">
+              <div class="text-[11px] font-black uppercase tracking-wider text-sky-400">
+                {{ activeTabMeta.label }}
+              </div>
+              <p class="text-xs leading-relaxed text-slate-300">
+                {{ activeTabMeta.summary }}
+              </p>
+              <span class="mt-2 text-[10px] text-slate-500">
+                Hover an entry to inspect details.
+              </span>
             </div>
           </aside>
 

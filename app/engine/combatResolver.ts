@@ -8,16 +8,24 @@ import {
   type GameConfig
 } from './config'
 import {
+  NON_VOLTAIC_BEACON_CATEGORIES,
+  addBeaconUpgradeStep,
   addCoins,
+  areBeaconTagsMergeCompatible,
   calculateWipePreview,
   countPermanentBagPieces,
   createUid,
+  getBeaconTotalCopiesInvested,
   getDiscardCap,
+  getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
   getEffectiveMaterial,
+  isBeaconMaxed,
+  isChargeGainingBeacon,
   isCharmActive,
   notifyEnemyRemovedUnscored,
   notifyGlassShattered,
+  resolveMergedBeaconTag,
   tryNegateBossSealCrackLock
 } from './effects'
 import {
@@ -314,11 +322,21 @@ export function initCombat(run: RunState): EngineActionResult {
     playerGauge: 0,
     enemyGauge: 0,
     queuedPlayerTurns: 0,
+    playerSpeedSurgeRemaining: 0,
+    instantAdvanceUsedThisSession: false,
+    extraTurnsFromAdvanceThisSession: 0,
     playerBaseSpeed: config.playerBaseSpeed,
+    playerBonusSpeedThisRound: 0,
     enemyBaseSpeed: config.enemyBaseSpeed,
     enemySpeedPenaltyTurns: 0,
     enemySlowActionsRemaining: 0,
     enemyChillStacks: 0,
+    enemySlowPctUntilNextMove: 0,
+    charge: 0,
+    focalTriggeredCellsThisSession: [],
+    focalBatteryUsedThisSession: false,
+    crowningActiveThisSession: false,
+    kaleidoscopePendingRotate: false,
     discardsRemaining: getDiscardCap({ charms: run.charms }, config),
     solarDialLineId: null,
     solarDialTurns: 0,
@@ -363,6 +381,14 @@ export function initCombat(run: RunState): EngineActionResult {
   // Reset per-round tile runtime flags if needed
   for (const tile of state.tiles) {
     if (tile) tile.runtime.usedThisRound = false
+  }
+  // Reset per-round beacon runtime flags (Bastion Lamp, Anvil Beacon, Siphon Flare, Chrono Lighthouse)
+  for (const lineId of LINE_ORDER) {
+    const b = state.beacons[lineId]
+    if (!b) continue
+    if (b.defId === 'bastion_lamp') b.runtime.roundBase = 0
+    if (b.defId === 'anvil_beacon' || b.defId === 'siphon_flare') b.runtime.usedSinceScore = false
+    if (b.defId === 'chrono_lighthouse') b.runtime.usedThisRound = false
   }
 
   const baseCtx = makeBaseCtx(run, state, events)
@@ -412,17 +438,20 @@ function dispatchNextActor(run: RunState, state: CombatState, events: GameEvent[
     return
   }
 
-  const { playerSpeed, enemySpeed } = getEffectiveSpeeds(state)
+  const { playerSpeed, enemySpeed } = getEffectiveSpeeds(state, config.globalEnemySlowCap)
   const step = advanceToNextActor(
     state.playerGauge,
     state.enemyGauge,
     playerSpeed,
     enemySpeed,
-    config.actionGaugeGoal
+    config.actionGaugeGoal,
+    state.playerSpeedSurgeRemaining,
+    config.actionAdvanceSurgeMult
   )
 
   state.playerGauge = step.nextPlayerGauge
   state.enemyGauge = step.nextEnemyGauge
+  state.playerSpeedSurgeRemaining = step.nextPlayerSpeedSurgeRemaining
 
   if (step.actor === 'player') {
     state.subPhase = 'PLAYER_INPUT'
@@ -593,6 +622,19 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
     events.push({ type: 'PIECE_CLEARED', cell, pieceUid: piece.uid, reason: 'wipe' })
   }
 
+  // Fire onBoardWipe Beacons (charge-gaining beacons first, preserving LINE_ORDER)
+  const wipeBeaconLines = [...LINE_ORDER].sort(
+    (a, b) => Number(isChargeGainingBeacon(state.beacons[b])) - Number(isChargeGainingBeacon(state.beacons[a]))
+  )
+  for (const lineId of wipeBeaconLines) {
+    const beacon = state.beacons[lineId]
+    if (!beacon) continue
+    const bDef = getBeaconDef(beacon.defId)
+    if (!bDef?.onBoardWipe) continue
+    const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+    bDef.onBoardWipe({ ...baseCtx, wipeNumber, playerDamageTaken: actualPlayerDmg }, lineId, beacon, effLvl)
+  }
+
   // Fire onBoardWipe Charms (e.g., Phoenix Ash)
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue
@@ -721,6 +763,25 @@ export function placePlayerPiece(
   }
   const placedCellFinal = (finalCell >= 0 ? finalCell : targetCell) as CellIndex
   const finalPlacedCtx = { ...placedCtx, cell: placedCellFinal }
+
+  // Reset per-turn advance flags when not in a scoring session
+  state.instantAdvanceUsedThisSession = false
+  state.extraTurnsFromAdvanceThisSession = 0
+
+  // V8 Placement Beacon hooks (charge-gaining beacons first, e.g. Static Lantern before Anvil/Chrono)
+  const placedBeaconLines = [...LINE_ORDER].sort(
+    (a, b) => Number(isChargeGainingBeacon(state.beacons[b])) - Number(isChargeGainingBeacon(state.beacons[a]))
+  )
+  for (const lineId of placedBeaconLines) {
+    if (!STANDARD_LINES[lineId].includes(placedCellFinal)) continue
+    const beacon = state.beacons[lineId]
+    if (!beacon) continue
+    const bDef = getBeaconDef(beacon.defId)
+    if (!bDef?.onPiecePlaced) continue
+    const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+    bDef.onPiecePlaced(finalPlacedCtx, lineId, beacon, effLvl)
+  }
+
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue
     getCharmDef(charm.defId)?.onPiecePlaced?.(finalPlacedCtx, charm)
@@ -851,7 +912,11 @@ export function placePlayerPiece(
       if (line.beaconLineId) {
         const beacon = state.beacons[line.beaconLineId]
         if (beacon) {
-          getBeaconDef(beacon.defId)?.onPostClear?.(lcCtx, line.beaconLineId, beacon)
+          const bDef = getBeaconDef(beacon.defId)
+          if (bDef?.onPostClear) {
+            const effLvl = getEffectiveBeaconLevel(beacon, bDef, state.crowningActiveThisSession)
+            bDef.onPostClear(lcCtx, line.beaconLineId, beacon, effLvl)
+          }
         }
       }
 
@@ -1027,9 +1092,22 @@ export function placePlayerPiece(
     return { ok: true, events }
   }
 
-  // Stage 3: Snapshot copy targets BEFORE scoring & reset per-score gauge advance cap
+  // Stage 3: Snapshot copy targets BEFORE scoring & reset per-session flags
   state.gaugeAdvanceUsedThisScore = 0
+  state.instantAdvanceUsedThisSession = false
+  state.extraTurnsFromAdvanceThisSession = 0
+  state.focalTriggeredCellsThisSession = []
+  state.focalBatteryUsedThisSession = false
+  state.crowningActiveThisSession = false
+  state.kaleidoscopePendingRotate = false
   state.scoringSessions += 1
+  // Reset "once until player scores" flags on any player line trigger
+  for (const lineId of LINE_ORDER) {
+    const b = state.beacons[lineId]
+    if (b && (b.defId === 'anvil_beacon' || b.defId === 'siphon_flare')) {
+      b.runtime.usedSinceScore = false
+    }
+  }
   const snapshots = resolveCopySnapshots(state)
   let forkBonusAdd = 0
   if (completedLines.length > 1) {
@@ -1049,7 +1127,13 @@ export function placePlayerPiece(
   if (completedLines.length > 1) {
     run.forksTriggered += 1
   }
-  for (const line of completedLines) {
+  // Prioritize lines watched by charge-gaining beacons first (stable sort preserves line order within groups)
+  const orderedCompletedLines = [...completedLines].sort((a, b) => {
+    const aCharge = a.beaconLineId ? isChargeGainingBeacon(state.beacons[a.beaconLineId]) : false
+    const bCharge = b.beaconLineId ? isChargeGainingBeacon(state.beacons[b.beaconLineId]) : false
+    return Number(bCharge) - Number(aCharge)
+  })
+  for (const line of orderedCompletedLines) {
     const result = scoreCompletedLine({
       run,
       state,
@@ -1177,6 +1261,16 @@ export function placePlayerPiece(
 
   const lethalLineId = state.enemyHp <= 0 ? (completedLines.length > 1 ? 'FORK' : primaryLine.id) : null
   run.mostCoinsHeld = Math.max(run.mostCoinsHeld, state.coins)
+
+  // Rotate Kaleidoscope target category to another random non-Voltaic category after every scoring session.
+  for (const charm of state.charms) {
+    if (charm.defId !== 'kaleidoscope') continue
+    const cur = typeof charm.runtime.targetCategory === 'string' ? charm.runtime.targetCategory : 'radiant'
+    const pool = NON_VOLTAIC_BEACON_CATEGORIES.filter(cat => cat !== cur)
+    const next = pickRandom(pool, run.rngState) ?? pool[0]!
+    charm.runtime.targetCategory = next
+  }
+  state.kaleidoscopePendingRotate = false
 
   // Stage 5: Post-Clear Cleanup (runs even on lethal clears so Splintering, Foundry, Glass, etc. fire)
   const didRewind = cleanupLineRecords(scoredLines, false)
@@ -1321,12 +1415,18 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
     return { ok: true, events }
   }
 
-  // Beacons watching lines containing aiCell (non-mechanic counterplay)
-  for (const lineId of LINE_ORDER) {
+  // Beacons watching lines containing aiCell (charge-gaining beacons first)
+  const enemyBeaconLines = [...LINE_ORDER].sort(
+    (a, b) => Number(isChargeGainingBeacon(state.beacons[b])) - Number(isChargeGainingBeacon(state.beacons[a]))
+  )
+  for (const lineId of enemyBeaconLines) {
     const beacon = state.beacons[lineId]
     if (!beacon) continue
     if (!STANDARD_LINES[lineId].includes(aiCell)) continue
-    getBeaconDef(beacon.defId)?.onEnemyPlaced?.(enemyCtx, lineId, beacon)
+    const bDef = getBeaconDef(beacon.defId)
+    if (!bDef?.onEnemyPlaced) continue
+    const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+    bDef.onEnemyPlaced(enemyCtx, lineId, beacon, effLvl)
   }
 
   // Record enemy turn & fire enemy-turn hooks (Pendulum Weight), decrement speed debuffs
@@ -1339,6 +1439,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   if (state.enemySpeedPenaltyTurns > 0) state.enemySpeedPenaltyTurns -= 1
   if (state.enemySlowActionsRemaining > 0) state.enemySlowActionsRemaining -= 1
   state.enemyChillStacks = 0
+  state.enemySlowPctUntilNextMove = 0
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue
     getCharmDef(charm.defId)?.onTurnElapsed?.(baseCtx, charm, 'enemy')
@@ -1504,6 +1605,47 @@ export function swapBeacons(run: RunState, fromLine: LineId, toLine: LineId): En
   }
   run.beacons[fromLine] = b
   run.beacons[toLine] = a
+  return { ok: true, events: [] }
+}
+
+/**
+ * Merge a dragged Beacon into another matching non-max Beacon on the board.
+ * Strictly in SHOP or ROUND_PREP (locked during COMBAT).
+ * Contributes all copies invested in the source Beacon and inherits compatible tags.
+ */
+export function mergeBeacons(run: RunState, fromLine: LineId, toLine: LineId): EngineActionResult {
+  if (run.phase !== 'SHOP' && run.phase !== 'ROUND_PREP') {
+    return { ok: false, error: 'Beacons are locked during combat', events: [] }
+  }
+  if (fromLine === toLine) return { ok: false, error: 'Cannot merge a Beacon into itself', events: [] }
+  const src = run.beacons[fromLine]
+  const dst = run.beacons[toLine]
+  if (!src || !dst) return { ok: false, error: 'Both Beacon slots must be occupied', events: [] }
+  if (src.beaconTag === 'anchoring' || src.locked) {
+    return { ok: false, error: 'Anchoring Beacon cannot be moved', events: [] }
+  }
+  if (src.defId !== dst.defId) {
+    return { ok: false, error: 'Only identical Beacons can be merged', events: [] }
+  }
+  const def = getBeaconDef(dst.defId)
+  if (!def) return { ok: false, error: 'Unknown Beacon', events: [] }
+  if (isBeaconMaxed(dst, def)) {
+    return { ok: false, error: 'Target Beacon is already max level', events: [] }
+  }
+  if (!areBeaconTagsMergeCompatible(src.beaconTag, dst.beaconTag)) {
+    return { ok: false, error: 'Fragile and Anchoring Beacons cannot be merged', events: [] }
+  }
+
+  const copies = getBeaconTotalCopiesInvested(src, def)
+  for (let i = 0; i < copies; i++) {
+    if (isBeaconMaxed(dst, def)) break
+    addBeaconUpgradeStep(dst, def)
+  }
+  const mergedTag = resolveMergedBeaconTag(dst.beaconTag, src.beaconTag)
+  if (mergedTag) {
+    dst.beaconTag = mergedTag
+  }
+  run.beacons[fromLine] = null
   return { ok: true, events: [] }
 }
 

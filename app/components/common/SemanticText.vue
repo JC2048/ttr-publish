@@ -6,13 +6,15 @@ const props = withDefaults(defineProps<{
   text: string
   highlightKeywords?: boolean
   chanceContext?: ChanceModifierContext | null
+  activeLevel?: number
 }>(), {
   highlightKeywords: true,
-  chanceContext: undefined
+  chanceContext: undefined,
+  activeLevel: undefined
 })
 
 const { parseSemanticTooltip } = useTooltipFormatter()
-const segments = computed(() => parseSemanticTooltip(props.text, props.highlightKeywords, props.chanceContext))
+const segments = computed(() => parseSemanticTooltip(props.text, props.highlightKeywords, props.chanceContext, props.activeLevel))
 </script>
 
 <template>

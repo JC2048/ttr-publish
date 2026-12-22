@@ -1,5 +1,7 @@
 import { getEffectiveConfig, type GameConfig } from './config'
 import {
+  addBeaconUpgradeStep,
+  areBeaconTagsMergeCompatible,
   canSellCharm,
   canSellOrMoveBeacon,
   createPieceInstance,
@@ -10,7 +12,9 @@ import {
   getSellValueForTrick,
   getSellValueForVolatile,
   getVolatileTrayCap,
-  isCharmActive
+  isBeaconMaxed,
+  isCharmActive,
+  resolveMergedBeaconTag
 } from './effects'
 import {
   beaconRegistry,
@@ -84,9 +88,13 @@ export function getEffectiveRarityWeights(run: RunState): { common: number; unco
   return getEffectiveConfig(run.difficultyTier).shop.rarityWeights
 }
 
-function rollRarity(run: RunState, forceRare = false): Rarity {
+function rollRarity(
+  run: RunState,
+  forceRare = false,
+  weightsOverride?: { common: number; uncommon: number; rare: number }
+): Rarity {
   if (forceRare) return 'rare'
-  const weights = getEffectiveRarityWeights(run)
+  const weights = weightsOverride ?? getEffectiveRarityWeights(run)
   const total = weights.common + weights.uncommon + weights.rare
   const r = nextInt(run.rngState, total)
   if (r < weights.common) return 'common'
@@ -94,17 +102,58 @@ function rollRarity(run: RunState, forceRare = false): Rarity {
   return 'rare'
 }
 
+function hasSignalRegistry(run: RunState): boolean {
+  return run.charms.some(c => getCharmDef(c.defId)?.signalRegistryBoost && !c.locked)
+}
+
+function getNonMaxedOwnedBeaconIds(run: RunState): Set<string> {
+  const set = new Set<string>()
+  for (const lineId of LINE_ORDER) {
+    const b = run.beacons[lineId]
+    if (!b) continue
+    const def = getBeaconDef(b.defId)
+    if (def && !isBeaconMaxed(b, def)) set.add(def.id)
+  }
+  return set
+}
+
+function pickWeightedBeacon<T extends { id: string }>(
+  run: RunState,
+  pool: readonly T[],
+  boostIds: ReadonlySet<string>,
+  boostWeight = 4
+): T | null {
+  if (pool.length === 0) return null
+  if (boostIds.size === 0) return pickRandom(pool, run.rngState)
+  let total = 0
+  for (const item of pool) {
+    total += boostIds.has(item.id) ? boostWeight : 1
+  }
+  let r = nextInt(run.rngState, total)
+  for (const item of pool) {
+    const w = boostIds.has(item.id) ? boostWeight : 1
+    if (r < w) return item
+    r -= w
+  }
+  return pool[pool.length - 1] ?? null
+}
+
 function pickDistinctByRarity<T extends { id: string; rarity: Rarity }>(
   run: RunState,
   pool: readonly T[],
-  count: number
+  count: number,
+  beaconBoostIds?: ReadonlySet<string>,
+  weightsOverride?: { common: number; uncommon: number; rare: number }
 ): T[] {
   const remaining = [...pool]
   const picked: T[] = []
   while (picked.length < count && remaining.length > 0) {
-    const targetRarity = rollRarity(run, false)
+    const targetRarity = rollRarity(run, false, weightsOverride)
     const rarityPool = remaining.filter(item => item.rarity === targetRarity)
-    const chosen = pickRandom(rarityPool.length > 0 ? rarityPool : remaining, run.rngState)
+    const candidatePool = rarityPool.length > 0 ? rarityPool : remaining
+    const chosen = beaconBoostIds && beaconBoostIds.size > 0
+      ? pickWeightedBeacon(run, candidatePool, beaconBoostIds)
+      : pickRandom(candidatePool, run.rngState)
     if (!chosen) break
     picked.push(chosen)
     const idx = remaining.findIndex(item => item.id === chosen.id)
@@ -114,6 +163,7 @@ function pickDistinctByRarity<T extends { id: string; rarity: Rarity }>(
 }
 
 export function getShopRerollCost(run: RunState): number {
+  if (run.bankedFreeRerolls > 0) return 0
   const config = getEffectiveConfig(run.difficultyTier)
   const base = Math.max(1, config.economy.baseRerollCost - run.wholesaleDiscounts)
   const used = run.shop?.rerollsUsed ?? 0
@@ -154,7 +204,8 @@ function pickOfferForKind(
   } else {
     const all = Array.from(beaconRegistry.values())
     const pool = all.filter(d => d.rarity === targetRarity)
-    const def = pickRandom(pool.length > 0 ? pool : all, run.rngState)
+    const boostIds = hasSignalRegistry(run) ? getNonMaxedOwnedBeaconIds(run) : new Set<string>()
+    const def = pickWeightedBeacon(run, pool.length > 0 ? pool : all, boostIds)
     if (!def) return null
     const beaconTag = rollBeaconTag(run, config)
     return {
@@ -191,7 +242,19 @@ function rollShopTrickOffer(run: RunState): ShopItemOffer | null {
   }
 }
 
-const ALL_PACK_KINDS: readonly PackKind[] = ['piece', 'volatile', 'tile', 'beacon', 'charm'] as const
+export const ALL_PACK_KINDS: readonly PackKind[] = [
+  'piece',
+  'large_piece',
+  'volatile',
+  'large_volatile',
+  'tile',
+  'large_tile',
+  'charm',
+  'rare_charm',
+  'general_tricks',
+  'big_tricks',
+  'upgrade_tricks'
+] as const
 
 function populateShopOffers(run: RunState, guaranteeRare = false): { itemOffers: ShopItemOffer[]; packOffers: ShopPackOffer[] } {
   const config = getEffectiveConfig(run.difficultyTier)
@@ -200,7 +263,7 @@ function populateShopOffers(run: RunState, guaranteeRare = false): { itemOffers:
   const rolledCharmIds = new Set<string>()
 
   for (let i = 0; i < totalSlots; i++) {
-    const kind: 'charm' | 'beacon' = i % 2 === 0 ? 'charm' : 'beacon'
+    const kind: 'charm' | 'beacon' = nextFloat(run.rngState) < config.shop.beaconOfferChance ? 'beacon' : 'charm'
     const offer = pickOfferForKind(run, kind, guaranteeRare && i === 0, rolledCharmIds)
     if (offer) {
       if (offer.kind === 'charm') rolledCharmIds.add(offer.defId)
@@ -275,12 +338,16 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
 export function rerollShop(run: RunState): { ok: boolean; error?: string } {
   if (run.phase !== 'SHOP' || !run.shop) return { ok: false, error: 'Not in shop' }
   if (run.shop.openPack) return { ok: false, error: 'Close open pack first' }
-  const cost = getShopRerollCost(run)
-  if (run.coins < cost) return { ok: false, error: 'Not enough coins' }
   const config = getEffectiveConfig(run.difficultyTier)
-  run.coins -= cost
-  run.coinsSpent += cost
-  run.shop.rerollsUsed += 1
+  if (run.bankedFreeRerolls > 0) {
+    run.bankedFreeRerolls -= 1
+  } else {
+    const cost = getShopRerollCost(run)
+    if (run.coins < cost) return { ok: false, error: 'Not enough coins' }
+    run.coins -= cost
+    run.coinsSpent += cost
+    run.shop.rerollsUsed += 1
+  }
   for (const charm of run.charms) {
     getCharmDef(charm.defId)?.onShopReroll?.({ run, config, rngState: run.rngState, item: charm })
   }
@@ -339,13 +406,35 @@ export function buyShopOffer(
   if (offer.kind === 'beacon') {
     const def = getBeaconDef(offer.defId)
     if (!def) return { ok: false, error: 'Unknown beacon' }
-    // V5 Rule 6C: Beacons cannot overwrite existing Beacons. Only empty slots are valid.
     const hasEmpty = LINE_ORDER.some(l => run.beacons[l] === null)
-    if (!hasEmpty) {
+    const hasUpgradeTarget = LINE_ORDER.some(l => {
+      const b = run.beacons[l]
+      return (
+        b !== null
+        && b.defId === def.id
+        && !isBeaconMaxed(b, def)
+        && areBeaconTagsMergeCompatible(b.beaconTag, offer.beaconTag)
+      )
+    })
+    if (!hasEmpty && !hasUpgradeTarget) {
       return { ok: false, error: 'All Beacon slots full — sell a Beacon first' }
     }
     if (opts?.targetBeaconLine) {
-      if (run.beacons[opts.targetBeaconLine] !== null) {
+      const existing = run.beacons[opts.targetBeaconLine]
+      if (existing !== null) {
+        if (existing.defId === def.id && !isBeaconMaxed(existing, def)) {
+          if (!areBeaconTagsMergeCompatible(existing.beaconTag, offer.beaconTag)) {
+            return { ok: false, error: 'Fragile and Anchoring Beacons cannot be merged' }
+          }
+          run.coins -= offer.price
+          run.coinsSpent += offer.price
+          offer.sold = true
+          run.shop.purchasesMade += 1
+          addBeaconUpgradeStep(existing, def)
+          const mergedTag = resolveMergedBeaconTag(existing.beaconTag, offer.beaconTag)
+          if (mergedTag) existing.beaconTag = mergedTag
+          return { ok: true }
+        }
         return { ok: false, error: 'Target Beacon slot is occupied — sell it first' }
       }
       run.coins -= offer.price
@@ -355,6 +444,8 @@ export function buyShopOffer(
       run.beacons[opts.targetBeaconLine] = {
         uid: createUid(run, 'beacon'),
         defId: def.id,
+        level: 1,
+        upgradeProgress: 0,
         paidCost: offer.price,
         ...(offer.beaconTag ? { beaconTag: offer.beaconTag } : {}),
         runtime: def.initRuntime ? def.initRuntime() : {}
@@ -386,17 +477,24 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
 
   const config = getEffectiveConfig(run.difficultyTier)
 
-  if (pack.packKind === 'charm' && run.charms.length >= config.charmCap) {
+  if ((pack.packKind === 'charm' || pack.packKind === 'rare_charm') && run.charms.length >= config.charmCap) {
     return { ok: false, error: 'Charm slots full' }
   }
-  if (pack.packKind === 'volatile' && run.volatileTray.length >= getVolatileTrayCap({ charms: run.charms }, config)) {
+  if ((pack.packKind === 'volatile' || pack.packKind === 'large_volatile') && run.volatileTray.length >= getVolatileTrayCap({ charms: run.charms }, config)) {
     return { ok: false, error: 'Volatile Tray is full' }
+  }
+  if (
+    (pack.packKind === 'general_tricks' || pack.packKind === 'big_tricks' || pack.packKind === 'upgrade_tricks')
+    && run.tricks.length >= config.trickCap
+  ) {
+    return { ok: false, error: 'Trick slots full' }
   }
 
   const options: PackOption[] = []
 
-  if (pack.packKind === 'piece') {
-    for (let i = 0; i < config.shop.packOfferCount; i++) {
+  if (pack.packKind === 'piece' || pack.packKind === 'large_piece') {
+    const count = pack.packKind === 'large_piece' ? 5 : config.shop.packOfferCount
+    for (let i = 0; i < count; i++) {
       const piece = rollUpgradedPermanentPiece(run, config)
       const matDef = getPieceUpgrade(piece.material)
       const engDef = getPieceUpgrade(piece.engraving)
@@ -409,16 +507,24 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
         piece
       })
     }
-  } else if (pack.packKind === 'volatile') {
+  } else if (pack.packKind === 'volatile' || pack.packKind === 'large_volatile') {
+    const count = pack.packKind === 'large_volatile' ? 5 : config.shop.packOfferCount
     const mats = Array.from(pieceUpgradeRegistry.values()).filter(
       u => u.slot === 'material' && !u.volatileOnly && !u.excludeFromVolatile
     )
     const engs = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'engraving' && !u.volatileOnly)
     const vols = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'volatile')
-    for (let i = 0; i < config.shop.packOfferCount; i++) {
+    const seenKeys = new Set<string>()
+    let attempts = 0
+    const maxAttempts = count * 25
+    while (options.length < count && attempts < maxAttempts) {
+      attempts += 1
       const mat = pickRandom(mats, run.rngState)
       const eng = nextInt(run.rngState, 2) === 0 ? pickRandom(engs, run.rngState) : null
       const vol = pickRandom(vols, run.rngState)
+      const key = `${vol?.id ?? ''}|${mat?.id ?? ''}|${eng?.id ?? ''}`
+      if (seenKeys.has(key)) continue
+      seenKeys.add(key)
       const piece = createVolatilePiece(run, config, {
         material: mat?.id as MaterialId | undefined,
         engraving: eng?.id as EngravingId | undefined,
@@ -435,11 +541,12 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
         piece
       })
     }
-  } else if (pack.packKind === 'tile') {
+  } else if (pack.packKind === 'tile' || pack.packKind === 'large_tile') {
+    const count = pack.packKind === 'large_tile' ? 5 : config.shop.packOfferCount
     const distinctTiles = pickDistinctByRarity(
       run,
       Array.from(tileRegistry.values()),
-      config.shop.packOfferCount
+      count
     )
     for (const t of distinctTiles) {
       options.push({
@@ -450,10 +557,12 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
       })
     }
   } else if (pack.packKind === 'beacon') {
+    const boostIds = hasSignalRegistry(run) ? getNonMaxedOwnedBeaconIds(run) : undefined
     const distinctBeacons = pickDistinctByRarity(
       run,
       Array.from(beaconRegistry.values()),
-      config.shop.packOfferCount
+      config.shop.packOfferCount,
+      boostIds
     )
     for (const b of distinctBeacons) {
       const beaconTag = rollBeaconTag(run, config)
@@ -465,7 +574,7 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
         ...(beaconTag ? { beaconTag } : {})
       })
     }
-  } else if (pack.packKind === 'charm') {
+  } else if (pack.packKind === 'charm' || pack.packKind === 'rare_charm') {
     const ownedIds = new Set(run.charms.map(c => c.defId))
     const unowned = Array.from(charmRegistry.values()).filter(d =>
       !ownedIds.has(d.id)
@@ -473,7 +582,8 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     if (unowned.length === 0) {
       return { ok: false, error: 'All Charms already owned' }
     }
-    const distinctCharms = pickDistinctByRarity(run, unowned, config.shop.packOfferCount)
+    const weightsOverride = pack.packKind === 'rare_charm' ? config.shop.rareCharmPackRarityWeights : undefined
+    const distinctCharms = pickDistinctByRarity(run, unowned, config.shop.packOfferCount, undefined, weightsOverride)
     for (const c of distinctCharms) {
       const charmTag = rollCharmTag(run, config)
       options.push({
@@ -482,6 +592,23 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
         defId: c.id,
         label: c.name,
         ...(charmTag ? { charmTag } : {})
+      })
+    }
+  } else if (pack.packKind === 'general_tricks' || pack.packKind === 'big_tricks' || pack.packKind === 'upgrade_tricks') {
+    const allTricks = Array.from(trickRegistry.values())
+    const pool = pack.packKind === 'general_tricks'
+      ? allTricks.filter(t => t.trickGroup === 'utility')
+      : pack.packKind === 'upgrade_tricks'
+        ? allTricks.filter(t => t.trickGroup === 'material_imbue' || t.trickGroup === 'engraving_imbue')
+        : allTricks
+    const count = pack.packKind === 'general_tricks' ? 2 : pack.packKind === 'big_tricks' ? 4 : 3
+    const distinctTricks = pickDistinctByRarity(run, pool, count)
+    for (const t of distinctTricks) {
+      options.push({
+        uid: createUid(run, 'popt'),
+        kind: 'trick',
+        defId: t.id,
+        label: t.name
       })
     }
   }
@@ -553,7 +680,11 @@ export function pickPackOption(
     const def = getBeaconDef(opt.defId)
     if (!def) return { ok: false, error: 'Unknown beacon' }
     const hasEmpty = LINE_ORDER.some(l => run.beacons[l] === null)
-    if (!hasEmpty) {
+    const hasUpgradeTarget = LINE_ORDER.some(l => {
+      const b = run.beacons[l]
+      return b !== null && b.defId === def.id && !isBeaconMaxed(b, def)
+    })
+    if (!hasEmpty && !hasUpgradeTarget) {
       return { ok: false, error: 'All Beacon slots full — sell a Beacon first' }
     }
     if (!target?.targetBeaconLine) {
@@ -563,15 +694,23 @@ export function pickPackOption(
       run.phase = 'SHOP'
       return { ok: true }
     }
-    if (run.beacons[target.targetBeaconLine] !== null) {
-      return { ok: false, error: 'Target Beacon slot is occupied — sell it first' }
-    }
-    run.beacons[target.targetBeaconLine] = {
-      uid: createUid(run, 'beacon'),
-      defId: def.id,
-      paidCost: def.cost,
-      ...(opt.beaconTag ? { beaconTag: opt.beaconTag } : {}),
-      runtime: def.initRuntime ? def.initRuntime() : {}
+    const existing = run.beacons[target.targetBeaconLine]
+    if (existing !== null) {
+      if (existing.defId === def.id && !isBeaconMaxed(existing, def)) {
+        addBeaconUpgradeStep(existing, def)
+      } else {
+        return { ok: false, error: 'Target Beacon slot is occupied — sell it first' }
+      }
+    } else {
+      run.beacons[target.targetBeaconLine] = {
+        uid: createUid(run, 'beacon'),
+        defId: def.id,
+        level: 1,
+        upgradeProgress: 0,
+        paidCost: def.cost,
+        ...(opt.beaconTag ? { beaconTag: opt.beaconTag } : {}),
+        runtime: def.initRuntime ? def.initRuntime() : {}
+      }
     }
   } else if (opt.kind === 'charm') {
     if (run.charms.length >= config.charmCap) {
@@ -586,6 +725,18 @@ export function pickPackOption(
       paidCost: effectivePaid,
       ...(opt.charmTag ? { charmTag: opt.charmTag } : {}),
       runtime: def.initRuntime ? def.initRuntime() : {}
+    })
+  } else if (opt.kind === 'trick') {
+    if (run.tricks.length >= config.trickCap) {
+      return { ok: false, error: 'Trick slots full' }
+    }
+    const def = getTrickDef(opt.defId)
+    if (!def) return { ok: false, error: 'Unknown trick' }
+    run.tricks.push({
+      uid: createUid(run, 'trick'),
+      defId: def.id,
+      paidCost: def.cost,
+      runtime: {}
     })
   }
 
@@ -646,15 +797,29 @@ export function installPendingBeacon(run: RunState, lineId: LineId): { ok: boole
   if (run.phase !== 'SHOP' || !run.shop?.pendingBeaconDefId) {
     return { ok: false, error: 'No pending beacon to install' }
   }
-  if (run.beacons[lineId] !== null) {
-    return { ok: false, error: 'Beacons cannot overwrite existing Beacons. Sell one first.' }
-  }
   const def = getBeaconDef(run.shop.pendingBeaconDefId)
   if (!def) return { ok: false, error: 'Unknown beacon' }
+  const existing = run.beacons[lineId]
+  if (existing !== null) {
+    if (existing.defId === def.id && !isBeaconMaxed(existing, def)) {
+      if (!areBeaconTagsMergeCompatible(existing.beaconTag, run.shop.pendingBeaconTag)) {
+        return { ok: false, error: 'Fragile and Anchoring Beacons cannot be merged' }
+      }
+      addBeaconUpgradeStep(existing, def)
+      const mergedTag = resolveMergedBeaconTag(existing.beaconTag, run.shop.pendingBeaconTag)
+      if (mergedTag) existing.beaconTag = mergedTag
+      run.shop.pendingBeaconDefId = null
+      run.shop.pendingBeaconTag = null
+      return { ok: true }
+    }
+    return { ok: false, error: 'Beacons cannot overwrite different Beacons. Sell one first.' }
+  }
   const beaconTag = run.shop.pendingBeaconTag ?? undefined
   run.beacons[lineId] = {
     uid: createUid(run, 'beacon'),
     defId: def.id,
+    level: 1,
+    upgradeProgress: 0,
     paidCost: def.cost,
     ...(beaconTag ? { beaconTag } : {}),
     runtime: def.initRuntime ? def.initRuntime() : {}

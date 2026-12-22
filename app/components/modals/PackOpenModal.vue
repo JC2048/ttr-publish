@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { animate } from 'animejs'
 import { computed, ref } from 'vue'
-import { buildPieceTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
-import { getBeaconDef, getCharmDef, getTileDef } from '~/engine/factories'
+import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
+import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
 import type { PackOption, VisualToken } from '~/engine/types'
 import { useRunStore } from '~/stores/useRunStore'
 
@@ -23,7 +23,8 @@ function optionMeta(opt: PackOption): {
   description: string
   sections?: TooltipSection[]
   visual: VisualToken
-  iconKind: 'piece' | 'volatile' | 'tile' | 'beacon' | 'charm'
+  iconKind: 'piece' | 'volatile' | 'tile' | 'beacon' | 'charm' | 'trick'
+  plainRect?: boolean
 } {
   if (opt.kind === 'tile') {
     const def = getTileDef(opt.defId)
@@ -53,6 +54,24 @@ function optionMeta(opt: PackOption): {
       description: def?.description ?? '',
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'charm'
+    }
+  }
+  if (opt.kind === 'trick') {
+    const def = getTrickDef(opt.defId)
+    if (def) {
+      const tip = buildTrickTooltip(def)
+      return {
+        ...tip,
+        iconKind: 'trick',
+        plainRect: def.trickGroup === 'material_imbue'
+      }
+    }
+    return {
+      name: opt.label,
+      category: 'Trick',
+      description: '',
+      visual: fallbackVisual,
+      iconKind: 'trick'
     }
   }
   if (opt.piece) {
@@ -93,11 +112,11 @@ function onSelectOption(opt: PackOption) {
 
 <template>
   <div v-if="openPack" class="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm">
-    <div class="w-[560px] rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl flex flex-col gap-5">
-      <div class="flex items-center justify-between">
+    <div class="min-w-[560px] max-w-[820px] rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl flex flex-col gap-5">
+      <div class="flex items-center justify-between gap-4">
         <div>
           <div class="text-xs font-bold uppercase tracking-wider text-sky-400 capitalize">
-            {{ openPack.packKind }} Pack
+            {{ openPack.packKind.replace(/_/g, ' ') }} Pack
           </div>
           <h2 class="text-xl font-black text-slate-50">
             Choose 1 Option
@@ -109,7 +128,7 @@ function onSelectOption(opt: PackOption) {
       </div>
 
       <!-- Option Selection -->
-      <div class="flex justify-center gap-7 py-4">
+      <div class="flex justify-center flex-wrap gap-6 py-4">
         <div
           v-for="opt in openPack.options"
           :key="opt.uid"
@@ -126,6 +145,7 @@ function onSelectOption(opt: PackOption) {
             :description="optionMeta(opt).description"
             :sections="optionMeta(opt).sections"
             :volatile="opt.kind === 'volatile_piece'"
+            :plain-rect="optionMeta(opt).plainRect"
             :item-tag="opt.charmTag ?? opt.beaconTag"
             size="lg"
           />
@@ -135,10 +155,6 @@ function onSelectOption(opt: PackOption) {
             class="ttr-transform-flash pointer-events-none absolute -inset-2 rounded-2xl bg-gradient-to-tr from-sky-400/35 via-amber-200/50 to-white/40"
           />
         </div>
-      </div>
-
-      <div v-if="runStore.lastError" class="text-xs text-center font-semibold text-rose-400">
-        {{ runStore.lastError }}
       </div>
     </div>
   </div>

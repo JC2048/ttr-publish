@@ -1,9 +1,11 @@
 import type { GameConfig } from './config'
 import type {
+  BeaconCategory,
   CellIndex,
   CombatState,
   CompletedLine,
   EngravingId,
+  FocalTileInfo,
   GameEvent,
   JsonRecord,
   LineId,
@@ -32,6 +34,7 @@ export interface ScorePieceCtx extends HookBaseCtx {
   cell: CellIndex
   piece: PieceInstance
   hasGuidingStar: boolean
+  guidingStarRolls: number
   isCompletingPiece: boolean
   addBase: (amount: number, source: string) => void
   addMult: (amount: number, source: string) => void
@@ -157,6 +160,7 @@ export interface TileDef {
 export interface BeaconDef {
   id: string
   name: string
+  beaconCategory: BeaconCategory
   category: string
   description: string
   rarity: Rarity
@@ -164,13 +168,17 @@ export interface BeaconDef {
   copyable: boolean
   isMechanic?: boolean
   grantsGuidingStar?: boolean
+  usesCharge?: boolean
   visual: VisualToken
   initRuntime?: () => JsonRecord
-  getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
-  getSpeedModifiers?: (state: CombatState, lineId: LineId, item: OwnedItemState) => { playerSpeed?: number; enemySpeed?: number }
-  onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState) => void
-  onEnemyPlaced?: (ctx: EnemyPlacedCtx, lineId: LineId, item: OwnedItemState) => void
-  onPostClear?: (ctx: LineClearedCtx, lineId: LineId, item: OwnedItemState) => void
+  getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState, effectiveLevel: number) => number
+  getSpeedModifiers?: (state: CombatState, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => { playerSpeed?: number; enemySpeed?: number }
+  onPiecePlaced?: (ctx: PiecePlacedCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
+  onScorePiece?: (ctx: ScorePieceCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
+  onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState, effectiveLevel: number) => void
+  onEnemyPlaced?: (ctx: EnemyPlacedCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
+  onPostClear?: (ctx: LineClearedCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
+  onBoardWipe?: (ctx: BoardWipeCtx, lineId: LineId, item: OwnedItemState, effectiveLevel: number) => void
   getLiveBadge?: (item: OwnedItemState) => string | undefined
 }
 
@@ -195,6 +203,10 @@ export interface CharmDef {
   firstEngravingRetrigger?: boolean
   jadeGrowthMult?: number
   clearJadeBonusMult?: number
+  chargeCapBonus?: number
+  allowsOverchargeMult?: number
+  signalRegistryBoost?: boolean
+  usesCharge?: boolean
   visual: VisualToken
   initRuntime?: () => JsonRecord
   getSellValue?: (item: OwnedItemState, config: GameConfig) => number
@@ -213,6 +225,11 @@ export interface CharmDef {
   onScoreLine?: (ctx: ScoreLineCtx, item: OwnedItemState) => void
   onScoringSession?: (ctx: ScoreSessionCtx, item: OwnedItemState) => void
   onScorePiece?: (ctx: ScorePieceCtx, item: OwnedItemState) => void
+  onBeaconTriggered?: (ctx: ScoreLineCtx, beaconItem: OwnedItemState, beaconDef: BeaconDef, effectiveLevel: number, charmItem: OwnedItemState) => void
+  onFocalTriggered?: (ctx: ScoreLineCtx, focal: FocalTileInfo, charmItem: OwnedItemState) => void
+  onChargeSpent?: (ctx: HookBaseCtx, amount: number, duringScoring: boolean, charmItem: OwnedItemState) => void
+  onActionAdvance?: (ctx: HookBaseCtx, charmItem: OwnedItemState) => void
+  onFortuneBeaconCoins?: (ctx: HookBaseCtx, coinsGained: number, charmItem: OwnedItemState) => void
   getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
   onVolatileScoredClear?: (ctx: PieceClearedCtx, item: OwnedItemState) => void
   onBoardWipe?: (ctx: BoardWipeCtx, item: OwnedItemState) => void

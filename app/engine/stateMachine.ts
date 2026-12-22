@@ -117,6 +117,7 @@ export function createNewRun(seed: number, difficultyTier = 0): RunState {
     bossSchedule: {},
     chaoticGridKeyMap: [],
     momentumBank: 0,
+    bankedFreeRerolls: 0,
     wholesaleDiscounts: 0,
     wholesaleBonusSlots: 0,
     bestSingleHit: 0,

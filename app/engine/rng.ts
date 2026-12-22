@@ -39,6 +39,7 @@ export function rollChance(
   opts: {
     isHazard?: boolean
     hasGuidingStar?: boolean
+    guidingStarRolls?: number
     rabbitsFootMode?: 'positive_reroll' | 'prevent_hazard'
   } = {}
 ): boolean {
@@ -59,19 +60,24 @@ export function rollChance(
 
   const prob = Math.min(1, Math.max(0, num / denominator))
   const rollOnce = () => nextFloat(rngState) < prob
-  let success = opts.hasGuidingStar && !opts.isHazard
-    ? (rollOnce() || rollOnce())
-    : rollOnce()
+  const friendlyRolls = opts.isHazard
+    ? 1
+    : Math.max(1, opts.guidingStarRolls ?? (opts.hasGuidingStar ? 2 : 1))
+  const rollFriendly = () => {
+    let hit = false
+    for (let i = 0; i < friendlyRolls; i++) {
+      if (rollOnce()) hit = true
+    }
+    return hit
+  }
+  let success = rollFriendly()
 
   // Rabbit's Foot (hidden): 25% chance to reroll failed Fated/Destined/Roulette rolls
   // and take the better result, or 25% chance to prevent a Glass shatter roll.
   if (hasRabbitsFoot) {
     if (opts.rabbitsFootMode === 'positive_reroll' && !success) {
       if (nextFloat(rngState) < 0.25) {
-        const second = opts.hasGuidingStar && !opts.isHazard
-          ? (rollOnce() || rollOnce())
-          : rollOnce()
-        success = second
+        success = rollFriendly()
       }
     } else if (opts.rabbitsFootMode === 'prevent_hazard' && success) {
       if (nextFloat(rngState) < 0.25) {

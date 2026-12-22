@@ -1,10 +1,14 @@
 import type { GameConfig } from './config'
+import { advancePlayerGauge } from './actionGauge'
 import {
   addCoins,
+  computeFocalTileForCell,
   getConnectedCopperTileCells,
+  getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
   getEffectiveMaterial,
   hasActiveCharm,
+  isChargeGainingBeacon,
   isCharmActive,
   isPlainPiece
 } from './effects'
@@ -40,21 +44,14 @@ const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   'resonant',
   'fated',
   'swift',
-  'chilling'
-] as const
-
-/**
- * Clockwise perimeter order around the visual 3x3 board for Passing Torch.
- */
-export const BEACON_CLOCKWISE_ORDER: readonly LineId[] = [
-  'D0', 'C0', 'C1', 'C2', 'D1', 'R2', 'R1', 'R0'
+  'chilling',
+  'empowering',
+  'crowning'
 ] as const
 
 export interface ResolvedCopySnapshots {
   /** Charm index -> resolved target Charm owned state (null if cycle or blacklisted/non-copyable). */
   charmCopies: Map<number, OwnedItemState | null>
-  /** Beacon lineId -> resolved target Beacon owned state (null if cycle or non-copyable). */
-  beaconCopies: Map<LineId, OwnedItemState | null>
 }
 
 export function resolveCopySnapshots(state: CombatState): ResolvedCopySnapshots {
@@ -91,38 +88,7 @@ export function resolveCopySnapshots(state: CombatState): ResolvedCopySnapshots 
     charmCopies.set(i, resolved)
   }
 
-  const beaconCopies = new Map<LineId, OwnedItemState | null>()
-  for (const lineId of LINE_ORDER) {
-    const beacon = state.beacons[lineId]
-    if (!beacon || beacon.defId !== 'passing_torch') continue
-    const startIdx = BEACON_CLOCKWISE_ORDER.indexOf(lineId)
-    const visited = new Set<number>([startIdx])
-    let cursor = (startIdx + 1) % BEACON_CLOCKWISE_ORDER.length
-    let resolved: OwnedItemState | null = null
-    while (!visited.has(cursor)) {
-      visited.add(cursor)
-      const targetLineId = BEACON_CLOCKWISE_ORDER[cursor]!
-      const target = state.beacons[targetLineId]
-      if (!target) {
-        resolved = null
-        break
-      }
-      if (target.defId === 'passing_torch') {
-        cursor = (cursor + 1) % BEACON_CLOCKWISE_ORDER.length
-        continue
-      }
-      const def = getBeaconDef(target.defId)
-      if (!def || !def.copyable) {
-        resolved = null
-        break
-      }
-      resolved = target
-      break
-    }
-    beaconCopies.set(lineId, resolved)
-  }
-
-  return { charmCopies, beaconCopies }
+  return { charmCopies }
 }
 
 export interface LineScoreResult {
@@ -239,13 +205,27 @@ export function scoreCompletedLine(opts: {
   }
 
   const watchedBeacon = line.beaconLineId ? state.beacons[line.beaconLineId] : null
-  const copiedBeacon = line.beaconLineId ? snapshots.beaconCopies.get(line.beaconLineId) ?? null : null
-  const hasGuidingStar = Boolean(
-    (watchedBeacon && getBeaconDef(watchedBeacon.defId)?.grantsGuidingStar)
-    || (copiedBeacon && getBeaconDef(copiedBeacon.defId)?.grantsGuidingStar)
-  )
+  const watchedBeaconDef = watchedBeacon ? getBeaconDef(watchedBeacon.defId) : undefined
 
+  // Crowning check (non-stacking): if finishing piece has Crowning engraving, all Beacons in this scoring instance act as +1 Level.
+  if (
+    state.lastPlacedCell !== null
+    && linePieces.some(lp => lp.cell === state.lastPlacedCell && lp.piece.engraving === 'crowning')
+  ) {
+    state.crowningActiveThisSession = true
+  }
+
+  const watchedEffLevel = watchedBeacon && watchedBeaconDef
+    ? getEffectiveBeaconLevel(watchedBeacon, watchedBeaconDef, state.crowningActiveThisSession)
+    : 1
+  const guidingStarRolls = watchedBeacon && watchedBeaconDef?.grantsGuidingStar
+    ? ([2, 3, 4, 5][Math.max(0, Math.min(3, watchedEffLevel - 1))] ?? 2)
+    : 1
+  const hasGuidingStar = guidingStarRolls > 1
+
+  const allPlain = linePieces.every(lp => isPlainPiece(lp.piece))
   const effectiveBossRule = getEffectiveBossRuleId(state)
+  const silencerBlocks = effectiveBossRule === 'silencer' && allPlain
   const bossDef = getBossRuleDef(effectiveBossRule)
   const isEclipse = Boolean(bossDef?.disablesExternalRetriggers)
   const eclipseInternalCap = bossDef?.internalRetriggerCap ?? Infinity
@@ -278,17 +258,8 @@ export function scoreCompletedLine(opts: {
     // The Eclipse disables all external retriggers.
     let externalRetriggers = 0
     if (!isEclipse) {
-      if (watchedBeacon) {
-        const bDef = getBeaconDef(watchedBeacon.defId)
-        if (bDef?.getExternalRetriggerCount) {
-          externalRetriggers += bDef.getExternalRetriggerCount(line, cell, idx, watchedBeacon, state)
-        }
-      }
-      if (copiedBeacon) {
-        const cbDef = getBeaconDef(copiedBeacon.defId)
-        if (cbDef?.getExternalRetriggerCount) {
-          externalRetriggers += cbDef.getExternalRetriggerCount(line, cell, idx, copiedBeacon, state)
-        }
+      if (watchedBeacon && watchedBeaconDef?.getExternalRetriggerCount && !silencerBlocks) {
+        externalRetriggers += watchedBeaconDef.getExternalRetriggerCount(line, cell, idx, watchedBeacon, state, watchedEffLevel)
       }
       for (let cIdx = 0; cIdx < state.charms.length; cIdx++) {
         const charm = state.charms[cIdx]!
@@ -335,6 +306,7 @@ export function scoreCompletedLine(opts: {
           cell,
           piece,
           hasGuidingStar,
+          guidingStarRolls,
           isCompletingPiece,
           addBase: (amt, src) => addBase(amt, src, cell, { targetKind: kind, cell }),
           addMult: (amt, src) => addMult(amt, src, cell, { targetKind: kind, cell }),
@@ -408,6 +380,11 @@ export function scoreCompletedLine(opts: {
         }
         const volDef = getPieceUpgrade(piece.volatileTrait)
         volDef?.onScore?.(pCtx)
+
+        // V8 Per-piece Beacon hooks (Ember Sconce, Arc Spire)
+        if (watchedBeacon && watchedBeaconDef?.onScorePiece && line.beaconLineId && !silencerBlocks) {
+          watchedBeaconDef.onScorePiece(pCtx, line.beaconLineId, watchedBeacon, watchedEffLevel)
+        }
 
         // V6 Per-piece Charm hooks (e.g. Forged Shield, Midas Ring, Copper Coil, Patina Coin, Volcanic Shard, Chisel Kit, Runic Tablet)
         for (let cIdx = 0; cIdx < state.charms.length; cIdx++) {
@@ -525,32 +502,131 @@ export function scoreCompletedLine(opts: {
   // Track Beacons triggered during this line score for Fragile 1-in-5 hazardous break checks.
   const triggeredBeaconLines = new Set<LineId>()
 
-  // 2. Watched Beacon (+ Passing Torch snapshot). Respect Silencer boss rule for all-plain lines.
-  const allPlain = linePieces.every(lp => isPlainPiece(lp.piece))
-  const silencerBlocks = effectiveBossRule === 'silencer' && allPlain
-  if (watchedBeacon && line.beaconLineId && !silencerBlocks) {
-    triggeredBeaconLines.add(line.beaconLineId)
-    const bTarget: StepTarget = { targetKind: 'beacon', lineId: line.beaconLineId }
-    const bDef = getBeaconDef(watchedBeacon.defId)
-    bDef?.onScoreLine?.(makeLineCtx(bTarget), watchedBeacon)
-    if (copiedBeacon) {
-      const cbDef = getBeaconDef(copiedBeacon.defId)
-      cbDef?.onScoreLine?.(makeLineCtx(bTarget), copiedBeacon)
-      // Find Passing Torch's resolved target lineId for Fragile break check
-      const startIdx = BEACON_CLOCKWISE_ORDER.indexOf(line.beaconLineId)
-      for (let step = 1; step < BEACON_CLOCKWISE_ORDER.length; step++) {
-        const candidateLine = BEACON_CLOCKWISE_ORDER[(startIdx + step) % BEACON_CLOCKWISE_ORDER.length]!
-        if (state.beacons[candidateLine]?.uid === copiedBeacon.uid) {
-          triggeredBeaconLines.add(candidateLine)
-          break
+  // 1b. Focal Tiles (fires right after Per-Piece/Tiles and right before Watched Beacon).
+  // Radiant/Vanguard apply per completed line through the Focal cell.
+  // Kinetic/Fortune trigger once per scoring session per Focal cell.
+  let extraRadiantBeaconTriggers = 0
+  for (const { cell, piece } of linePieces) {
+    const canTriggerFocal = cell === state.lastPlacedCell || piece.engraving === 'focusing'
+    if (!canTriggerFocal) continue
+    const focal = computeFocalTileForCell(state.beacons, cell, rngState)
+    if (!focal) continue
+    const focalTarget: StepTarget = { targetKind: 'tile', cell }
+    const fCtx = makeLineCtx(focalTarget)
+    const isOncePerSession = focal.category === 'kinetic' || focal.category === 'fortune'
+    const alreadyFiredSession = state.focalTriggeredCellsThisSession.includes(cell)
+
+    if (!isOncePerSession || !alreadyFiredSession) {
+      if (isOncePerSession) {
+        state.focalTriggeredCellsThisSession.push(cell)
+      }
+      events.push({ type: 'FOCAL_TRIGGERED', cell, category: focal.category, level: focal.level })
+      if (focal.category === 'radiant') {
+        const mult = ([1.5, 2.0, 2.5][focal.level - 1]) ?? 1.5
+        mulMult(mult, `Radiant Focal Lv${focal.level}`, cell, focalTarget)
+      } else if (focal.category === 'vanguard') {
+        const base = ([40, 80, 160][focal.level - 1]) ?? 40
+        addBase(base, `Vanguard Focal Lv${focal.level}`, cell, focalTarget)
+      } else if (focal.category === 'kinetic') {
+        const adv = ([30, 60, 100][focal.level - 1]) ?? 30
+        advancePlayerGauge(state, adv, config, events, `Kinetic Focal Lv${focal.level}`, {
+          cell,
+          fromLineScore: true,
+          run
+        })
+      } else if (focal.category === 'fortune') {
+        const coins = ([1, 3, 6][focal.level - 1]) ?? 1
+        addCoins(state, coins, events, `Fortune Focal Lv${focal.level}`)
+      }
+
+      // Notify Focal Tile Charms (Garnet Sconce, Plumb Bob, Flywheel Ring, Gilded Compass, Focal Battery)
+      for (let i = 0; i < state.charms.length; i++) {
+        const charm = state.charms[i]!
+        if (!isCharmActive(state, charm.uid)) continue
+        if (charm.defId === 'garnet_sconce' && focal.category === 'radiant') {
+          extraRadiantBeaconTriggers += 1
+          events.push({ type: 'TRIGGER_BADGE', source: 'Garnet Sconce', label: '+1 Radiant Beacon', cell, tone: 'mult' })
+        }
+        const cDef = getCharmDef(charm.defId)
+        cDef?.onFocalTriggered?.(fCtx, focal, charm)
+        const copied = snapshots.charmCopies.get(i)
+        if (copied) {
+          getCharmDef(copied.defId)?.onFocalTriggered?.(fCtx, focal, copied)
         }
       }
     }
+  }
+
+  // Helper to run a Beacon trigger + notify onBeaconTriggered Charms (+ Pillar Pin for Vanguard)
+  const triggerBeacon = (bLineId: LineId, bItem: OwnedItemState, repeats = 1) => {
+    const bDef = getBeaconDef(bItem.defId)
+    if (!bDef) return
+    triggeredBeaconLines.add(bLineId)
+    const effLvl = getEffectiveBeaconLevel(bItem, bDef, state.crowningActiveThisSession)
+    const bTarget: StepTarget = { targetKind: 'beacon', lineId: bLineId }
+    const bCtx = makeLineCtx(bTarget)
+    const runCount = Math.max(1, repeats)
+    for (let r = 0; r < runCount; r++) {
+      bDef.onScoreLine?.(bCtx, bItem, effLvl)
+      // Reset Anvil Beacon / Siphon Flare once-until-player-scores on any player line trigger
+      if (bItem.defId === 'anvil_beacon' || bItem.defId === 'siphon_flare') {
+        bItem.runtime.usedSinceScore = false
+      }
+      // Notify Beacon Charms (Ruby Brooch, Scarlet Core, Granite Lens, Wind Vane, Tariff Stamp, Kaleidoscope)
+      for (let i = 0; i < state.charms.length; i++) {
+        const charm = state.charms[i]!
+        if (!isCharmActive(state, charm.uid)) continue
+        const cDef = getCharmDef(charm.defId)
+        cDef?.onBeaconTriggered?.(bCtx, bItem, bDef, effLvl, charm)
+        const copied = snapshots.charmCopies.get(i)
+        if (copied) {
+          getCharmDef(copied.defId)?.onBeaconTriggered?.(bCtx, bItem, bDef, effLvl, copied)
+        }
+      }
+      // Pillar Pin: On Vanguard Beacon triggered, retrigger Tiles beneath all 3 pieces 1 extra time.
+      if (bDef.beaconCategory === 'vanguard' && hasActiveCharm(state, 'pillar_pin')) {
+        events.push({ type: 'TRIGGER_BADGE', source: 'Pillar Pin', label: 'Retrigger Tiles', tone: 'count' })
+        for (const { cell, piece } of linePieces) {
+          const tileItem = state.tiles[cell]
+          const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
+          if (!tileItem || !tileDef?.onScorePiece) continue
+          const tCtx: ScorePieceCtx = {
+            run,
+            state,
+            config,
+            rngState,
+            events,
+            line,
+            cell,
+            piece,
+            hasGuidingStar,
+            guidingStarRolls,
+            isCompletingPiece: state.lastPlacedCell === cell,
+            addBase: (amt, src) => addBase(amt, src, cell, { targetKind: 'tile', cell }),
+            addMult: (amt, src) => addMult(amt, src, cell, { targetKind: 'tile', cell }),
+            mulMult: (fac, src) => mulMult(fac, src, cell, { targetKind: 'tile', cell }),
+            addFollowUp: (amt, src) => addFollowUp(amt, src, cell, { targetKind: 'tile', cell }),
+            healPlayer,
+            gainAegis,
+            triggerInternalPieceRetrigger: () => {},
+            triggerInternalTileRetrigger: () => {}
+          }
+          tileDef.onScorePiece(tCtx, tileItem)
+        }
+      }
+    }
+  }
+
+  // 2 & 2b. Collect watched Beacon + Overloading non-scoring Beacons.
+  // Always trigger charge-gaining (Voltaic) Beacons first so spenders can consume newly gained Charge.
+  const queuedBeacons: Array<{ lineId: LineId; item: OwnedItemState; repeats: number }> = []
+  if (watchedBeacon && watchedBeaconDef && line.beaconLineId && !silencerBlocks) {
+    const repeats = watchedBeaconDef.beaconCategory === 'radiant' ? 1 + extraRadiantBeaconTriggers : 1
+    queuedBeacons.push({ lineId: line.beaconLineId, item: watchedBeacon, repeats })
   } else if (watchedBeacon && silencerBlocks) {
     events.push({ type: 'BOSS_EVENT', bossRule: 'silencer', message: 'Plain line silenced Beacon' })
   }
 
-  // 2b. Overloading volatile: trigger all non-scoring Beacons watching that piece at 100% effectiveness.
   for (const { cell, piece } of linePieces) {
     const volDef = getPieceUpgrade(piece.volatileTrait)
     if (!volDef?.triggersOverloadBeacons) continue
@@ -559,24 +635,15 @@ export function scoreCompletedLine(opts: {
       if (!STANDARD_LINES[otherLineId].includes(cell)) continue
       const otherBeacon = state.beacons[otherLineId]
       if (!otherBeacon) continue
-      triggeredBeaconLines.add(otherLineId)
-      const obTarget: StepTarget = { targetKind: 'beacon', lineId: otherLineId }
-      const obDef = getBeaconDef(otherBeacon.defId)
-      obDef?.onScoreLine?.(makeLineCtx(obTarget), otherBeacon)
-      const otherCopied = snapshots.beaconCopies.get(otherLineId) ?? null
-      if (otherCopied) {
-        const ocbDef = getBeaconDef(otherCopied.defId)
-        ocbDef?.onScoreLine?.(makeLineCtx(obTarget), otherCopied)
-        const startIdx = BEACON_CLOCKWISE_ORDER.indexOf(otherLineId)
-        for (let step = 1; step < BEACON_CLOCKWISE_ORDER.length; step++) {
-          const candidateLine = BEACON_CLOCKWISE_ORDER[(startIdx + step) % BEACON_CLOCKWISE_ORDER.length]!
-          if (state.beacons[candidateLine]?.uid === otherCopied.uid) {
-            triggeredBeaconLines.add(candidateLine)
-            break
-          }
-        }
-      }
+      queuedBeacons.push({ lineId: otherLineId, item: otherBeacon, repeats: 1 })
     }
+  }
+
+  const orderedBeacons = queuedBeacons.sort(
+    (a, b) => Number(isChargeGainingBeacon(b.item)) - Number(isChargeGainingBeacon(a.item))
+  )
+  for (const qb of orderedBeacons) {
+    triggerBeacon(qb.lineId, qb.item, qb.repeats)
   }
 
   // 2c. Fragile Beacon Break Checks (V5 Rule 6B): 1-in-5 hazardous break check (Loaded Die doubles to 2-in-5).

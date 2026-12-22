@@ -5,6 +5,7 @@ import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getEffectiveSpeeds, predictNextActors } from '~/engine/actionGauge'
 import { formatHp } from '~/engine/config'
+import { getBaseChargeCap, getMaxChargeCap, hasChargeRelatedGear } from '~/engine/effects'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
 
@@ -30,8 +31,14 @@ const displayedAegis = computed(() => Math.min(2, playbackStore.displayAegis ?? 
 const playerGauge = computed(() => Math.round(playbackStore.displayPlayerGauge ?? combat.value?.playerGauge ?? 0))
 const enemyGauge = computed(() => Math.round(playbackStore.displayEnemyGauge ?? combat.value?.enemyGauge ?? 0))
 const speeds = computed(() =>
-  combat.value ? getEffectiveSpeeds(combat.value) : { playerSpeed: 100, enemySpeed: 50 }
+  combat.value ? getEffectiveSpeeds(combat.value, runStore.effectiveConfig.globalEnemySlowCap) : { playerSpeed: 100, enemySpeed: 50, enemySlowPct: 0 }
 )
+const showChargeGauge = computed(() => hasChargeRelatedGear(runStore.run))
+const chargeValue = computed(() => combat.value?.charge ?? 0)
+const chargeBaseCap = computed(() => combat.value ? getBaseChargeCap(combat.value, runStore.effectiveConfig) : runStore.effectiveConfig.baseChargeCap)
+const chargeMaxCap = computed(() => combat.value ? getMaxChargeCap(combat.value, runStore.effectiveConfig) : chargeBaseCap.value)
+const chargePercent = computed(() => Math.max(0, Math.min(100, (chargeValue.value / Math.max(1, chargeBaseCap.value)) * 100)))
+const isOvercharged = computed(() => chargeValue.value > chargeBaseCap.value)
 const next3 = computed(() =>
   combat.value ? predictNextActors(combat.value, 3) : (['player', 'player', 'enemy'] as const)
 )
@@ -79,6 +86,16 @@ const playerStatuses = computed<StatusBadge[]>(() => {
       description: 'Coin gains and permanent run growth are disabled for the rest of this fight.'
     })
   }
+  if ((c.playerSpeedSurgeRemaining ?? 0) > 0) {
+    list.push({
+      id: 'surge',
+      icon: 'i-material-symbols-fast-forward',
+      colorClass: 'text-sky-300',
+      bgClass: 'bg-sky-950/80 border-sky-400/60',
+      title: '5× Speed Surge',
+      description: `Player ticks at {count:5×} speed for {count:${Math.round(c.playerSpeedSurgeRemaining)}%} remaining gauge distance.`
+    })
+  }
   return list
 })
 
@@ -95,6 +112,17 @@ const enemyStatuses = computed<StatusBadge[]>(() => {
       bgClass: 'bg-cyan-950/80 border-cyan-400/60',
       title: `Chilled (-${pct}%)`,
       description: `Enemy Speed reduced by {dmg:${pct}%} until its next action.`
+    })
+  }
+  if ((c.enemySlowPctUntilNextMove ?? 0) > 0) {
+    const pct = Math.round(c.enemySlowPctUntilNextMove * 100)
+    list.push({
+      id: 'pct_slow',
+      icon: 'i-material-symbols-flash-on',
+      colorClass: 'text-np-rokusyoh',
+      bgClass: 'bg-np-onando/80 border-np-rokusyoh/70',
+      title: `Slowed (-${pct}%)`,
+      description: `Enemy Speed reduced by {dmg:${pct}%} until its next move (global cap {dmg:-80%}).`
     })
   }
   if (c.enemySlowActionsRemaining > 0) {
@@ -119,6 +147,14 @@ const enemyStatuses = computed<StatusBadge[]>(() => {
   }
   return list
 })
+
+function inspectCharge() {
+  hoverInspector.inspectInfo(
+    isOvercharged.value ? 'Charge (Overcharged)' : 'Charge',
+    `Current global Charge: {chance:${chargeValue.value} / ${chargeBaseCap.value}}${chargeMaxCap.value > chargeBaseCap.value ? ` (overcharge max ${chargeMaxCap.value})` : ''}. Holds at cap and resets to {count:0} each combat.`,
+    'Global Resource'
+  )
+}
 
 function inspectWipe() {
   const w = runStore.wipePreview
@@ -185,52 +221,83 @@ onBeforeUnmount(() => {
 
 <template>
   <aside ref="rootRef" class="w-56 shrink-0 flex flex-col gap-2.5 items-stretch">
-    <!-- Player HP Gauge (with Aegis Cyan Barrier & Stacking Shields) + Compact Wipe Badge -->
-    <div class="flex items-stretch gap-2">
-      <div
-        ref="hpBoxRef"
-        class="flex-1 rounded-xl border px-3 py-2 transition-all duration-300"
-        :class="displayedAegis > 0
-          ? 'border-cyan-400 bg-cyan-950/30 ring-2 ring-cyan-400/50 shadow-[0_0_16px_rgba(34,211,238,0.35)]'
-          : 'border-emerald-500/40 bg-emerald-950/25'"
-      >
-        <div class="flex items-center justify-between mb-1">
-          <div class="flex items-center gap-1.5">
-            <!-- Heart when no Aegis; 1 or 2 stacking cyan shields when Aegis active -->
-            <div v-if="displayedAegis > 0" class="relative flex items-center h-4 w-5">
-              <UIcon name="i-material-symbols-shield" class="text-base text-cyan-300 drop-shadow" />
-              <UIcon
-                v-if="displayedAegis >= 2"
-                name="i-material-symbols-shield"
-                class="absolute left-1.5 top-0 text-base text-cyan-200 drop-shadow"
-              />
-            </div>
-            <UIcon v-else name="i-material-symbols-favorite" class="text-rose-500 text-sm" />
-            <span class="text-[10px] font-bold uppercase" :class="displayedAegis > 0 ? 'text-cyan-200' : 'text-emerald-300/80'">
-              HP
-            </span>
+    <!-- Player HP Gauge (with Aegis Cyan Barrier & Stacking Shields) -->
+    <div
+      ref="hpBoxRef"
+      class="w-full rounded-xl border px-3 py-2 transition-all duration-300"
+      :class="displayedAegis > 0
+        ? 'border-cyan-400 bg-cyan-950/30 ring-2 ring-cyan-400/50 shadow-[0_0_16px_rgba(34,211,238,0.35)]'
+        : 'border-emerald-500/40 bg-emerald-950/25'"
+    >
+      <div class="flex items-center justify-between mb-1">
+        <div class="flex items-center gap-1.5">
+          <div v-if="displayedAegis > 0" class="relative flex items-center h-4 w-5">
+            <UIcon name="i-material-symbols-shield" class="text-base text-cyan-300 drop-shadow" />
+            <UIcon
+              v-if="displayedAegis >= 2"
+              name="i-material-symbols-shield"
+              class="absolute left-1.5 top-0 text-base text-cyan-200 drop-shadow"
+            />
           </div>
-          <span class="text-xs font-black tabular-nums" :class="displayedAegis > 0 ? 'text-cyan-200' : 'text-emerald-400'">
-            {{ displayedPlayerHp }} / {{ playerMaxHp }}
+          <UIcon v-else name="i-material-symbols-favorite" class="text-rose-500 text-sm" />
+          <span class="text-[10px] font-bold uppercase" :class="displayedAegis > 0 ? 'text-cyan-200' : 'text-emerald-300/80'">
+            HP
           </span>
         </div>
-        <div class="h-2 w-full rounded-full bg-slate-900 overflow-hidden border border-slate-700/70">
+        <span class="text-xs font-black tabular-nums" :class="displayedAegis > 0 ? 'text-cyan-200' : 'text-emerald-400'">
+          {{ displayedPlayerHp }} / {{ playerMaxHp }}
+        </span>
+      </div>
+      <div class="h-2 w-full rounded-full bg-slate-900 overflow-hidden border border-slate-700/70">
+        <div
+          class="h-full rounded-full transition-all duration-300"
+          :class="displayedAegis > 0 ? 'bg-gradient-to-r from-cyan-400 to-emerald-400' : 'bg-emerald-400'"
+          :style="{ width: `${hpPercent}%` }"
+        />
+      </div>
+    </div>
+
+    <!-- Charge Gauge (conditional) + Board Wipe Badge on the same row -->
+    <div v-if="showChargeGauge || runStore.wipePreview" class="flex items-stretch gap-2">
+      <div
+        v-if="showChargeGauge"
+        class="flex-1 rounded-xl border px-3 py-1.5 cursor-help transition-colors"
+        :class="isOvercharged
+          ? 'border-fuchsia-400 bg-np-tetsukon/90 shadow-[0_0_12px_rgba(232,121,249,0.35)]'
+          : 'border-np-fuji/70 bg-np-tetsukon/60'"
+        @pointerenter="inspectCharge"
+        @pointerleave="hoverInspector.clearInspected()"
+      >
+        <div class="flex items-center justify-between mb-1">
+          <div class="flex items-center gap-1">
+            <UIcon name="i-material-symbols-bolt" class="text-xs text-np-fuji" />
+            <span class="text-[10px] font-bold uppercase text-np-fuji">
+              {{ isOvercharged ? 'Overcharge' : 'Charge' }}
+            </span>
+          </div>
+          <span class="text-xs font-black tabular-nums" :class="isOvercharged ? 'text-fuchsia-300' : 'text-purple-200'">
+            {{ chargeValue }} / {{ chargeBaseCap }}
+          </span>
+        </div>
+        <div class="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden border border-slate-700/70">
           <div
             class="h-full rounded-full transition-all duration-300"
-            :class="displayedAegis > 0 ? 'bg-gradient-to-r from-cyan-400 to-emerald-400' : 'bg-emerald-400'"
-            :style="{ width: `${hpPercent}%` }"
+            :class="isOvercharged ? 'bg-gradient-to-r from-np-fuji to-fuchsia-400' : 'bg-np-fuji'"
+            :style="{ width: `${chargePercent}%` }"
           />
         </div>
       </div>
 
-      <!-- Compact Wipe Badge (shows next wipe number; hover for full damage breakdown) -->
+      <!-- Compact Wipe Badge (same row as Charge Gauge) -->
       <div
         v-if="runStore.wipePreview"
-        class="shrink-0 w-11 rounded-xl border border-orange-500/50 bg-orange-950/30 flex flex-col items-center justify-center cursor-help hover:border-orange-400 transition-colors"
+        class="shrink-0 rounded-xl border border-orange-500/50 bg-orange-950/30 flex items-center justify-center gap-1 cursor-help hover:border-orange-400 transition-colors"
+        :class="showChargeGauge ? 'w-12 flex-col' : 'flex-1 py-1.5 px-3'"
         @pointerenter="inspectWipe"
         @pointerleave="hoverInspector.clearInspected()"
       >
         <UIcon name="i-material-symbols-warning" class="text-xs text-orange-400" />
+        <span v-if="!showChargeGauge" class="text-[10px] font-bold uppercase text-orange-300/80">Wipe</span>
         <span class="text-sm font-black text-orange-300 leading-none tabular-nums">
           {{ runStore.wipePreview.nextWipeNumber }}
         </span>
@@ -364,20 +431,6 @@ onBeforeUnmount(() => {
       >
         Skip
       </UButton>
-    </div>
-
-    <div
-      v-if="interaction.activeTrickUid.value"
-      class="rounded-lg border border-violet-400/60 bg-violet-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-violet-200 text-center"
-    >
-      Pick Target
-      <button
-        type="button"
-        class="block mx-auto mt-0.5 text-[10px] text-violet-400 underline"
-        @click="interaction.cancelTrick()"
-      >
-        Cancel
-      </button>
     </div>
   </aside>
 </template>

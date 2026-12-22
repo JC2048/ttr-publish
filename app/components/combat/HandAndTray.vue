@@ -2,6 +2,7 @@
 import { animate, createScope, spring } from 'animejs'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
+import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { buildPieceTooltip, buildTrickTooltip } from '~/composables/usePieceTooltip'
 import { getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
@@ -18,6 +19,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   openBag: []
+  openRunInfo: []
 }>()
 
 const runStore = useRunStore()
@@ -388,15 +390,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <footer ref="rootRef" class="relative shrink-0 border-t border-slate-800/80 bg-slate-900/90 px-4 py-2 flex items-center justify-between gap-3">
+  <footer ref="rootRef" class="relative shrink-0 border-t border-slate-800/80 bg-slate-900/90 px-4 py-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
     <!-- Bottom Left: Volatile Tray (label on side, horizontally aligned) + Local Sell Box Above -->
-    <div ref="volatileTrayRef" class="relative flex items-center gap-2 min-w-[235px]">
+    <div ref="volatileTrayRef" class="relative flex items-center gap-2 justify-self-start">
       <!-- Local Sell Box directly above Volatile Tray (same position for select & drag-to-sell) -->
       <button
         v-if="activeVolatileUid"
         type="button"
         data-sell-zone="volatile"
-        class="absolute left-1/2 bottom-full -translate-x-1/2 mb-2 z-50 flex items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-1.5 text-xs font-black uppercase tracking-wider shadow-xl backdrop-blur-md transition-all cursor-pointer whitespace-nowrap"
+        class="absolute left-1/2 bottom-full -translate-x-1/2 mb-7 z-50 flex items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-1.5 text-xs font-black uppercase tracking-wider shadow-xl backdrop-blur-md transition-all cursor-pointer whitespace-nowrap"
         :class="interaction.hoveredSellZone.value === 'volatile'
           ? 'border-amber-300 bg-amber-500/35 text-amber-100 scale-105'
           : 'border-amber-400/85 bg-slate-950/95 text-amber-300 hover:bg-amber-950/80'"
@@ -434,6 +436,7 @@ onBeforeUnmount(() => {
           :description="pieceMeta(piece).description"
           :sections="pieceMeta(piece).sections"
           :live-value="pieceMeta(piece).liveValue"
+          :growth-badges="getPieceGrowthBadges(piece)"
           :volatile="true"
           :selected="interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid"
           :suppress-floating-tooltip="true"
@@ -453,8 +456,32 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- Bottom Center: 4-Piece Hand (live in Combat, random preview in Shop) + Vertically Stacked Discard & Bag -->
-    <div class="flex items-center gap-3">
+    <!-- Bottom Center: Stacked Run Info & Bag · Hand Pieces (3/4) · Discard Button -->
+    <div class="flex items-center gap-3 justify-self-center">
+      <!-- Vertically Stacked Run Info & Bag buttons -->
+      <div class="flex flex-col gap-1.5 shrink-0">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="soft"
+          icon="i-material-symbols-info"
+          class="justify-center font-bold cursor-pointer"
+          @click="emit('openRunInfo')"
+        >
+          Run Info
+        </UButton>
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="soft"
+          icon="i-material-symbols-inventory-2"
+          class="justify-center font-bold cursor-pointer"
+          @click="emit('openBag')"
+        >
+          Bag ({{ bagCount }})
+        </UButton>
+      </div>
+
       <div class="flex items-center gap-2">
         <div
           v-for="(piece, slotIdx) in handSlots"
@@ -485,6 +512,7 @@ onBeforeUnmount(() => {
               :description="pieceMeta(piece).description"
               :sections="pieceMeta(piece).sections"
               :live-value="pieceMeta(piece).liveValue"
+              :growth-badges="getPieceGrowthBadges(piece)"
               :selected="interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
               :suppress-floating-tooltip="true"
               size="lg"
@@ -503,39 +531,27 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Vertically Stacked Discard & Bag buttons -->
-      <div class="flex flex-col gap-1.5 shrink-0">
-        <UButton
-          v-if="mode === 'combat'"
-          size="xs"
-          color="warning"
-          variant="soft"
-          icon="i-material-symbols-refresh"
-          :disabled="discardsRemaining <= 0 || miserActive || (playbackStore.isPlaying && !playbackStore.allowEarlyInput) || runStore.run?.combat?.subPhase !== 'PLAYER_INPUT'"
-          class="justify-center font-bold"
-          @click="runStore.discardAllHandAction()"
-        >
-          Discard {{ discardsRemaining }}/{{ discardCap }}
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="soft"
-          icon="i-material-symbols-inventory-2"
-          class="justify-center font-bold"
-          @click="emit('openBag')"
-        >
-          Bag ({{ bagCount }})
-        </UButton>
-      </div>
+      <!-- Discard button (right of Hand pieces) -->
+      <UButton
+        v-if="mode === 'combat'"
+        size="xs"
+        color="warning"
+        variant="soft"
+        icon="i-material-symbols-refresh"
+        :disabled="discardsRemaining <= 0 || miserActive || (playbackStore.isPlaying && !playbackStore.allowEarlyInput) || runStore.run?.combat?.subPhase !== 'PLAYER_INPUT'"
+        class="shrink-0 justify-center font-bold cursor-pointer"
+        @click="runStore.discardAllHandAction()"
+      >
+        Discard {{ discardsRemaining }}/{{ discardCap }}
+      </UButton>
     </div>
 
     <!-- Bottom Right: Tricks (label on side, horizontally aligned) + Fixed-Position Use / Sell Bar Above -->
-    <div class="relative flex items-center justify-end gap-2.5 min-w-[215px]">
+    <div class="relative flex items-center justify-end gap-2.5 justify-self-end">
       <!-- Fixed 2-slot Action Bar directly above Tricks (Sell never moves even if Use is hidden!) -->
       <div
         v-if="activeTrickItem && activeTrickMeta"
-        class="absolute right-0 bottom-full mb-2 z-50 grid grid-cols-2 gap-1.5 w-44"
+        class="absolute right-0 bottom-full mb-7 z-50 grid grid-cols-2 gap-1.5 w-44"
       >
         <button
           v-if="activeTrickMeta.usable && !interaction.draggingTrick.value?.active"

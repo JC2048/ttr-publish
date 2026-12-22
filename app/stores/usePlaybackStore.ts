@@ -14,6 +14,12 @@ export interface FloatingPopup {
   className: string
 }
 
+export interface ExitingPiece {
+  id: number
+  cell: CellIndex
+  piece: PieceInstance
+}
+
 export interface LogEntry {
   id: number
   text: string
@@ -85,6 +91,7 @@ export const usePlaybackStore = defineStore('playback', () => {
   const highlightedCells = ref<CellIndex[]>([])
   const boardShaking = ref(false)
   const floatingPopups = ref<FloatingPopup[]>([])
+  const exitingPieces = ref<ExitingPiece[]>([])
   const combatLog = ref<LogEntry[]>([])
   const lastLineSummary = ref<LastLineBreakdown | null>(null)
   const activePopTarget = ref<ActivePopTarget | null>(null)
@@ -293,6 +300,7 @@ export const usePlaybackStore = defineStore('playback', () => {
   function resetCombatVisuals() {
     highlightedCells.value = []
     floatingPopups.value = []
+    exitingPieces.value = []
     combatLog.value = []
     lastLineSummary.value = null
     activePopTarget.value = null
@@ -395,6 +403,15 @@ export const usePlaybackStore = defineStore('playback', () => {
 
       case 'PIECE_CLEARED':
         if (displayGrid.value) {
+          const cleared = displayGrid.value[ev.cell]
+          if (cleared) {
+            const id = nextId++
+            exitingPieces.value.push({ id, cell: ev.cell, piece: { ...cleared } })
+            const ttl = Math.max(220, Math.round(420 / speedRate()))
+            setTimeout(() => {
+              exitingPieces.value = exitingPieces.value.filter(e => e.id !== id)
+            }, ttl)
+          }
           const next = displayGrid.value.slice()
           next[ev.cell] = null
           displayGrid.value = next
@@ -847,6 +864,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     highlightedCells,
     boardShaking,
     floatingPopups,
+    exitingPieces,
     combatLog,
     lastLineSummary,
     activePopTarget,

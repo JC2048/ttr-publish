@@ -121,10 +121,64 @@ function pushHighlightedPlain(segments: TooltipSegment[], plain: string): void {
   }
 }
 
+const FADED_STEP_CLASS = 'text-slate-500/60 font-normal'
+
+function pushLevelSplitSegments(
+  segments: TooltipSegment[],
+  rawText: string,
+  tone: SemanticTone,
+  activeLevel: number
+): boolean {
+  if (!rawText.includes(' / ')) return false
+  const parts = rawText.split(' / ')
+  if (parts.length < 2) return false
+
+  // Extract optional leading wrapper before the first value (e.g. "×(1 + ")
+  let prefix = ''
+  let firstVal = parts[0]!
+  const leadMatch = /^([×x]?\([^)]*[+\s]+)([+\-$]?\d.*)$/i.exec(firstVal)
+  if (leadMatch) {
+    prefix = leadMatch[1]!
+    firstVal = leadMatch[2]!
+  }
+
+  // Extract optional trailing unit/wrapper from the last value (e.g. " Mult", " × Charge)")
+  let suffix = ''
+  let lastVal = parts[parts.length - 1]!
+  const trailMatch = /^([+\-$]?\d[\d.,%]*)(\s+.*|\).*)$/.exec(lastVal)
+  if (trailMatch) {
+    lastVal = trailMatch[1]!
+    suffix = trailMatch[2]!
+  }
+
+  const values = parts.map((p, i) => (i === 0 ? firstVal : i === parts.length - 1 ? lastVal : p))
+  const activeIdx = Math.min(values.length - 1, Math.max(0, Math.floor(activeLevel) - 1))
+  const activeClass = TONE_CLASS_MAP[tone]
+
+  if (prefix) {
+    segments.push({ text: prefix, className: activeClass, tone })
+  }
+  values.forEach((val, idx) => {
+    if (idx > 0) {
+      segments.push({ text: ' / ', className: FADED_STEP_CLASS, tone: 'plain' })
+    }
+    segments.push({
+      text: val,
+      className: idx === activeIdx ? activeClass : FADED_STEP_CLASS,
+      tone: idx === activeIdx ? tone : 'plain'
+    })
+  })
+  if (suffix) {
+    segments.push({ text: suffix, className: activeClass, tone })
+  }
+  return true
+}
+
 export function parseSemanticTooltip(
   input: string,
   highlightKeywords = true,
-  chanceContext?: ChanceModifierContext | null
+  chanceContext?: ChanceModifierContext | null,
+  activeLevel?: number
 ): TooltipSegment[] {
   const segments: TooltipSegment[] = []
   const ctx = chanceContext === undefined ? getActiveChanceContext() : chanceContext
@@ -144,13 +198,19 @@ export function parseSemanticTooltip(
     const tone = match[1] as SemanticTone
     const rawText = match[2] ?? ''
     if (tone === 'chance') {
-      const resolved = resolveChanceDisplay(rawText, ctx, input)
-      segments.push({
-        text: resolved.text,
-        className: TONE_CLASS_MAP.chance,
-        tone,
-        wave: resolved.modified
-      })
+      if (typeof activeLevel === 'number' && pushLevelSplitSegments(segments, rawText, tone, activeLevel)) {
+        // Rendered with active level step highlighted
+      } else {
+        const resolved = resolveChanceDisplay(rawText, ctx, input)
+        segments.push({
+          text: resolved.text,
+          className: TONE_CLASS_MAP.chance,
+          tone,
+          wave: resolved.modified
+        })
+      }
+    } else if (typeof activeLevel === 'number' && pushLevelSplitSegments(segments, rawText, tone, activeLevel)) {
+      // Rendered with active level step highlighted
     } else {
       segments.push({
         text: rawText,

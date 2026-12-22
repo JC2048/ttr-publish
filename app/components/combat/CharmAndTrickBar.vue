@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
+import { getItemGrowthBadges } from '~/composables/useGrowthBadges'
 import { POLYGON_POINTS } from '~/composables/usePolygonShape'
 import { canSellCharm, getSellValueForCharm } from '~/engine/effects'
 import { getCharmDef } from '~/engine/factories'
@@ -36,6 +37,7 @@ function getCharmMeta(item: OwnedItemState) {
     description: def?.description ?? '',
     visual: def?.visual ?? fallbackVisual,
     liveValue: def?.getLiveBadge?.(item),
+    growthBadges: getItemGrowthBadges(item),
     sellValue: getSellValueForCharm(item, runStore.effectiveConfig)
   }
 }
@@ -129,6 +131,7 @@ function sellActiveCharm() {
           :category="getCharmMeta(item).category"
           :description="getCharmMeta(item).description"
           :live-value="getCharmMeta(item).liveValue"
+          :growth-badges="getCharmMeta(item).growthBadges"
           :locked="item.locked || lockedUids.includes(item.uid)"
           :selected="interaction.selectedCharmUid.value === item.uid"
           :item-tag="item.charmTag"

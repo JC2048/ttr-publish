@@ -1,19 +1,23 @@
 import type { GameConfig } from './config'
-import { getBeaconDef, getBossRuleDef, getCharmDef, type TrickDef } from './factories'
+import { getBeaconDef, getBossRuleDef, getCharmDef, type BeaconDef, type TrickDef } from './factories'
+import { pickRandom } from './rng'
 import type {
   CellIndex,
   CombatState,
   EngravingId,
+  FocalCategory,
+  FocalTileInfo,
   GameEvent,
   LineId,
   MaterialId,
   OwnedItemState,
   PieceInstance,
+  RngState,
   RunState,
   VolatileId,
   WipePreview
 } from './types'
-import { STANDARD_LINES } from './types'
+import { LINE_ORDER, STANDARD_LINES } from './types'
 
 export const VOLATILE_MATERIAL_SUBS: Partial<Record<MaterialId, MaterialId>> = {
   jade: 'clear_jade',
@@ -107,10 +111,338 @@ export function getSellValueForCharm(item: OwnedItemState, config: GameConfig): 
   return Math.max(config.economy.minSellValue, Math.floor((def?.cost ?? 2) * config.economy.sellRatio))
 }
 
+export function getBeaconLevel(item: OwnedItemState): number {
+  const lvl = item.level ?? 1
+  return Math.max(1, Math.floor(lvl))
+}
+
+export function getBeaconMaxUpgradeLevel(def: BeaconDef): number {
+  return def.beaconCategory === 'voltaic' ? 2 : 3
+}
+
+export function getBeaconMaxEffectLevel(def: BeaconDef): number {
+  return def.beaconCategory === 'voltaic' ? 3 : 4
+}
+
+export function getBeaconStepsToNextLevel(def: BeaconDef, level: number): number {
+  const maxLvl = getBeaconMaxUpgradeLevel(def)
+  if (level >= maxLvl) return 0
+  if (def.beaconCategory === 'voltaic') {
+    // Voltaic: Lv 1 -> Lv 2 requires +2 copies (total 3)
+    return 2
+  }
+  // Non-Voltaic: Lv 1 -> Lv 2 requires 1 copy; Lv 2 -> Lv 3 requires 2 copies
+  return level === 1 ? 1 : 2
+}
+
+export function getEffectiveBeaconLevel(item: OwnedItemState, def: BeaconDef, crowned = false): number {
+  const base = getBeaconLevel(item)
+  const boosted = crowned ? base + 1 : base
+  return Math.max(1, Math.min(getBeaconMaxEffectLevel(def), boosted))
+}
+
+export function isBeaconMaxed(item: OwnedItemState, def: BeaconDef): boolean {
+  return getBeaconLevel(item) >= getBeaconMaxUpgradeLevel(def)
+}
+
+export function areBeaconTagsMergeCompatible(
+  tagA: OwnedItemState['beaconTag'] | null | undefined,
+  tagB: OwnedItemState['beaconTag'] | null | undefined
+): boolean {
+  if ((tagA === 'fragile' && tagB === 'anchoring') || (tagA === 'anchoring' && tagB === 'fragile')) {
+    return false
+  }
+  return true
+}
+
+export function resolveMergedBeaconTag(
+  tagA: OwnedItemState['beaconTag'] | null | undefined,
+  tagB: OwnedItemState['beaconTag'] | null | undefined
+): OwnedItemState['beaconTag'] | undefined {
+  if (tagA === 'fragile' || tagB === 'fragile') return 'fragile'
+  if (tagA === 'anchoring' || tagB === 'anchoring') return 'anchoring'
+  return undefined
+}
+
+export function getBeaconTotalCopiesInvested(item: OwnedItemState, def: BeaconDef): number {
+  const level = getBeaconLevel(item)
+  let total = 1
+  for (let l = 1; l < level; l++) {
+    total += getBeaconStepsToNextLevel(def, l)
+  }
+  total += Math.max(0, item.upgradeProgress ?? 0)
+  return total
+}
+
+export function addBeaconUpgradeStep(
+  item: OwnedItemState,
+  def: BeaconDef
+): { upgraded: boolean; newLevel: number; progress: number; required: number } {
+  const level = getBeaconLevel(item)
+  const maxLvl = getBeaconMaxUpgradeLevel(def)
+  if (level >= maxLvl) {
+    return { upgraded: false, newLevel: level, progress: 0, required: 0 }
+  }
+  const required = getBeaconStepsToNextLevel(def, level)
+  const nextProgress = (item.upgradeProgress ?? 0) + 1
+  if (nextProgress >= required) {
+    const newLevel = level + 1
+    item.level = newLevel
+    item.upgradeProgress = 0
+    return {
+      upgraded: true,
+      newLevel,
+      progress: 0,
+      required: getBeaconStepsToNextLevel(def, newLevel)
+    }
+  }
+  item.level = level
+  item.upgradeProgress = nextProgress
+  return {
+    upgraded: false,
+    newLevel: level,
+    progress: nextProgress,
+    required
+  }
+}
+
 export function getSellValueForBeacon(item: OwnedItemState, config: GameConfig): number {
   const def = getBeaconDef(item.defId)
   const base = typeof item.paidCost === 'number' ? item.paidCost : (def?.cost ?? 2)
-  return Math.max(config.economy.minSellValue, Math.floor(base * config.economy.sellRatio))
+  const baseSell = Math.max(config.economy.minSellValue, Math.floor(base * config.economy.sellRatio))
+  return baseSell * getBeaconLevel(item)
+}
+
+// --- Global Charge Pool Helpers (V8) ---
+
+export function getBaseChargeCap(state: CombatState, config: GameConfig): number {
+  let cap = config.baseChargeCap
+  for (const c of state.charms) {
+    if (!isCharmActive(state, c.uid)) continue
+    const bonus = getCharmDef(c.defId)?.chargeCapBonus
+    if (bonus) cap += bonus
+  }
+  return Math.max(1, cap)
+}
+
+export function getMaxChargeCap(state: CombatState, config: GameConfig): number {
+  const baseCap = getBaseChargeCap(state, config)
+  let mult = 1
+  for (const c of state.charms) {
+    if (!isCharmActive(state, c.uid)) continue
+    const m = getCharmDef(c.defId)?.allowsOverchargeMult
+    if (m && m > mult) mult = m
+  }
+  return baseCap * mult
+}
+
+export function isFullCharge(state: CombatState, config: GameConfig): boolean {
+  return state.charge >= getBaseChargeCap(state, config)
+}
+
+export function gainCharge(
+  state: CombatState,
+  config: GameConfig,
+  amount: number,
+  events: GameEvent[],
+  source: string,
+  opts: { cell?: CellIndex; overchargeBonus?: number; fillToCap?: boolean } = {}
+): number {
+  const baseCap = getBaseChargeCap(state, config)
+  const maxCap = getMaxChargeCap(state, config)
+  const before = state.charge
+
+  if (opts.fillToCap) {
+    const target = baseCap + Math.max(0, opts.overchargeBonus ?? 0)
+    // Never reduce existing higher overcharge
+    state.charge = Math.max(before, target)
+  } else {
+    const gain = Math.max(0, Math.floor(amount))
+    if (gain <= 0) return 0
+    // Hold at maxCap without draining existing overcharge (e.g. from Surge Conduit)
+    if (before >= maxCap) return 0
+    state.charge = Math.min(maxCap, before + gain)
+  }
+
+  const delta = state.charge - before
+  if (delta > 0) {
+    events.push({
+      type: 'CHARGE_CHANGED',
+      delta,
+      total: state.charge,
+      baseCap,
+      maxCap,
+      source,
+      cell: opts.cell
+    })
+    events.push({
+      type: 'TRIGGER_BADGE',
+      source,
+      label: `+${delta} Charge`,
+      cell: opts.cell,
+      value: delta,
+      tone: 'chance'
+    })
+  }
+  return delta
+}
+
+export function spendCharge(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  amount: number,
+  events: GameEvent[],
+  source: string,
+  opts: { duringScoring?: boolean; spendAllUpToCap?: boolean; cell?: CellIndex } = {}
+): number {
+  const baseCap = getBaseChargeCap(state, config)
+  const maxCap = getMaxChargeCap(state, config)
+  const maxSpend = Math.min(state.charge, baseCap)
+  const toSpend = opts.spendAllUpToCap
+    ? maxSpend
+    : Math.min(maxSpend, Math.max(0, Math.floor(amount)))
+  if (toSpend <= 0) return 0
+
+  state.charge -= toSpend
+  events.push({
+    type: 'CHARGE_CHANGED',
+    delta: -toSpend,
+    total: state.charge,
+    baseCap,
+    maxCap,
+    source,
+    cell: opts.cell
+  })
+  events.push({
+    type: 'TRIGGER_BADGE',
+    source,
+    label: `-${toSpend} Charge`,
+    cell: opts.cell,
+    value: toSpend,
+    tone: 'chance'
+  })
+
+  const ctx = { run, state, config, rngState: run.rngState, events }
+  for (const charm of state.charms) {
+    if (!isCharmActive(state, charm.uid)) continue
+    getCharmDef(charm.defId)?.onChargeSpent?.(ctx, toSpend, Boolean(opts.duringScoring), charm)
+  }
+  return toSpend
+}
+
+export function isChargeGainingBeacon(item: OwnedItemState | null | undefined): boolean {
+  if (!item) return false
+  const def = getBeaconDef(item.defId)
+  return def?.beaconCategory === 'voltaic'
+}
+
+export function hasChargeRelatedGear(run: RunState | null | undefined): boolean {
+  if (!run) return false
+  const beacons = run.combat ? run.combat.beacons : run.beacons
+  for (const lineId of LINE_ORDER) {
+    const b = beacons[lineId]
+    if (!b) continue
+    const def = getBeaconDef(b.defId)
+    if (def && (def.beaconCategory === 'voltaic' || def.usesCharge)) return true
+  }
+  const charms = run.combat ? run.combat.charms : run.charms
+  for (const c of charms) {
+    const def = getCharmDef(c.defId)
+    if (def && (def.usesCharge || def.chargeCapBonus || def.allowsOverchargeMult)) return true
+  }
+  const tiles = run.combat ? run.combat.tiles : run.tiles
+  if (tiles.some(t => t?.defId === 'battery_tile')) return true
+  const pieces = run.combat
+    ? [
+        ...run.combat.drawPile,
+        ...run.combat.discardPile,
+        ...run.combat.hand.filter((p): p is PieceInstance => p !== null),
+        ...run.combat.volatileTray,
+        ...run.combat.grid.filter((p): p is PieceInstance => p !== null && p.owner === 'player')
+      ]
+    : [...run.permanentBag, ...run.volatileTray]
+  if (pieces.some(p => p.engraving === 'empowering')) return true
+  return false
+}
+
+// --- Focal Tile Computation (V8) ---
+
+const FOCAL_CATEGORIES: ReadonlySet<string> = new Set(['radiant', 'vanguard', 'kinetic', 'fortune'])
+
+export const NON_VOLTAIC_BEACON_CATEGORIES: readonly FocalCategory[] = [
+  'radiant',
+  'vanguard',
+  'kinetic',
+  'fortune'
+] as const
+
+export function computeFocalTileForCell(
+  beacons: Record<LineId, OwnedItemState | null>,
+  cell: CellIndex,
+  rngState?: RngState
+): FocalTileInfo | null {
+  const groups = new Map<FocalCategory, { sumLevel: number; lines: LineId[] }>()
+  for (const lineId of LINE_ORDER) {
+    if (!STANDARD_LINES[lineId].includes(cell)) continue
+    const b = beacons[lineId]
+    if (!b) continue
+    const def = getBeaconDef(b.defId)
+    if (!def || !FOCAL_CATEGORIES.has(def.beaconCategory)) continue
+    const cat = def.beaconCategory as FocalCategory
+    const existing = groups.get(cat) ?? { sumLevel: 0, lines: [] }
+    existing.sumLevel += getBeaconLevel(b)
+    existing.lines.push(lineId)
+    groups.set(cat, existing)
+  }
+
+  const candidates: FocalTileInfo[] = []
+  for (const [cat, info] of groups.entries()) {
+    if (info.lines.length >= 2) {
+      const level = Math.max(1, Math.min(3, Math.floor(info.sumLevel / 2))) as 1 | 2 | 3
+      candidates.push({ cell, category: cat, level, lines: info.lines })
+    }
+  }
+  if (candidates.length === 0) return null
+  if (candidates.length === 1) return candidates[0]!
+
+  // Dual-pair tie-breaker: highest Focal Level wins; if tied, random via seeded PRNG (if supplied).
+  candidates.sort((a, b) => b.level - a.level)
+  const topLevel = candidates[0]!.level
+  const topCandidates = candidates.filter(c => c.level === topLevel)
+  if (topCandidates.length === 1) return topCandidates[0]!
+  if (rngState) {
+    const picked = pickRandom(topCandidates, rngState) ?? topCandidates[0]!
+    return { ...picked, tied: true }
+  }
+  return { ...topCandidates[0]!, tied: true }
+}
+
+export function computeAllFocalTiles(
+  beacons: Record<LineId, OwnedItemState | null>,
+  rngState?: RngState
+): Record<CellIndex, FocalTileInfo | null> {
+  const result = {} as Record<CellIndex, FocalTileInfo | null>
+  for (let c = 0; c < 9; c++) {
+    const cell = c as CellIndex
+    result[cell] = computeFocalTileForCell(beacons, cell, rngState)
+  }
+  return result
+}
+
+export function notifyFortuneBeaconCoins(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  coinsGained: number,
+  events: GameEvent[]
+): void {
+  if (coinsGained <= 0) return
+  const ctx = { run, state, config, rngState: run.rngState, events }
+  for (const charm of state.charms) {
+    if (!isCharmActive(state, charm.uid)) continue
+    getCharmDef(charm.defId)?.onFortuneBeaconCoins?.(ctx, coinsGained, charm)
+  }
 }
 
 export function getUniqueEngravingsInPermanentBag(run: RunState): EngravingId[] {

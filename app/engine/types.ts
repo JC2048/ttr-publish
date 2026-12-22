@@ -18,6 +18,17 @@ export const CORNER_CELLS: readonly CellIndex[] = [0, 2, 6, 8] as const
 export const EDGE_CELLS: readonly CellIndex[] = [1, 3, 5, 7] as const
 
 export type MaterialId = 'steel' | 'gold' | 'glass' | 'jade' | 'obsidian' | 'neon' | 'amber' | 'copper' | 'clear_jade' | 'fiberglass'
+export type BeaconCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune' | 'voltaic' | 'typeless'
+export type FocalCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune'
+
+export interface FocalTileInfo {
+  cell: CellIndex
+  category: FocalCategory
+  level: 1 | 2 | 3
+  lines: LineId[]
+  tied?: boolean
+}
+
 export type EngravingId =
   | 'blazing'
   | 'wandering'
@@ -29,6 +40,8 @@ export type EngravingId =
   | 'solitary'
   | 'homing'
   | 'crowning'
+  | 'focusing'
+  | 'empowering'
   | 'fated'
   | 'swift'
   | 'chilling'
@@ -94,6 +107,8 @@ export type BeaconTag = 'anchoring' | 'fragile'
 export interface OwnedItemState {
   uid: string
   defId: string
+  level?: number
+  upgradeProgress?: number
   charmTag?: CharmTag
   beaconTag?: BeaconTag
   paidCost?: number
@@ -175,11 +190,21 @@ export interface CombatState {
   playerGauge: number
   enemyGauge: number
   queuedPlayerTurns: number
+  playerSpeedSurgeRemaining: number
+  instantAdvanceUsedThisSession: boolean
+  extraTurnsFromAdvanceThisSession: number
   playerBaseSpeed: number
+  playerBonusSpeedThisRound: number
   enemyBaseSpeed: number
   enemySpeedPenaltyTurns: number
   enemySlowActionsRemaining: number
   enemyChillStacks: number
+  enemySlowPctUntilNextMove: number
+  charge: number
+  focalTriggeredCellsThisSession: CellIndex[]
+  focalBatteryUsedThisSession: boolean
+  crowningActiveThisSession: boolean
+  kaleidoscopePendingRotate: boolean
   discardsRemaining: number
   solarDialLineId: string | null
   solarDialTurns: number
@@ -231,7 +256,19 @@ export interface ShopItemOffer {
   taxed?: boolean
 }
 
-export type PackKind = 'piece' | 'volatile' | 'tile' | 'beacon' | 'charm'
+export type PackKind =
+  | 'piece'
+  | 'large_piece'
+  | 'volatile'
+  | 'large_volatile'
+  | 'tile'
+  | 'large_tile'
+  | 'beacon'
+  | 'charm'
+  | 'rare_charm'
+  | 'general_tricks'
+  | 'big_tricks'
+  | 'upgrade_tricks'
 
 export interface ShopPackOffer {
   uid: string
@@ -242,7 +279,7 @@ export interface ShopPackOffer {
 
 export interface PackOption {
   uid: string
-  kind: 'new_permanent_piece' | 'volatile_piece' | 'tile' | 'beacon' | 'charm'
+  kind: 'new_permanent_piece' | 'volatile_piece' | 'tile' | 'beacon' | 'charm' | 'trick'
   defId: string
   label: string
   piece?: PieceInstance
@@ -305,6 +342,7 @@ export interface RunState {
   bossSchedule: Record<number, string>
   chaoticGridKeyMap: number[]
   momentumBank: number
+  bankedFreeRerolls: number
   wholesaleDiscounts: number
   wholesaleBonusSlots: number
   bestSingleHit: number
@@ -369,6 +407,9 @@ export type GameEvent =
   | { type: 'HAND_DISCARDED_ALL'; discardedUids: string[]; drawnUids: string[] }
   | { type: 'ITEM_SOLD'; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; name: string; payout: number }
   | { type: 'BEACON_BROKEN'; lineId: LineId; defId: string; reason: string }
+  | { type: 'BEACON_UPGRADED'; lineId: LineId; defId: string; level: number; progress: number; required: number }
+  | { type: 'CHARGE_CHANGED'; delta: number; total: number; baseCap: number; maxCap: number; source: string; cell?: CellIndex }
+  | { type: 'FOCAL_TRIGGERED'; cell: CellIndex; category: FocalCategory; level: 1 | 2 | 3 }
   | { type: 'BOARD_REWIND'; source: string }
   | { type: 'SHATTER_LINE_TRIGGERED'; lineId: LineId; cell: CellIndex }
   | { type: 'ENEMY_CHILLED'; stacks: number; source: string; cell?: CellIndex }

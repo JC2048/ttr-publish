@@ -13,17 +13,30 @@ export interface EconomyConfig {
 
 export interface ShopTuningConfig {
   charmBeaconSlots: number
+  beaconOfferChance: number
   trickSlots: number
   packSlotCount: number
   packOfferCount: number
   packPrices: {
     piece: number
+    large_piece: number
     volatile: number
+    large_volatile: number
     tile: number
+    large_tile: number
     beacon: number
     charm: number
+    rare_charm: number
+    general_tricks: number
+    big_tricks: number
+    upgrade_tricks: number
   }
   rarityWeights: {
+    common: number
+    uncommon: number
+    rare: number
+  }
+  rareCharmPackRarityWeights: {
     common: number
     uncommon: number
     rare: number
@@ -64,6 +77,10 @@ export interface GameConfig {
   enemyBaseSpeed: number
   actionGaugeGoal: number
   maxGaugeAdvancePerScore: number
+  baseChargeCap: number
+  globalEnemySlowCap: number
+  actionAdvanceSurgeMult: number
+  maxExtraTurnsPerAdvance: number
   maxEnemyPiecesOnBoard: number | null
   economy: EconomyConfig
   shop: ShopTuningConfig
@@ -150,6 +167,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   enemyBaseSpeed: 50,
   actionGaugeGoal: 100,
   maxGaugeAdvancePerScore: 300,
+  baseChargeCap: 4,
+  globalEnemySlowCap: 0.8,
+  actionAdvanceSurgeMult: 5,
+  maxExtraTurnsPerAdvance: 2,
   maxEnemyPiecesOnBoard: null,
   economy: {
     startingCoins: 6,
@@ -166,20 +187,33 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   // TODO: Provisional shop slot counts, pack prices, and rarity weights pending final balance pass.
   shop: {
     charmBeaconSlots: 4,
+    beaconOfferChance: 0.6,
     trickSlots: 2,
     packSlotCount: 3,
     packOfferCount: 3,
     packPrices: {
       piece: 3,
+      large_piece: 5,
       volatile: 4,
+      large_volatile: 6,
       tile: 3,
+      large_tile: 5,
       beacon: 5,
-      charm: 5
+      charm: 5,
+      rare_charm: 6,
+      general_tricks: 2,
+      big_tricks: 4,
+      upgrade_tricks: 3
     },
     rarityWeights: {
       common: 60,
       uncommon: 30,
       rare: 10
+    },
+    rareCharmPackRarityWeights: {
+      common: 35,
+      uncommon: 45,
+      rare: 20
     }
   }
 }
@@ -236,7 +270,8 @@ export function getEffectiveConfig(difficultyTier = 0, base: GameConfig = DEFAUL
     shop: {
       ...base.shop,
       packPrices: { ...base.shop.packPrices },
-      rarityWeights: { ...base.shop.rarityWeights }
+      rarityWeights: { ...base.shop.rarityWeights },
+      rareCharmPackRarityWeights: { ...base.shop.rareCharmPackRarityWeights }
     }
   }
 }

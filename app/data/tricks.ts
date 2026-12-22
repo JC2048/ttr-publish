@@ -38,7 +38,9 @@ const ENGRAVING_IMBUE_SPECS: readonly { id: EngravingId; name: string; visual: V
   { id: 'resonant', name: 'Resonant', visual: { icon: 'i-material-symbols-waves', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-benimidori' } },
   { id: 'fated', name: 'Fated', visual: { icon: 'i-material-symbols-casino', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-fuji' } },
   { id: 'swift', name: 'Swift', visual: { icon: 'i-material-symbols-bolt', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-yamabuki' } },
-  { id: 'chilling', name: 'Chilling', visual: { icon: 'i-material-symbols-ac-unit', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-mizu' } }
+  { id: 'chilling', name: 'Chilling', visual: { icon: 'i-material-symbols-ac-unit', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-mizu' } },
+  { id: 'empowering', name: 'Empowering', visual: { icon: 'i-material-symbols-bolt', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-fuji' } },
+  { id: 'crowning', name: 'Crowning', visual: { icon: 'i-material-symbols-crown', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-yamabuki' } }
 ]
 
 // TODO: Confirm provisional Trick prices, rarities, and Material Symbols icons.

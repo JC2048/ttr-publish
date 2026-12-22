@@ -1,14 +1,40 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useHoverInspector } from '~/composables/useHoverInspector'
+import { useBoardInteraction } from '~/composables/useBoardInteraction'
+import { useHoverInspector, type InspectedTarget } from '~/composables/useHoverInspector'
+import { getItemGrowthBadges, getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import { getBeaconLevel, getBeaconStepsToNextLevel } from '~/engine/effects'
 import { getBeaconDef, getTileDef } from '~/engine/factories'
+import { useRunStore } from '~/stores/useRunStore'
 
 const { inspected } = useHoverInspector()
+const interaction = useBoardInteraction()
+const runStore = useRunStore()
+
+const selectedPieceFallback = computed<InspectedTarget | null>(() => {
+  const sel = interaction.selectedPiece.value
+  const run = runStore.run
+  if (!sel || !run) return null
+  if (sel.source === 'hand') {
+    const piece = run.combat?.hand.find(p => p?.uid === sel.uid)
+      ?? run.shop?.previewHand.find(p => p.uid === sel.uid)
+      ?? null
+    return piece ? { kind: 'piece', piece } : null
+  }
+  const piece = run.combat?.volatileTray.find(p => p.uid === sel.uid)
+    ?? run.volatileTray.find(p => p.uid === sel.uid)
+    ?? null
+  return piece ? { kind: 'piece', piece } : null
+})
+
+const effectiveTarget = computed<InspectedTarget | null>(() =>
+  inspected.value ?? selectedPieceFallback.value
+)
 
 const pieceMeta = computed(() => {
-  const item = inspected.value
+  const item = effectiveTarget.value
   if (!item) return null
   if (item.kind === 'piece') return buildPieceTooltip(item.piece)
   if (item.kind === 'cell' && item.piece) return buildPieceTooltip(item.piece)
@@ -16,7 +42,7 @@ const pieceMeta = computed(() => {
 })
 
 const tileMeta = computed(() => {
-  const item = inspected.value
+  const item = effectiveTarget.value
   if (!item || item.kind !== 'cell' || !item.tile) return null
   const def = getTileDef(item.tile.defId)
   if (!def) return null
@@ -32,41 +58,67 @@ const tileMeta = computed(() => {
 })
 
 const beaconMeta = computed(() => {
-  const item = inspected.value
+  const item = effectiveTarget.value
   if (!item || item.kind !== 'beacon') return null
   if (!item.beacon) {
     return {
       name: `Empty Beacon`,
-      category: `Perimeter · ${item.lineId}`,
+      category: 'Perimeter Slot',
       description: 'No Beacon installed on this line.',
+      level: undefined,
       liveValue: undefined,
       badgeColorClass: 'text-slate-200'
     }
   }
   const def = getBeaconDef(item.beacon.defId)
   if (!def) return null
+  const lvl = getBeaconLevel(item.beacon)
+  const req = getBeaconStepsToNextLevel(def, lvl)
+  const prog = item.beacon.upgradeProgress ?? 0
+  const levelLabel = req > 0 && prog > 0 ? `Lv ${lvl} (${prog}/${req})` : `Lv ${lvl}`
   return {
     name: def.name,
-    category: `${def.category} · ${item.lineId}`,
+    category: `${def.category} · ${levelLabel}`,
     description: def.description,
+    level: lvl,
     beaconTag: item.beacon.beaconTag,
     liveValue: def.getLiveBadge?.(item.beacon),
     badgeColorClass: def.visual.badgeColorClass ?? 'text-sky-400'
   }
 })
 
-const isCellLocked = computed(() => inspected.value?.kind === 'cell' && Boolean(inspected.value.locked))
+const beaconGrowthBadges = computed(() => {
+  const item = effectiveTarget.value
+  if (!item || item.kind !== 'beacon' || !item.beacon) return []
+  return getItemGrowthBadges(item.beacon)
+})
+
+const pieceGrowthBadges = computed(() => {
+  const item = effectiveTarget.value
+  if (!item) return []
+  if (item.kind === 'piece') return getPieceGrowthBadges(item.piece)
+  if (item.kind === 'cell' && item.piece) return getPieceGrowthBadges(item.piece)
+  return []
+})
+
+const isCellLocked = computed(() => effectiveTarget.value?.kind === 'cell' && Boolean(effectiveTarget.value.locked))
 const isDualHover = computed(() => Boolean(pieceMeta.value && tileMeta.value))
 
 const extraCards = computed<KeywordTooltipCard[]>(() => {
-  const item = inspected.value
+  const item = effectiveTarget.value
   if (!item) return []
   const texts: string[] = []
   const excludeTitles: string[] = []
 
   if (item.kind === 'info') {
-    texts.push(item.description)
-    excludeTitles.push(item.title)
+    if (item.sections && item.sections.length > 0) {
+      excludeTitles.push(item.title, ...item.sections.map(s => s.title))
+      texts.push(...item.sections.map(s => s.description))
+    } else {
+      texts.push(item.description)
+      excludeTitles.push(item.title)
+    }
+    if (item.itemTag) texts.push(item.itemTag)
   } else if (item.kind === 'beacon' && beaconMeta.value) {
     texts.push(beaconMeta.value.description)
     if (beaconMeta.value.beaconTag) texts.push(beaconMeta.value.beaconTag)
@@ -86,27 +138,76 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <div class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 min-h-[168px] shadow-lg">
-    <template v-if="!inspected">
-      <!-- Intentionally empty when nothing is hovered -->
+  <div v-if="effectiveTarget" class="flex flex-col gap-2">
+    <div class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg">
+    <template v-if="effectiveTarget.kind === 'info'">
+      <div class="flex items-start justify-between gap-2">
+        <div class="font-bold text-sm text-slate-50 leading-tight">{{ effectiveTarget.title }}</div>
+        <span
+          v-if="effectiveTarget.growthBadges && effectiveTarget.growthBadges.length > 0"
+          class="shrink-0 inline-flex items-stretch gap-px overflow-hidden rounded-full shadow-sm"
+        >
+          <span
+            v-for="seg in effectiveTarget.growthBadges"
+            :key="seg.kind"
+            class="px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums"
+            :class="seg.kind === 'base' ? 'bg-sky-500' : seg.kind === 'mult' ? 'bg-rose-500' : 'bg-red-800'"
+          >{{ seg.label }}</span>
+        </span>
+      </div>
+      <div v-if="effectiveTarget.category || effectiveTarget.itemTag" class="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <span v-if="effectiveTarget.category">{{ effectiveTarget.category }}</span>
+        <span
+          v-if="effectiveTarget.itemTag"
+          class="rounded border px-1 py-0 text-[9px] font-bold normal-case"
+          :class="effectiveTarget.itemTag === 'everlasting'
+            ? 'border-purple-400/80 bg-purple-950/90 text-purple-200'
+            : effectiveTarget.itemTag === 'rental'
+              ? 'border-amber-400/80 bg-amber-950/90 text-amber-200'
+              : effectiveTarget.itemTag === 'anchoring'
+                ? 'border-cyan-400/80 bg-cyan-950/90 text-cyan-200'
+                : 'border-rose-400/80 bg-rose-950/90 text-rose-200'"
+        >
+          {{ effectiveTarget.itemTag === 'everlasting' ? 'Everlasting' : effectiveTarget.itemTag === 'rental' ? 'Rental' : effectiveTarget.itemTag === 'anchoring' ? 'Anchoring' : 'Fragile' }}
+        </span>
+      </div>
+      <div v-if="effectiveTarget.sections && effectiveTarget.sections.length > 0" class="mt-2 space-y-1.5 border-t border-slate-800/80 pt-2">
+        <div v-for="(sec, sIdx) in effectiveTarget.sections" :key="sIdx">
+          <div class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight" :class="sec.headerClass">
+            <span>{{ sec.title }}</span>
+            <span
+              v-if="sec.tag"
+              class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300"
+            >
+              {{ sec.tag }}
+            </span>
+          </div>
+          <div class="mt-0.5 text-[11px] leading-snug">
+            <CommonSemanticText :text="sec.description" />
+          </div>
+        </div>
+      </div>
+      <div v-else class="mt-2 pt-2 border-t border-slate-800/80 text-xs leading-snug">
+        <CommonSemanticText :text="effectiveTarget.description" />
+      </div>
     </template>
 
-    <template v-else-if="inspected.kind === 'info'">
-      <div class="font-bold text-sm text-slate-50 leading-tight">{{ inspected.title }}</div>
-      <div v-if="inspected.category" class="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-        {{ inspected.category }}
-      </div>
-      <div class="mt-2 pt-2 border-t border-slate-800/80 text-xs leading-snug">
-        <CommonSemanticText :text="inspected.description" />
-      </div>
-    </template>
-
-    <template v-else-if="inspected.kind === 'beacon' && beaconMeta">
+    <template v-else-if="effectiveTarget.kind === 'beacon' && beaconMeta">
       <div class="flex items-start justify-between gap-2">
         <div class="font-bold text-sm text-slate-50 leading-tight">{{ beaconMeta.name }}</div>
         <span
-          v-if="beaconMeta.liveValue"
+          v-if="beaconGrowthBadges.length > 0"
+          class="shrink-0 inline-flex items-stretch gap-px overflow-hidden rounded-full shadow-sm"
+        >
+          <span
+            v-for="seg in beaconGrowthBadges"
+            :key="seg.kind"
+            class="px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums"
+            :class="seg.kind === 'base' ? 'bg-sky-500' : seg.kind === 'mult' ? 'bg-rose-500' : 'bg-red-800'"
+          >{{ seg.label }}</span>
+        </span>
+        <span
+          v-else-if="beaconMeta.liveValue"
           class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold"
           :class="beaconMeta.badgeColorClass"
         >
@@ -124,7 +225,7 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
         </span>
       </div>
       <div class="mt-2 pt-2 border-t border-slate-800/80 text-xs leading-snug">
-        <CommonSemanticText :text="beaconMeta.description" />
+        <CommonSemanticText :text="beaconMeta.description" :active-level="beaconMeta.level" />
       </div>
     </template>
 
@@ -143,7 +244,18 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
         <div class="flex items-start justify-between gap-2">
           <div class="font-bold text-sm text-slate-50 leading-tight">{{ pieceMeta.name }}</div>
           <span
-            v-if="pieceMeta.liveValue"
+            v-if="pieceGrowthBadges.length > 0"
+            class="shrink-0 inline-flex items-stretch gap-px overflow-hidden rounded-full shadow-sm"
+          >
+            <span
+              v-for="seg in pieceGrowthBadges"
+              :key="seg.kind"
+              class="px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums"
+              :class="seg.kind === 'base' ? 'bg-sky-500' : seg.kind === 'mult' ? 'bg-rose-500' : 'bg-red-800'"
+            >{{ seg.label }}</span>
+          </span>
+          <span
+            v-else-if="pieceMeta.liveValue"
             class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold"
             :class="pieceMeta.visual.badgeColorClass ?? 'text-sky-400'"
           >
@@ -198,7 +310,7 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
       </div>
 
       <div
-        v-if="!pieceMeta && !tileMeta && inspected.kind === 'cell'"
+        v-if="!pieceMeta && !tileMeta && effectiveTarget.kind === 'cell'"
         class="text-xs text-slate-500 italic"
       >
         Empty Board Cell

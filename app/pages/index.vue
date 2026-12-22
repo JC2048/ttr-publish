@@ -222,19 +222,8 @@ onBeforeUnmount(() => {
 
       <!-- Center 3-Column Stage -->
       <main ref="combatFadeWrapRef" class="flex-1 min-h-0 flex items-center justify-center gap-6 px-5 overflow-hidden">
-        <!-- Left Flank (Consistent with Shop): Run Info + Empty-when-idle Hover Info -->
-        <aside class="w-56 shrink-0 flex flex-col gap-2.5 self-start pt-2">
-          <UButton
-            size="sm"
-            color="neutral"
-            variant="soft"
-            block
-            icon="i-material-symbols-info"
-            @click="runInfoOpen = true"
-          >
-            Run Info
-          </UButton>
-
+        <!-- Left Flank (Vertically centered, hidden when nothing is hovered/selected) -->
+        <aside class="w-56 shrink-0 flex flex-col justify-center self-center">
           <CommonHoverInspectorCard />
         </aside>
 
@@ -260,18 +249,17 @@ onBeforeUnmount(() => {
           <BoardGameBoard mode="combat" />
 
           <CombatScoreTally />
-
-          <div v-if="runStore.lastError" class="mt-1 text-xs font-semibold text-rose-400">
-            {{ runStore.lastError }}
-          </div>
         </div>
 
         <!-- Right Flank: HP + Aegis Barrier + Wipe Badge + Player/Boss Action Bars + Action Order -->
         <CombatRightHud />
       </main>
 
-      <!-- Bottom Dock: Volatile (Left) · Hand + Stacked Discard/Bag (Center) · Tricks (Right) -->
-      <CombatHandAndTray @open-bag="bagOpen = true" />
+      <!-- Bottom Dock: Volatile (Left) · Hand + Stacked Discard/Bag (Center) · Run Info · Tricks (Right) -->
+      <CombatHandAndTray
+        @open-bag="bagOpen = true"
+        @open-run-info="runInfoOpen = true"
+      />
 
       <ModalsRoundClearModal v-if="runStore.run.phase === 'ROUND_CLEAR' && !playbackStore.isPlaying" />
     </template>
@@ -289,6 +277,30 @@ onBeforeUnmount(() => {
     <ModalsRunEndModal
       v-else-if="(runStore.run.phase === 'RUN_VICTORY' || runStore.run.phase === 'RUN_DEFEAT') && !playbackStore.isPlaying"
     />
+
+    <!-- Global Non-Layout-Shifting Instruction & Warning Overlays -->
+    <div
+      v-if="interaction.activeTrickUid.value"
+      class="absolute top-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-xl border-2 border-dashed border-violet-400/85 bg-slate-950/95 px-4 py-1.5 text-xs font-bold text-violet-200 shadow-2xl backdrop-blur-md whitespace-nowrap"
+    >
+      <UIcon name="i-material-symbols-touch-app" class="text-base text-violet-300" />
+      <span>Pick a target for this Trick</span>
+      <button
+        type="button"
+        class="rounded border border-violet-400/60 bg-violet-950/80 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-violet-200 hover:bg-violet-900 cursor-pointer"
+        @click="interaction.cancelTrick()"
+      >
+        Cancel
+      </button>
+    </div>
+
+    <div
+      v-if="runStore.lastError"
+      class="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[70] flex items-center gap-2 rounded-xl border-2 border-dashed border-rose-400/85 bg-slate-950/95 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-rose-300 shadow-2xl backdrop-blur-md whitespace-nowrap"
+    >
+      <UIcon name="i-material-symbols-warning" class="text-base text-rose-400" />
+      <span>{{ runStore.lastError }}</span>
+    </div>
 
     <!-- Shared Drawers / Modals -->
     <ModalsBagDrawer v-model:open="bagOpen" />

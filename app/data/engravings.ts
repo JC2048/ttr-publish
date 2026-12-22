@@ -1,5 +1,5 @@
 import { advancePlayerGauge } from '../engine/actionGauge'
-import { addCoins } from '../engine/effects'
+import { addCoins, gainCharge } from '../engine/effects'
 import { definePieceUpgrade } from '../engine/factories'
 import { rollChance } from '../engine/rng'
 
@@ -205,6 +205,49 @@ export const ENGRAVINGS = [
     },
     onScore(ctx) {
       ctx.addBase(50, 'Seasoned')
+    }
+  }),
+  definePieceUpgrade({
+    id: 'focusing',
+    slot: 'engraving',
+    name: 'Focusing',
+    category: 'Volatile Engraving',
+    description: 'On piece scored: triggers the Focal Tile on this cell regardless of placement order.',
+    volatileOnly: true,
+    visual: {
+      icon: 'i-material-symbols-filter-center-focus',
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-sora'
+    }
+  }),
+  definePieceUpgrade({
+    id: 'empowering',
+    slot: 'engraving',
+    name: 'Empowering',
+    category: 'Engraving · Charge',
+    description: 'On score (before Beacons): {chance:+1 Charge}.',
+    visual: {
+      icon: 'i-material-symbols-bolt',
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-fuji'
+    },
+    onScore(ctx) {
+      gainCharge(ctx.state, ctx.config, 1, ctx.events, 'Empowering', { cell: ctx.cell })
+    }
+  }),
+  definePieceUpgrade({
+    id: 'crowning',
+    slot: 'engraving',
+    name: 'Crowning',
+    category: 'Engraving · Beacon',
+    description: 'On finishing piece: all Beacons triggered during this scoring instance act as {count:+1} Level (does not stack).',
+    visual: {
+      icon: 'i-material-symbols-crown',
+      bgClass: 'bg-np-sumi',
+      borderClass: 'border-np-ainezumi',
+      iconColorClass: 'text-np-yamabuki'
     }
   })
 ]

@@ -7,6 +7,7 @@ import {
   placePlayerPiece,
   reorderCharms as engineReorderCharms,
   resolveAiTurn,
+  mergeBeacons as engineMergeBeacons,
   swapBeacons as engineSwapBeacons,
   useTrick as engineUseTrick
 } from '~/engine/combatResolver'
@@ -404,6 +405,13 @@ export const useRunStore = defineStore('run', () => {
     else checkpointIfStable()
   }
 
+  function mergeBeacons(fromLine: LineId, toLine: LineId) {
+    if (!run.value) return
+    const res = engineMergeBeacons(run.value, fromLine, toLine)
+    if (!res.ok) setError(res.error ?? 'Cannot upgrade Beacon')
+    else checkpointIfStable()
+  }
+
   async function proceedFromRoundClear() {
     if (!run.value) return
     sceneTransition.value = 'to_shop'
@@ -588,6 +596,7 @@ export const useRunStore = defineStore('run', () => {
     discardAllHandAction,
     reorderCharms,
     swapBeacons,
+    mergeBeacons,
     proceedFromRoundClear,
     shopReroll,
     shopBuyOffer,

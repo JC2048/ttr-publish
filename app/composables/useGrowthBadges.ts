@@ -1,0 +1,66 @@
+import type { OwnedItemState, PieceInstance } from '~/engine/types'
+
+export interface GrowthBadgeSegment {
+  kind: 'base' | 'mult' | 'xmult'
+  /** Formatted numeric value: no '+' prefix for base/mult, includes '×' prefix for xmult. */
+  label: string
+}
+
+function formatGrowthNumber(value: number): string {
+  return String(Number(value.toFixed(2)))
+}
+
+function formatXMult(multiplier: number): string {
+  return `×${Number(multiplier.toFixed(2))}`
+}
+
+/**
+ * Permanent growth badges for a Piece (bonusBase / bonusMult).
+ */
+export function getPieceGrowthBadges(piece: PieceInstance | null | undefined): GrowthBadgeSegment[] {
+  if (!piece) return []
+  const badges: GrowthBadgeSegment[] = []
+  if (piece.bonusBase > 0) {
+    badges.push({ kind: 'base', label: formatGrowthNumber(piece.bonusBase) })
+  }
+  if (piece.bonusMult > 0) {
+    badges.push({ kind: 'mult', label: formatGrowthNumber(piece.bonusMult) })
+  }
+  return badges
+}
+
+/**
+ * Permanent growth badges for a Charm or Beacon based on its persisted runtime counters.
+ * Temporary round-only buffers (like Bastion Lamp's roundBase) are intentionally excluded.
+ */
+export function getItemGrowthBadges(item: OwnedItemState | null | undefined): GrowthBadgeSegment[] {
+  if (!item?.runtime) return []
+  const r = item.runtime
+  const badges: GrowthBadgeSegment[] = []
+
+  const bonusBase = typeof r.bonusBase === 'number' ? r.bonusBase : 0
+  if (bonusBase > 0) {
+    badges.push({ kind: 'base', label: formatGrowthNumber(bonusBase) })
+  }
+
+  const bonusMult = typeof r.bonusMult === 'number' ? r.bonusMult : 0
+  if (bonusMult > 0) {
+    badges.push({ kind: 'mult', label: formatGrowthNumber(bonusMult) })
+  }
+
+  const multBonus = typeof r.multBonus === 'number' ? r.multBonus : 0
+  if (multBonus > 0) {
+    if (item.defId === 'trident_crest') {
+      badges.push({ kind: 'xmult', label: formatXMult(1 + multBonus) })
+    } else {
+      badges.push({ kind: 'mult', label: formatGrowthNumber(multBonus) })
+    }
+  }
+
+  const bonusMultX = typeof r.bonusMultX === 'number' ? r.bonusMultX : 0
+  if (bonusMultX > 0) {
+    badges.push({ kind: 'xmult', label: formatXMult(1 + bonusMultX) })
+  }
+
+  return badges
+}
