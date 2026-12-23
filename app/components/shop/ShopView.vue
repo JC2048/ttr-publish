@@ -18,6 +18,7 @@ import {
   getTileDef,
   getTrickDef,
 } from "~/engine/factories";
+import { getShopRerollCost } from "~/engine/shopGenerator";
 import {
   LINE_ORDER,
   formatCharmCategory,
@@ -44,6 +45,17 @@ const coinsBoxRef = ref<HTMLElement | null>(null);
 const boardBoxRef = ref<HTMLElement | null>(null);
 
 const shop = computed(() => runStore.run?.shop ?? null);
+const rerollCost = computed(() =>
+  runStore.run ? getShopRerollCost(runStore.run) : 2,
+);
+const bankedFreeRerolls = computed(() => runStore.run?.bankedFreeRerolls ?? 0);
+const isRerollBlocked = computed(() =>
+  Boolean(
+    shop.value?.openPack ||
+      shop.value?.pendingTileDefId ||
+      shop.value?.pendingBeaconDefId,
+  ),
+);
 
 function cancelBeaconPlacement() {
   if (shop.value?.pendingBeaconDefId) {
@@ -534,6 +546,24 @@ onMounted(() => {
               >${{ runStore.run?.coins ?? 0 }}</span
             >
           </div>
+
+          <UButton
+            size="md"
+            color="warning"
+            variant="soft"
+            icon="i-material-symbols-refresh"
+            class="font-bold cursor-pointer"
+            :disabled="
+              (runStore.run?.coins ?? 0) < rerollCost || isRerollBlocked
+            "
+            @click="runStore.shopReroll()"
+          >
+            {{
+              bankedFreeRerolls > 0
+                ? `Free Reroll (${bankedFreeRerolls})`
+                : `Reroll ($${rerollCost})`
+            }}
+          </UButton>
         </div>
 
         <!-- Fading Shop Shelves & Next Stage Row -->
