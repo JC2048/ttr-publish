@@ -49,7 +49,7 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     title: 'Fatigue',
     tag: 'Keyword',
     headerClass: 'text-amber-300',
-    description: 'Triggers at Wipe {count:#4} or Turn {count:20}. Disables Coin gains and permanent growth.'
+    description: 'Triggers at Wipe {count:#4} or Turn {count:20}. Disables $ gains and permanent growth.'
   },
   {
     key: 'discard_all',

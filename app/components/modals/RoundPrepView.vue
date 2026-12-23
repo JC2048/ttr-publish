@@ -21,7 +21,7 @@ const bossDef = computed(() => getBossRuleDef(runStore.run?.bossSchedule[round.v
 <template>
   <div class="flex flex-col h-full w-full overflow-hidden">
     <!-- Top Center: Charms -->
-    <CombatCharmAndTrickBar class="pt-1" />
+    <CombatCharmAndTrickBar class="pt-6" />
 
     <main class="flex-1 min-h-0 flex flex-col items-center justify-center gap-5 px-8">
       <div class="text-center">
@@ -72,7 +72,7 @@ const bossDef = computed(() => getBossRuleDef(runStore.run?.bossSchedule[round.v
         size="xl"
         color="primary"
         icon="i-material-symbols-swords"
-        class="px-10 py-3 text-base font-extrabold shadow-lg shadow-sky-500/20"
+        class="px-10 py-3 text-base font-extrabold ttr-bloom-btn ttr-bloom-primary"
         @click="runStore.startCombat()"
       >
         Start Fight

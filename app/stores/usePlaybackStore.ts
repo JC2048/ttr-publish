@@ -602,15 +602,15 @@ export const usePlaybackStore = defineStore('playback', () => {
       case 'COINS_CHANGED': {
         displayCoins.value = ev.total
         coinsPunchSeq.value += 1
-        const prefix = ev.delta >= 0 ? '+' : ''
+        const amountText = ev.delta >= 0 ? `+$${ev.delta}` : `-$${Math.abs(ev.delta)}`
         const tgt = resolveTriggerTarget(ev)
         pushPopup(
           tgt?.cell ?? 'global',
-          `${prefix}${ev.delta}c`,
+          amountText,
           'text-amber-400 font-extrabold',
           { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex }
         )
-        pushLog(`${ev.source}: ${prefix}${ev.delta}c`, 'text-amber-400')
+        pushLog(`${ev.source}: ${amountText}`, 'text-amber-400')
         break
       }
 
@@ -641,7 +641,7 @@ export const usePlaybackStore = defineStore('playback', () => {
         break
 
       case 'FATIGUE_ACTIVE':
-        pushLog(`FATIGUE ACTIVE (${ev.reason} limit) — coins/growth disabled`, 'text-amber-300 font-semibold')
+        pushLog(`FATIGUE ACTIVE (${ev.reason} limit) — $/growth disabled`, 'text-amber-300 font-semibold')
         break
 
       case 'BOSS_EVENT':
@@ -657,8 +657,8 @@ export const usePlaybackStore = defineStore('playback', () => {
         break
 
       case 'ITEM_SOLD':
-        pushPopup('global', `Sold ${ev.name} +${ev.payout}c`, 'text-amber-400 font-extrabold')
-        pushLog(`Sold ${ev.name} (+${ev.payout}c)`, 'text-amber-400')
+        pushPopup('global', `Sold ${ev.name} +$${ev.payout}`, 'text-amber-400 font-extrabold')
+        pushLog(`Sold ${ev.name} (+$${ev.payout})`, 'text-amber-400')
         break
 
       case 'BOARD_REWIND':

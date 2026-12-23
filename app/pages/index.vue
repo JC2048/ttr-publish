@@ -3,6 +3,7 @@ import { animate, spring } from 'animejs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useGridKeyMap } from '~/composables/useGridKeyMap'
+import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getRoundSpec } from '~/engine/combatResolver'
 import { formatHp } from '~/engine/config'
 import { getBossRuleDef } from '~/engine/factories'
@@ -14,6 +15,7 @@ const runStore = useRunStore()
 const playbackStore = usePlaybackStore()
 const metaStore = useMetaStore()
 const interaction = useBoardInteraction()
+const hoverInspector = useHoverInspector()
 const { digitToCell } = useGridKeyMap()
 
 const bagOpen = ref(false)
@@ -42,6 +44,16 @@ watch(() => runStore.sceneTransition, (mode) => {
 const combat = computed(() => runStore.run?.combat ?? null)
 const roundSpec = computed(() => getRoundSpec(runStore.run?.round ?? 1, runStore.effectiveConfig))
 const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
+
+function inspectActiveBoss() {
+  const bossDef = activeBossDef.value
+  if (!bossDef || runStore.run?.phase !== 'COMBAT') return
+  hoverInspector.inspectInfo(
+    bossDef.name,
+    bossDef.description,
+    bossDef.bossClass === 'major' ? 'Major Boss' : 'Minor Boss'
+  )
+}
 
 const statusPhaseLabel = computed(() => {
   const phase = runStore.run?.phase
@@ -174,9 +186,14 @@ onBeforeUnmount(() => {
       <!-- Minimal Corner Status (Top-Left) & Options Gear (Top-Right) -->
       <div
         v-if="showCornerChrome"
-        class="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between px-4 pt-3"
+        class="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between px-8 pt-6"
       >
-      <div class="rounded-lg border border-slate-800/80 bg-slate-900/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-slate-300 shadow">
+      <div
+        class="rounded-lg border border-slate-800/80 bg-slate-900/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-slate-300 shadow"
+        :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'pointer-events-auto cursor-help' : ''"
+        @mouseenter="inspectActiveBoss"
+        @mouseleave="hoverInspector.clearInspected()"
+      >
         <span>R{{ runStore.run?.round ?? 1 }}/{{ runStore.effectiveConfig.totalRounds }}</span>
         <span class="mx-1.5 text-slate-600">·</span>
         <span class="text-slate-100">{{ statusPhaseLabel }}</span>
@@ -187,7 +204,7 @@ onBeforeUnmount(() => {
         color="neutral"
         variant="soft"
         icon="i-material-symbols-settings"
-        class="pointer-events-auto"
+        class="pointer-events-auto ttr-bloom-btn ttr-bloom-neutral"
         aria-label="Options"
         @click="optionsOpen = true"
       />
@@ -209,13 +226,13 @@ onBeforeUnmount(() => {
     <!-- COMBAT (+ deferred ROUND_CLEAR / RUN_DEFEAT overlays until scoring finishes) -->
     <template v-else-if="runStore.run.phase === 'COMBAT' || runStore.run.phase === 'ROUND_CLEAR' || (runStore.run.phase === 'RUN_DEFEAT' && playbackStore.isPlaying)">
       <!-- Top Center: Compact Coins Pill + Charms Bar -->
-      <div class="shrink-0 flex items-center justify-center gap-3 pt-1">
+      <div class="shrink-0 flex items-center justify-center gap-3 pt-6">
         <div
           ref="coinsBoxRef"
           class="rounded-full border border-amber-400/60 bg-amber-950/35 px-3 py-1 flex items-center gap-1.5 shadow"
         >
           <UIcon name="i-material-symbols-monetization-on" class="text-sm text-amber-400" />
-          <span class="text-sm font-black text-amber-400 tabular-nums">{{ displayedCoins }}c</span>
+          <span class="text-sm font-black text-amber-400 tabular-nums">${{ displayedCoins }}</span>
         </div>
         <CombatCharmAndTrickBar />
       </div>
@@ -231,7 +248,10 @@ onBeforeUnmount(() => {
         <div class="flex flex-col items-center justify-center">
           <div ref="enemyHpBarRef" class="w-full max-w-[340px] mb-2">
             <div class="flex items-baseline justify-between text-xs mb-1">
-              <span class="font-extrabold uppercase tracking-wider text-slate-200 truncate">
+              <span
+                class="uppercase tracking-wider truncate"
+                :class="activeBossDef ? 'text-rose-500 font-bold' : 'font-extrabold text-slate-200'"
+              >
                 {{ activeBossDef ? activeBossDef.name : roundSpec.label }}
               </span>
               <span class="text-lg font-black text-sky-400 tabular-nums leading-none">

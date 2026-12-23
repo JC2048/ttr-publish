@@ -1,4 +1,4 @@
-import type { OwnedItemState, PieceInstance } from '~/engine/types'
+import { formatCompactGrowth, type OwnedItemState, type PieceInstance } from '~/engine/types'
 
 export interface GrowthBadgeSegment {
   kind: 'base' | 'mult' | 'xmult'
@@ -7,11 +7,11 @@ export interface GrowthBadgeSegment {
 }
 
 function formatGrowthNumber(value: number): string {
-  return String(Number(value.toFixed(2)))
+  return formatCompactGrowth(value)
 }
 
 function formatXMult(multiplier: number): string {
-  return `×${Number(multiplier.toFixed(2))}`
+  return `×${formatCompactGrowth(multiplier)}`
 }
 
 /**
@@ -41,12 +41,12 @@ export function getItemGrowthBadges(item: OwnedItemState | null | undefined): Gr
   const badges: GrowthBadgeSegment[] = []
 
   const bonusBase = typeof r.bonusBase === 'number' ? r.bonusBase : 0
-  if (bonusBase > 0) {
+  if (bonusBase > 0 && item.defId !== 'jetstream_dial') {
     badges.push({ kind: 'base', label: formatGrowthNumber(bonusBase) })
   }
 
   const bonusMult = typeof r.bonusMult === 'number' ? r.bonusMult : 0
-  if (bonusMult > 0) {
+  if (bonusMult > 0 && item.defId !== 'phoenix_ash') {
     badges.push({ kind: 'mult', label: formatGrowthNumber(bonusMult) })
   }
 

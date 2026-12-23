@@ -7,6 +7,7 @@ import {
   getCellCoords,
   getEffectiveMaterial,
   getMaterialMatches,
+  notifyEnemyRemovedUnscored,
   withPerRoundCap
 } from '../engine/effects'
 import { defineTile } from '../engine/factories'
@@ -49,7 +50,7 @@ export const TILES = [
     id: 'forge_tile',
     name: 'Forge-Tile',
     category: 'Tile · Additive',
-    description: '{mult:+2.5 Mult} to any piece scoring here.',
+    description: 'On piece scored here: {mult:+2.5 Mult}.',
     rarity: 'common',
     cost: 4,
     visual: {
@@ -66,7 +67,7 @@ export const TILES = [
     id: 'alloy_tile',
     name: 'Alloy Tile',
     category: 'Tile · Mult',
-    description: '{mult:×1.5 Mult} if the piece here has a Material upgrade.',
+    description: 'On piece scored here: If piece has a Material, {mult:×1.5 Mult}.',
     rarity: 'uncommon',
     cost: 5,
     visual: {
@@ -85,7 +86,7 @@ export const TILES = [
     id: 'mint_tile',
     name: 'Mint Tile',
     category: 'Tile · Currency',
-    description: 'Once: On piece played here: Gain {coins:+2 Coins}. (Reset: Round)',
+    description: 'Once: On piece played here: Gain {coins:+$2}. (Reset: Round)',
     rarity: 'common',
     cost: 4,
     visual: {
@@ -107,7 +108,7 @@ export const TILES = [
     id: 'spike_tile',
     name: 'Spike Tile',
     category: 'Tile · Counterplay',
-    description: 'Whenever O is placed here, deal {dmg:25} damage and gain {coins:+1 Coin}.',
+    description: 'On Enemy piece played here: Deal {dmg:25} damage and gain {coins:+$1}.',
     rarity: 'common',
     cost: 4,
     visual: {
@@ -151,7 +152,7 @@ export const TILES = [
     id: 'amplifying_tile',
     name: 'Amplifying Tile',
     category: 'Tile · Retrigger',
-    description: 'Any X scoring here retriggers its Piece & Upgrade steps {count:1} extra time per cycle.',
+    description: 'On piece scored here: Retrigger its Piece & Upgrade steps {count:1} extra time per cycle.',
     rarity: 'rare',
     cost: 7,
     visual: {
@@ -168,36 +169,55 @@ export const TILES = [
     id: 'conveyor_tile',
     name: 'Conveyor Tile',
     category: 'Tile · Spatial',
-    description: 'Once: On piece played here: If the cell to the right is empty, slide X there with {base:+8 Base}. (Reset: Turn)',
+    description: 'Once: On piece played here: Push piece in the arrow direction (destroys Enemy pieces; enters locked cells). Direction randomizes each round. (Reset: Turn)',
     rarity: 'common',
     cost: 4,
+    initRuntime: () => ({ direction: 'right' }),
     visual: {
       icon: 'i-material-symbols-east',
       bgClass: 'bg-np-onando/35',
       borderClass: 'border-np-rokusyoh/65',
       iconColorClass: 'text-np-rokusyoh'
     },
-    onPiecePlaced(ctx) {
-      // Anti-ping-pong guardrail: max 1 slide per piece per turn.
+    onPiecePlaced(ctx, item) {
       if (ctx.piece.movedThisTurn) return
       const { row, col } = getCellCoords(ctx.cell)
-      if (col >= 2) return
-      const destCell = (row * 3 + col + 1) as CellIndex
-      if (ctx.state.grid[destCell] !== null) return
-      if (ctx.state.sealedCells.includes(destCell) || ctx.state.crackedCells.includes(destCell)) return
+      const dir = typeof item.runtime.direction === 'string' ? item.runtime.direction : 'right'
+      const dRow = dir === 'up' ? -1 : dir === 'down' ? 1 : 0
+      const dCol = dir === 'left' ? -1 : dir === 'right' ? 1 : 0
+      const nRow = row + dRow
+      const nCol = col + dCol
+      if (nRow < 0 || nRow > 2 || nCol < 0 || nCol > 2) return
+
+      const destCell = (nRow * 3 + nCol) as CellIndex
+      const occupant = ctx.state.grid[destCell]
+      // Cannot push onto a player-owned piece; CAN push onto enemy O or locked/cracked cells.
+      if (occupant?.owner === 'player') return
+      if (occupant?.owner === 'enemy') {
+        ctx.events.push({
+          type: 'ENEMY_PIECE_DESTROYED',
+          cell: destCell,
+          pieceUid: occupant.uid,
+          source: 'Conveyor Tile'
+        })
+        ctx.events.push({
+          type: 'PIECE_CLEARED',
+          cell: destCell,
+          pieceUid: occupant.uid,
+          reason: 'score'
+        })
+        notifyEnemyRemovedUnscored(ctx.run, ctx.state, ctx.config, ctx.events)
+      }
 
       ctx.state.grid[destCell] = ctx.piece
       ctx.state.grid[ctx.cell] = null
       ctx.piece.movedThisTurn = true
-      if (!ctx.state.fatigueActive) {
-        ctx.piece.bonusBase += 8
-      }
       ctx.events.push({
         type: 'PIECE_MOVED',
         from: ctx.cell,
         to: destCell,
         pieceUid: ctx.piece.uid,
-        reason: 'Conveyor Tile (+8 Base)'
+        reason: 'Conveyor Tile'
       })
     }
   }),
@@ -226,7 +246,7 @@ export const TILES = [
     id: 'roulette_tile',
     name: 'Roulette Tile',
     category: 'Tile · Probability',
-    description: 'On score, {chance:1 / 2} chance for {mult:×2.2 Mult}; otherwise {mult:×0.75 Mult}.',
+    description: 'On piece scored here: {chance:1 / 2} chance for {mult:×2.2 Mult}; otherwise {mult:×0.75 Mult}.',
     rarity: 'uncommon',
     cost: 5,
     visual: {
@@ -248,7 +268,7 @@ export const TILES = [
     id: 'stasis_tile',
     name: 'Stasis Tile',
     category: 'Tile · Lock',
-    description: 'Permanent X pieces sitting on this cell survive Board Wipes (does not prevent scored clears or protect Volatiles).',
+    description: 'Passive: Permanent pieces here survive Board Wipes.',
     rarity: 'rare',
     cost: 7,
     preventsWipe: true,
@@ -280,7 +300,7 @@ export const TILES = [
     id: 'tar_tile',
     name: 'Tar Tile',
     category: 'Tile · Counterplay',
-    description: 'On Enemy piece played here: Delay enemy action {dmg:30%} and decrease Enemy speed by {dmg:10} for {count:1} turn.',
+    description: 'On Enemy piece played here: Delay Enemy action {dmg:30%} and reduce Enemy speed by {dmg:10} for {count:1} turn.',
     rarity: 'uncommon',
     cost: 5,
     visual: {
@@ -299,7 +319,7 @@ export const TILES = [
     id: 'foundry_tile',
     name: 'Foundry Tile',
     category: 'Tile · Growth',
-    description: 'Permanently gains {base:+4 Base} whenever a Steel piece scores on this cell.',
+    description: 'On Steel or Copper piece scored here: Permanently gain {base:+4 Base} on this Tile.',
     rarity: 'uncommon',
     cost: 5,
     initRuntime: () => ({ bonusBase: 0 }),
@@ -313,7 +333,7 @@ export const TILES = [
     onScorePiece(ctx, item) {
       const cur = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
       if (cur > 0) ctx.addBase(cur, 'Foundry Tile')
-      if (getMaterialMatches(ctx.piece, ['steel']) && !ctx.state.fatigueActive) {
+      if (getMaterialMatches(ctx.piece, ['steel', 'copper']) && !ctx.state.fatigueActive) {
         const next = cur + 4
         item.runtime.bonusBase = next
         ctx.events.push({
@@ -335,7 +355,7 @@ export const TILES = [
     id: 'quarry_tile',
     name: 'Quarry Tile',
     category: 'Tile · Conditional',
-    description: 'Grants {base:+30 Base} if the piece scored here has no Engraving.',
+    description: 'On piece scored here: If piece has no Engraving, {base:+30 Base}.',
     rarity: 'common',
     cost: 4,
     visual: {
@@ -354,28 +374,49 @@ export const TILES = [
     id: 'kiln_tile',
     name: 'Kiln Tile',
     category: 'Tile · Conditional',
-    description: 'Adds {mult:+0.6 Mult} for Glass or Obsidian pieces here, or {mult:+1.2 Mult} for Volatiles.',
+    description: 'Limit: {count:2}: On Obsidian or Volatile placed here: Permanently gain {mult:+0.5 Mult} on this Tile. (Reset: Score)',
     rarity: 'uncommon',
     cost: 5,
+    initRuntime: () => ({ bonusMult: 0, placeGrows: 0 }),
     visual: {
       icon: 'i-material-symbols-fireplace',
       bgClass: 'bg-np-kuwazome/45',
       borderClass: 'border-np-imayoh/75',
-      iconColorClass: 'text-np-nadeshiko'
+      iconColorClass: 'text-np-nadeshiko',
+      badgeColorClass: 'text-np-nadeshiko'
     },
-    onScorePiece(ctx) {
-      if (ctx.piece.isVolatile) {
-        ctx.addMult(1.2, 'Kiln Tile')
-      } else if (getMaterialMatches(ctx.piece, ['glass', 'fiberglass', 'obsidian'])) {
-        ctx.addMult(0.6, 'Kiln Tile')
-      }
+    onPiecePlaced(ctx, item) {
+      const qualifies = Boolean(ctx.piece.isVolatile) || getMaterialMatches(ctx.piece, ['obsidian'])
+      if (!qualifies) return
+      if (ctx.state.fatigueActive) return
+      const grows = typeof item.runtime.placeGrows === 'number' ? item.runtime.placeGrows : 0
+      if (grows >= 2) return
+      const cur = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
+      item.runtime.bonusMult = Number((cur + 0.5).toFixed(2))
+      item.runtime.placeGrows = grows + 1
+      ctx.events.push({
+        type: 'TRIGGER_BADGE',
+        source: 'Kiln Tile',
+        label: 'Grew +0.5 Mult',
+        cell: ctx.cell,
+        tone: 'mult'
+      })
+    },
+    onScorePiece(ctx, item) {
+      const bonusMult = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
+      if (bonusMult > 0) ctx.addMult(bonusMult, 'Kiln Tile')
+      item.runtime.placeGrows = 0
+    },
+    getLiveBadge(item) {
+      const b = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
+      return b > 0 ? `+${b}` : undefined
     }
   }),
   defineTile({
     id: 'annealing_tile',
     name: 'Annealing Tile',
     category: 'Tile · Protection',
-    description: 'Glass pieces scored on this tile cannot shatter.',
+    description: 'Passive: Glass pieces scored here cannot shatter.',
     rarity: 'uncommon',
     cost: 5,
     preventsGlassShatter: true,

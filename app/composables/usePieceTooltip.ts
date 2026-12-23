@@ -1,5 +1,5 @@
 import { getPieceUpgrade, type TrickDef } from '~/engine/factories'
-import type { PieceInstance, VisualToken } from '~/engine/types'
+import { formatScoreNumber, type PieceInstance, type VisualToken } from '~/engine/types'
 
 export interface TooltipSection {
   title: string
@@ -126,12 +126,12 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
       title: 'Plain X',
       tag: 'Base',
       headerClass: 'text-slate-100',
-      description: `Standard mark ({base:+${totalBase} Base}).`
+      description: `Standard mark ({base:+${formatScoreNumber(totalBase)} Base}).`
     })
   } else if (totalBonusBase > 0 || totalBonusMult > 0) {
     const bonuses: string[] = []
-    if (totalBonusBase > 0) bonuses.push(`{base:+${totalBonusBase} Base}`)
-    if (totalBonusMult > 0) bonuses.push(`{mult:+${totalBonusMult} Mult}`)
+    if (totalBonusBase > 0) bonuses.push(`{base:+${formatScoreNumber(totalBonusBase)} Base}`)
+    if (totalBonusMult > 0) bonuses.push(`{mult:+${formatScoreNumber(totalBonusMult)} Mult}`)
     sections.push({
       title: 'Grown Bonus',
       headerClass: 'text-emerald-300',
@@ -144,9 +144,9 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
     category: piece.isVolatile ? 'Volatile Piece' : 'Permanent Piece',
     description: descParts.length > 0
       ? descParts.join(' · ')
-      : `Standard mark ({base:+${totalBase} Base}).`,
+      : `Standard mark ({base:+${formatScoreNumber(totalBase)} Base}).`,
     sections,
-    liveValue: totalBonusMult > 0 ? `+${totalBonusMult}×` : (totalBonusBase > 0 ? `+${totalBonusBase}` : undefined),
+    liveValue: totalBonusMult > 0 ? `+${formatScoreNumber(totalBonusMult)}×` : (totalBonusBase > 0 ? `+${formatScoreNumber(totalBonusBase)}` : undefined),
     visual: {
       icon: eng?.visual.icon ?? vol?.visual.icon ?? 'i-material-symbols-close',
       bgClass: mat?.visual.bgClass ?? 'bg-slate-800',

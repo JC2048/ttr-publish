@@ -129,6 +129,7 @@ function sellActiveCharm() {
       <div
         v-for="(item, idx) in charms"
         :key="item.uid"
+        :data-charm-uid="item.uid"
         class="relative flex flex-col items-center"
         @click="onCharmClick(item)"
         @dragstart="onCharmDragStart(idx, item)"
@@ -138,13 +139,14 @@ function sellActiveCharm() {
       >
         <div
           v-if="charmIsGlowing(idx)"
-          class="pointer-events-none absolute left-1/2 top-1/2 z-0 h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full blur-md opacity-80 animate-pulse"
+          class="pointer-events-none absolute left-1/2 top-1/2 z-0 h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full blur-md opacity-90 animate-pulse"
           :class="getCharmMeta(item).visual.bgClass"
           aria-hidden="true"
         />
         <CommonAppIcon
           kind="charm"
           class="relative z-10"
+          :class="charmIsGlowing(idx) ? 'charm-active-hop ring-2 ring-amber-300/90 shadow-[0_0_16px_rgba(251,191,36,0.8)] rounded-xl' : ''"
           :visual="getCharmMeta(item).visual"
           :name="getCharmMeta(item).name"
           :category="getCharmMeta(item).category"
@@ -207,3 +209,22 @@ function sellActiveCharm() {
     </button>
   </div>
 </template>
+
+<style scoped>
+@keyframes charm-active-hop {
+  0%,
+  78% {
+    transform: translateY(0);
+  }
+  86% {
+    transform: translateY(-5px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.charm-active-hop {
+  animation: charm-active-hop 2.6s ease-in-out infinite;
+}
+</style>

@@ -63,12 +63,21 @@ export interface CompendiumSave {
 
 export interface MetaSaveData {
   highestUnlockedTier: number
-  unlockAllTiersForPlaytest: boolean
   playbackSpeed: PlaybackSpeed
   muted: boolean
   gridKeyLayout: GridKeyLayout
+  lastUpdatedAt: string | null
   stats: LifetimeStats
   compendium: CompendiumSave
+}
+
+export interface TestingFlags {
+  unlockAllCompendiumEntries: boolean
+  unlockAllDifficultyTiers: boolean
+}
+
+type LegacyMetaSaveData = MetaSaveData & {
+  unlockAllTiersForPlaytest?: boolean
 }
 
 function createDefaultStats(): LifetimeStats {
@@ -124,17 +133,121 @@ function createDefaultCompendium(): CompendiumSave {
 function createDefaultMeta(): MetaSaveData {
   return {
     highestUnlockedTier: 0,
-    unlockAllTiersForPlaytest: false,
     playbackSpeed: '1x',
     muted: false,
     gridKeyLayout: 'default',
+    lastUpdatedAt: null,
     stats: createDefaultStats(),
     compendium: createDefaultCompendium()
   }
 }
 
+function isIsoTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && !Number.isNaN(Date.parse(value))
+}
+
+function createDefaultTestingFlags(): TestingFlags {
+  return {
+    unlockAllCompendiumEntries: false,
+    unlockAllDifficultyTiers: false
+  }
+}
+
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+export interface CompendiumUnlockSummary {
+  unlockedCount: number
+  totalCount: number
+  percent: number
+}
+
+export function summarizeCompendiumUnlocks(meta: MetaSaveData): CompendiumUnlockSummary {
+  const u = meta.compendium?.unlocked
+  const stdMatIds = new Set(MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id))
+  const stdEngIds = new Set(ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id))
+  const volIds = new Set(VOLATILES.map(v => v.id))
+  const volVarIds = new Set([
+    ...MATERIALS.filter(m => getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id),
+    ...ENGRAVINGS.filter(e => getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id)
+  ])
+  const tileIds = new Set(TILES.map(t => t.id))
+  const beaconIds = new Set(BEACONS.map(b => b.id))
+  const charmIds = new Set(CHARMS.map(c => c.id))
+  const trickIds = new Set(TRICKS.map(t => t.id))
+  const bossIds = new Set(BOSS_RULES.map(b => b.id))
+
+  const totalCount =
+    stdMatIds.size + stdEngIds.size + volIds.size + volVarIds.size
+    + tileIds.size + beaconIds.size + charmIds.size + trickIds.size + bossIds.size
+
+  const unlockedCount =
+    (u?.materials ?? []).filter(id => stdMatIds.has(id as never)).length
+    + (u?.engravings ?? []).filter(id => stdEngIds.has(id as never)).length
+    + (u?.volatiles ?? []).filter(id => volIds.has(id as never)).length
+    + (u?.volatileVariants ?? []).filter(id => volVarIds.has(id as never)).length
+    + (u?.tiles ?? []).filter(id => tileIds.has(id as never)).length
+    + (u?.beacons ?? []).filter(id => beaconIds.has(id as never)).length
+    + (u?.charms ?? []).filter(id => charmIds.has(id as never)).length
+    + (u?.tricks ?? []).filter(id => trickIds.has(id as never)).length
+    + (u?.bosses ?? []).filter(id => bossIds.has(id as never)).length
+
+  return {
+    unlockedCount,
+    totalCount,
+    percent: Math.round((unlockedCount / Math.max(1, totalCount)) * 100)
+  }
+}
+
+export function hydrateMetaSave(raw: Partial<LegacyMetaSaveData> | null | undefined): MetaSaveData {
+  const defaults = createDefaultMeta()
+  const source = raw ?? {}
+  const statsSource = source.stats ?? defaults.stats
+  const unlockedSource = source.compendium?.unlocked
+  const masterySource = source.compendium?.mastery
+  const defaultUnlocked = defaults.compendium.unlocked
+
+  const unlocked = { ...defaultUnlocked }
+  for (const category of Object.keys(defaultUnlocked) as CompendiumCategory[]) {
+    const list = unlockedSource?.[category]
+    unlocked[category] = Array.isArray(list) ? [...list] : []
+  }
+
+  return {
+    highestUnlockedTier: typeof source.highestUnlockedTier === 'number' ? source.highestUnlockedTier : 0,
+    playbackSpeed: source.playbackSpeed === '1x' || source.playbackSpeed === '2x' || source.playbackSpeed === '4x'
+      ? source.playbackSpeed
+      : '1x',
+    muted: typeof source.muted === 'boolean' ? source.muted : false,
+    gridKeyLayout: source.gridKeyLayout ?? 'default',
+    lastUpdatedAt: isIsoTimestamp(source.lastUpdatedAt) ? source.lastUpdatedAt : null,
+    stats: {
+      ...defaults.stats,
+      ...statsSource,
+      itemUsage: {
+        charms: { ...(statsSource.itemUsage?.charms ?? {}) },
+        beacons: { ...(statsSource.itemUsage?.beacons ?? {}) },
+        tiles: { ...(statsSource.itemUsage?.tiles ?? {}) },
+        tricks: { ...(statsSource.itemUsage?.tricks ?? {}) }
+      }
+    },
+    compendium: {
+      unlocked,
+      mastery: {
+        charms: { ...(masterySource?.charms ?? {}) },
+        beacons: { ...(masterySource?.beacons ?? {}) },
+        tiles: { ...(masterySource?.tiles ?? {}) }
+      }
+    }
+  }
+}
+
 export const useMetaStore = defineStore('meta', () => {
-  const meta = useStorage<MetaSaveData>('ttr_meta_v2', createDefaultMeta(), undefined, {
+  const meta = useStorage<LegacyMetaSaveData>('ttr_meta_v2', createDefaultMeta(), undefined, {
+    mergeDefaults: true
+  })
+  const testing = useStorage<TestingFlags>('ttr_testing_v1', createDefaultTestingFlags(), undefined, {
     mergeDefaults: true
   })
 
@@ -163,59 +276,61 @@ export const useMetaStore = defineStore('meta', () => {
     }
   }
 
-  // Ensure nested fields exist after hydration
-  if (!meta.value.stats) meta.value.stats = createDefaultStats()
-  if (!meta.value.stats.itemUsage) {
-    meta.value.stats.itemUsage = { charms: {}, beacons: {}, tiles: {}, tricks: {} }
+  if (meta.value.unlockAllTiersForPlaytest) {
+    testing.value.unlockAllDifficultyTiers = true
   }
-  if (!meta.value.compendium) meta.value.compendium = createDefaultCompendium()
-  if (!meta.value.compendium.unlocked) meta.value.compendium.unlocked = createDefaultCompendium().unlocked
-  if (!meta.value.compendium.mastery) meta.value.compendium.mastery = createDefaultCompendium().mastery
-  if (typeof meta.value.highestUnlockedTier !== 'number') meta.value.highestUnlockedTier = 0
-  if (typeof meta.value.unlockAllTiersForPlaytest !== 'boolean') meta.value.unlockAllTiersForPlaytest = false
+  meta.value = hydrateMetaSave(meta.value)
+
+  if (typeof testing.value.unlockAllCompendiumEntries !== 'boolean') {
+    testing.value.unlockAllCompendiumEntries = false
+  }
+  if (typeof testing.value.unlockAllDifficultyTiers !== 'boolean') {
+    testing.value.unlockAllDifficultyTiers = false
+  }
+
+  function touchSaveUpdatedAt() {
+    meta.value.lastUpdatedAt = new Date().toISOString()
+  }
 
   function setPlaybackSpeed(speed: PlaybackSpeed) {
     meta.value.playbackSpeed = speed
+    touchSaveUpdatedAt()
   }
 
   function setGridKeyLayout(layout: GridKeyLayout) {
     meta.value.gridKeyLayout = layout
+    touchSaveUpdatedAt()
   }
 
   function cyclePlaybackSpeed() {
     const order: PlaybackSpeed[] = ['1x', '2x', '4x']
     const idx = order.indexOf(meta.value.playbackSpeed)
     meta.value.playbackSpeed = order[(idx + 1) % order.length]!
+    touchSaveUpdatedAt()
   }
 
   function toggleMute() {
     meta.value.muted = !meta.value.muted
+    touchSaveUpdatedAt()
   }
 
-  function setUnlockAllTiersForPlaytest(enabled: boolean) {
-    meta.value.unlockAllTiersForPlaytest = enabled
+  function setUnlockAllDifficultyTiers(enabled: boolean) {
+    testing.value.unlockAllDifficultyTiers = enabled
+  }
+
+  function setUnlockAllCompendiumEntries(enabled: boolean) {
+    testing.value.unlockAllCompendiumEntries = enabled
   }
 
   function isTierUnlocked(tier: number): boolean {
-    if (meta.value.unlockAllTiersForPlaytest) return true
+    if (testing.value.unlockAllDifficultyTiers) return true
     return tier <= meta.value.highestUnlockedTier
   }
 
-  function unlockAllCompendiumEntries() {
-    meta.value.compendium.unlocked = {
-      materials: MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id),
-      engravings: ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id),
-      volatiles: VOLATILES.map(v => v.id),
-      volatileVariants: [
-        ...MATERIALS.filter(m => getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id),
-        ...ENGRAVINGS.filter(e => getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id)
-      ],
-      tiles: TILES.map(t => t.id),
-      beacons: BEACONS.map(b => b.id),
-      charms: CHARMS.map(c => c.id),
-      tricks: TRICKS.map(t => t.id),
-      bosses: BOSS_RULES.map(b => b.id)
-    }
+  function isCompendiumEntryUnlocked(category: CompendiumCategory, id: string): boolean {
+    if (testing.value.unlockAllCompendiumEntries) return true
+    const list = meta.value.compendium.unlocked[category]
+    return Array.isArray(list) && list.includes(id)
   }
 
   function discoverItem(category: CompendiumCategory, id: string | null | undefined) {
@@ -223,6 +338,7 @@ export const useMetaStore = defineStore('meta', () => {
     const list = meta.value.compendium.unlocked[category]
     if (!list.includes(id)) {
       list.push(id)
+      touchSaveUpdatedAt()
     }
   }
 
@@ -245,10 +361,12 @@ export const useMetaStore = defineStore('meta', () => {
     if (!id) return
     const map = meta.value.stats.itemUsage[category]
     map[id] = (map[id] ?? 0) + 1
+    touchSaveUpdatedAt()
   }
 
   function recordRunStart() {
     meta.value.stats.runsPlayed += 1
+    touchSaveUpdatedAt()
   }
 
   function recordRunProgress(run: RunState) {
@@ -257,6 +375,7 @@ export const useMetaStore = defineStore('meta', () => {
     if (run.bestSingleHit > s.bestHit) s.bestHit = run.bestSingleHit
     if (run.biggestFork > s.biggestFork) s.biggestFork = run.biggestFork
     if (run.mostCoinsHeld > s.mostCoinsHeld) s.mostCoinsHeld = run.mostCoinsHeld
+    touchSaveUpdatedAt()
   }
 
   function recordRunVictory(run: RunState) {
@@ -313,57 +432,50 @@ export const useMetaStore = defineStore('meta', () => {
     if (!wonBeforeDefeat) {
       s.currentWinStreak = 0
     }
+    touchSaveUpdatedAt()
   }
 
-  const compendiumCompletionPct = computed(() => {
-    const u = meta.value.compendium.unlocked
-    const stdMatIds = new Set(MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id))
-    const stdEngIds = new Set(ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id))
-    const volIds = new Set(VOLATILES.map(v => v.id))
-    const volVarIds = new Set([
-      ...MATERIALS.filter(m => getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id),
-      ...ENGRAVINGS.filter(e => getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id)
-    ])
-    const tileIds = new Set(TILES.map(t => t.id))
-    const beaconIds = new Set(BEACONS.map(b => b.id))
-    const charmIds = new Set(CHARMS.map(c => c.id))
-    const trickIds = new Set(TRICKS.map(t => t.id))
-    const bossIds = new Set(BOSS_RULES.map(b => b.id))
+  function snapshotMetaForExport(): MetaSaveData {
+    return hydrateMetaSave(cloneJson(meta.value))
+  }
 
-    const totalCount =
-      stdMatIds.size + stdEngIds.size + volIds.size + volVarIds.size
-      + tileIds.size + beaconIds.size + charmIds.size + trickIds.size + bossIds.size
+  function applyImportedMeta(imported: MetaSaveData) {
+    meta.value = hydrateMetaSave(cloneJson(imported))
+  }
 
-    const unlockedCount =
-      u.materials.filter(id => stdMatIds.has(id as never)).length
-      + u.engravings.filter(id => stdEngIds.has(id as never)).length
-      + u.volatiles.filter(id => volIds.has(id as never)).length
-      + u.volatileVariants.filter(id => volVarIds.has(id as never)).length
-      + u.tiles.filter(id => tileIds.has(id as never)).length
-      + u.beacons.filter(id => beaconIds.has(id as never)).length
-      + u.charms.filter(id => charmIds.has(id as never)).length
-      + u.tricks.filter(id => trickIds.has(id as never)).length
-      + u.bosses.filter(id => bossIds.has(id as never)).length
+  function resetAllSavedData() {
+    meta.value = createDefaultMeta()
+    testing.value = createDefaultTestingFlags()
+    touchSaveUpdatedAt()
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('ttr_meta_v1')
+    }
+  }
 
-    return Math.round((unlockedCount / Math.max(1, totalCount)) * 100)
-  })
+  const compendiumCompletionPct = computed(() => summarizeCompendiumUnlocks(hydrateMetaSave(meta.value)).percent)
 
   return {
     meta,
+    testing,
     compendiumCompletionPct,
     setPlaybackSpeed,
     setGridKeyLayout,
     cyclePlaybackSpeed,
     toggleMute,
-    setUnlockAllTiersForPlaytest,
+    setUnlockAllDifficultyTiers,
+    setUnlockAllCompendiumEntries,
     isTierUnlocked,
-    unlockAllCompendiumEntries,
+    isCompendiumEntryUnlocked,
     discoverItem,
     discoverPieceUpgrades,
     incrementItemUsage,
     recordRunStart,
     recordRunProgress,
     recordRunVictory,
-    recordRunEnd
+    recordRunEnd,
+    snapshotMetaForExport,
+    applyImportedMeta,
+    resetAllSavedData,
+    touchSaveUpdatedAt
   }
 })

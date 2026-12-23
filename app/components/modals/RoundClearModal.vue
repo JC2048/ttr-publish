@@ -32,23 +32,23 @@ const summary = computed(() => runStore.run?.lastRoundClear ?? null)
         </div>
         <div class="flex justify-between">
           <span class="text-slate-400">Base Clear Reward</span>
-          <span class="font-bold text-amber-400">+{{ summary.baseReward }}c</span>
+          <span class="font-bold text-amber-400">+${{ summary.baseReward }}</span>
         </div>
         <div class="flex justify-between">
-          <span class="text-slate-400">Interest (1c per 5c, max 5c)</span>
-          <span class="font-bold text-amber-400">+{{ summary.interestReward }}c</span>
+          <span class="text-slate-400">Interest ($1 per $5, max {{ runStore.effectiveConfig.economy.interestEnabled ? '$5' : '$0' }})</span>
+          <span class="font-bold text-amber-400">+${{ summary.interestReward }}</span>
         </div>
         <div v-if="summary.sessionBonusReward > 0" class="flex justify-between">
           <span class="text-slate-400">Speed Bonus (Scoring Sessions)</span>
-          <span class="font-bold text-amber-400">+{{ summary.sessionBonusReward }}c</span>
+          <span class="font-bold text-amber-400">+${{ summary.sessionBonusReward }}</span>
         </div>
         <div v-if="summary.bonusReward > 0" class="flex justify-between">
           <span class="text-slate-400">Boss Bonus</span>
-          <span class="font-bold text-amber-400">+{{ summary.bonusReward }}c</span>
+          <span class="font-bold text-amber-400">+${{ summary.bonusReward }}</span>
         </div>
         <div class="border-t border-slate-800 pt-2 flex justify-between text-base">
           <span class="font-bold text-slate-100">Total Earned</span>
-          <span class="font-extrabold text-amber-400">+{{ summary.totalReward }}c</span>
+          <span class="font-extrabold text-amber-400">+${{ summary.totalReward }}</span>
         </div>
       </div>
 
@@ -57,6 +57,7 @@ const summary = computed(() => runStore.run?.lastRoundClear ?? null)
         color="primary"
         block
         trailing-icon="i-material-symbols-storefront"
+        class="ttr-bloom-btn ttr-bloom-primary"
         @click="runStore.proceedFromRoundClear()"
       >
         {{ (runStore.run?.round ?? 1) >= runStore.effectiveConfig.totalRounds && !runStore.run?.isEndless ? 'Claim Victory' : 'Enter Shop' }}

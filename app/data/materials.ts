@@ -25,7 +25,7 @@ export const MATERIALS = [
     name: "Gold",
     category: "Material · Currency",
     description:
-      "{coins:+3 Coins} when scored ({coins:+1 Coin} if cleared by Wipe).",
+      "{coins:+$2} when scored ({coins:+$1} if cleared by Wipe).",
     visual: {
       icon: "i-material-symbols-monetization-on",
       bgClass: "bg-np-kyara/55",
@@ -33,7 +33,7 @@ export const MATERIALS = [
       iconColorClass: "text-np-yamabuki",
     },
     onScore(ctx) {
-      addCoins(ctx.state, 3, ctx.events, "Gold");
+      addCoins(ctx.state, 2, ctx.events, "Gold");
     },
   }),
   definePieceUpgrade({

@@ -345,7 +345,7 @@ export function rerollShop(run: RunState): { ok: boolean; error?: string } {
     run.bankedFreeRerolls -= 1
   } else {
     const cost = getShopRerollCost(run)
-    if (run.coins < cost) return { ok: false, error: 'Not enough coins' }
+    if (run.coins < cost) return { ok: false, error: 'Not enough $' }
     run.coins -= cost
     run.coinsSpent += cost
     run.shop.rerollsUsed += 1
@@ -366,7 +366,7 @@ export function buyShopOffer(
   if (run.phase !== 'SHOP' || !run.shop) return { ok: false, error: 'Not in shop' }
   const offer = run.shop.itemOffers.find(o => o.uid === offerUid)
   if (!offer || offer.sold) return { ok: false, error: 'Offer unavailable' }
-  if (run.coins < offer.price) return { ok: false, error: 'Not enough coins' }
+  if (run.coins < offer.price) return { ok: false, error: 'Not enough $' }
 
   const config = getEffectiveConfig(run.difficultyTier)
 
@@ -477,7 +477,7 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
   }
   const pack = run.shop.packOffers.find(p => p.uid === packUid)
   if (!pack || pack.sold) return { ok: false, error: 'Pack unavailable' }
-  if (run.coins < pack.price) return { ok: false, error: 'Not enough coins' }
+  if (run.coins < pack.price) return { ok: false, error: 'Not enough $' }
 
   const config = getEffectiveConfig(run.difficultyTier)
 

@@ -26,7 +26,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Wandering',
     category: 'Engraving · Growth',
-    description: 'Permanently gains {base:+5 Base} every time this piece scores.',
+    description: 'Permanently gains {base:+2 Base} every time this piece scores.',
     visual: {
       icon: 'i-material-symbols-explore',
       bgClass: 'bg-np-sumi',
@@ -35,13 +35,13 @@ export const ENGRAVINGS = [
     },
     onScore(ctx) {
       if (!ctx.state.fatigueActive) {
-        ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + 5
+        ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + 2
         ctx.events.push({
           type: 'TRIGGER_BADGE',
           source: 'Wandering',
-          label: 'Grew +5 Base',
+          label: 'Grew +2 Base',
           cell: ctx.cell,
-          value: 5,
+          value: 2,
           tone: 'base'
         })
       }
@@ -108,7 +108,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Fated',
     category: 'Engraving · Probability',
-    description: '{chance:1 / 3} chance for {base:+25 Base} and {chance:1 / 5} chance for {coins:+4 Coins}.',
+    description: '{chance:1 / 3} chance for {base:+25 Base} and {chance:1 / 5} chance for {coins:+$4}.',
     visual: {
       icon: 'i-material-symbols-casino',
       bgClass: 'bg-np-sumi',
@@ -175,7 +175,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Destined',
     category: 'Volatile Engraving',
-    description: 'Guaranteed {base:+25 Base} and {chance:1 / 2} chance for {coins:+4 Coins}.',
+    description: 'Guaranteed {base:+25 Base} and {chance:1 / 2} chance for {coins:+$4}.',
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-casino',

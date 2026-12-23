@@ -80,7 +80,8 @@ const isReorderingHand = ref(false)
 watch(
   () => handSlots.value.map(p => p?.uid ?? null),
   async (nextUids, prevUids = []) => {
-    if (props.mode !== 'combat' || isReorderingHand.value) return
+    if (isReorderingHand.value) return
+    if (props.mode !== 'combat' && props.mode !== 'shop') return
     await nextTick()
     let addStagger = 0
     let remStagger = 0
@@ -310,10 +311,6 @@ function onPiecePointerDown(source: 'hand' | 'volatile', piece: PieceInstance, e
   if (ev.button !== 0) return
   if (playbackStore.isPlaying && !playbackStore.allowEarlyInput) return
   if (props.mode === 'shop') {
-    if (source === 'hand') {
-      interaction.selectPiece('hand', piece.uid)
-      return
-    }
     interaction.beginPieceDrag(source, piece.uid, ev.clientX, ev.clientY)
     window.addEventListener('pointermove', onGlobalPointerMove)
     window.addEventListener('pointerup', onGlobalPointerUp)
@@ -425,9 +422,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <footer ref="rootRef" class="relative shrink-0 border-t border-slate-800/80 bg-slate-900/90 px-4 py-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+  <footer ref="rootRef" class="relative shrink-0 px-8 pb-6 pt-2 grid grid-cols-[1fr_auto_1fr] items-end gap-4">
     <!-- Bottom Left: Volatile Tray (label on side, horizontally aligned) + Local Sell Box Above -->
-    <div ref="volatileTrayRef" class="relative flex items-center gap-2 justify-self-start">
+    <div ref="volatileTrayRef" class="ttr-chamfer-capsule relative flex items-center gap-2 justify-self-start px-3 py-2">
       <!-- Local Sell Box directly above Volatile Tray (same position for select & drag-to-sell) -->
       <button
         v-if="activeVolatileUid"
@@ -443,7 +440,7 @@ onBeforeUnmount(() => {
         <span>Sell · +${{ getSellValueForVolatile() }}</span>
       </button>
 
-      <div class="flex flex-col text-[10px] font-bold uppercase tracking-wider text-orange-300/90 mr-1">
+      <div class="relative z-10 flex flex-col text-[10px] font-bold uppercase tracking-wider text-orange-300/90 mr-1">
         <span>Volatile</span>
         <span class="text-slate-100 text-xs">{{ displayedVolatileCount }} / {{ runStore.trayCap }}</span>
       </div>
@@ -451,6 +448,7 @@ onBeforeUnmount(() => {
       <div
         v-for="(piece, vIdx) in volatileTray"
         :key="piece.uid"
+        :data-volatile-uid="piece.uid"
         :ref="(el) => { volatileSlotRefs[vIdx] = (el as HTMLElement | null) }"
         class="relative touch-none transition-transform duration-150 ease-out"
         :class="[
@@ -493,7 +491,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Bottom Center: Stacked Run Info & Bag · Hand Pieces (3/4) · Discard Button -->
-    <div class="flex items-center gap-3 justify-self-center">
+    <div class="ttr-chamfer-capsule flex items-center gap-3 justify-self-center px-3 py-2">
       <!-- Vertically Stacked Run Info & Bag buttons -->
       <div class="flex flex-col gap-1.5 shrink-0">
         <UButton
@@ -515,7 +513,7 @@ onBeforeUnmount(() => {
           class="justify-center font-bold cursor-pointer"
           @click="emit('openBag')"
         >
-          Bag ({{ bagCount }})
+          Bag (<span data-bag-count>{{ bagCount }}</span>)
         </UButton>
       </div>
 
@@ -569,15 +567,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Discard button (right of Hand pieces) -->
+      <!-- Discard button (right of Hand pieces; stays mounted in Shop so cluster width is stable) -->
       <UButton
-        v-if="mode === 'combat'"
         size="xs"
         color="warning"
         variant="soft"
         icon="i-material-symbols-refresh"
-        :disabled="discardsRemaining <= 0 || miserActive || (playbackStore.isPlaying && !playbackStore.allowEarlyInput) || runStore.run?.combat?.subPhase !== 'PLAYER_INPUT'"
-        class="shrink-0 justify-center font-bold cursor-pointer"
+        :disabled="mode !== 'combat' || discardsRemaining <= 0 || miserActive || (playbackStore.isPlaying && !playbackStore.allowEarlyInput) || runStore.run?.combat?.subPhase !== 'PLAYER_INPUT'"
+        class="shrink-0 justify-center font-bold ttr-bloom-btn ttr-bloom-warning"
         @click="runStore.discardAllHandAction()"
       >
         Discard {{ discardsRemaining }}/{{ discardCap }}
@@ -585,7 +582,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Bottom Right: Tricks (label on side, horizontally aligned) + Fixed-Position Use / Sell Bar Above -->
-    <div class="relative flex items-center justify-end gap-2.5 justify-self-end">
+    <div class="ttr-chamfer-capsule relative flex items-center justify-end gap-2.5 justify-self-end px-3 py-2">
       <!-- Fixed 2-slot Action Bar directly above Tricks (Sell never moves even if Use is hidden!) -->
       <div
         v-if="activeTrickItem && activeTrickMeta"
@@ -624,6 +621,7 @@ onBeforeUnmount(() => {
       <div
         v-for="item in tricks"
         :key="item.uid"
+        :data-trick-uid="item.uid"
         class="flex flex-col items-center touch-none transition-transform duration-150 ease-out"
         :class="[
           interaction.draggingTrick.value?.active && interaction.draggingTrick.value?.uid === item.uid ? 'opacity-30' : '',
@@ -661,16 +659,15 @@ onBeforeUnmount(() => {
         class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110 opacity-90 drop-shadow-2xl"
         :style="{ left: `${interaction.draggingPiece.value.x}px`, top: `${interaction.draggingPiece.value.y}px` }"
       >
-        <div
-          class="h-16 w-16 rounded-full border-2 flex items-center justify-center"
-          :class="[pieceMeta(draggedPieceObj).visual.bgClass, pieceMeta(draggedPieceObj).visual.borderClass]"
-        >
-          <UIcon
-            :name="pieceMeta(draggedPieceObj).visual.icon"
-            class="text-3xl"
-            :class="pieceMeta(draggedPieceObj).visual.iconColorClass"
-          />
-        </div>
+        <CommonAppIcon
+          :kind="draggedPieceObj.isVolatile ? 'volatile' : 'piece'"
+          :visual="pieceMeta(draggedPieceObj).visual"
+          :name="pieceMeta(draggedPieceObj).name"
+          :description="pieceMeta(draggedPieceObj).description"
+          :volatile="Boolean(draggedPieceObj.isVolatile)"
+          size="lg"
+          :suppress-floating-tooltip="true"
+        />
       </div>
 
       <!-- Floating Cursor Ghost while dragging Trick -->

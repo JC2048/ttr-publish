@@ -12,7 +12,7 @@ export const BOSS_RULES = [
     name: "Gatekeeper",
     bossClass: "minor",
     description:
-      "Center cell is sealed until your first scored line clear.",
+      "Seals {count:1} random non-center cell until your first scored line clear.",
     visual: {
       icon: "i-material-symbols-lock",
       bgClass: "bg-np-kuwazome/85",
@@ -30,12 +30,14 @@ export const BOSS_RULES = [
         )
       )
         return;
-      ctx.state.sealedCells = [4];
+      const NON_CENTER = [0, 1, 2, 3, 5, 6, 7, 8] as const;
+      const cell = pickRandom(NON_CENTER, ctx.rngState) ?? 0;
+      ctx.state.sealedCells = [cell];
       ctx.events.push({
         type: "BOSS_EVENT",
         bossRule: "gatekeeper",
-        message: "Center sealed until 1st clear!",
-        cell: 4,
+        message: `Cell ${cell} sealed until 1st clear!`,
+        cell,
       });
     },
   }),
@@ -43,7 +45,7 @@ export const BOSS_RULES = [
     id: "dampener",
     name: "Dampener",
     bossClass: "minor",
-    description: "Diagonal lines deal {mult:×0.5} total damage.",
+    description: "Horizontal and vertical lines deal {mult:25%} damage.",
     visual: {
       icon: "i-material-symbols-south-east",
       bgClass: "bg-np-kuwazome/85",
@@ -51,7 +53,7 @@ export const BOSS_RULES = [
       iconColorClass: "text-np-nadeshiko",
     },
     getLineGlobalMult(line) {
-      return line.isDiagonal ? 0.5 : 1;
+      return line.isDiagonal ? 1 : 0.25;
     },
   }),
   defineBossRule({
@@ -71,7 +73,7 @@ export const BOSS_RULES = [
     id: "silencer",
     name: "Silencer",
     bossClass: "minor",
-    description: "All-plain X lines do not trigger Beacons.",
+    description: "Plain pieces cannot trigger Beacons.",
     blocksBeaconsOnPlainLine: true,
     visual: {
       icon: "i-material-symbols-volume-off",
@@ -85,7 +87,7 @@ export const BOSS_RULES = [
     name: "Devourer",
     bossClass: "minor",
     description:
-      "When O scores a line, destroys the last Volatile piece in your Tray.",
+      "When enemy scores a line, destroys the last volatile piece in your tray.",
     visual: {
       icon: "i-material-symbols-pest-control",
       bgClass: "bg-np-kuwazome/85",
@@ -110,7 +112,7 @@ export const BOSS_RULES = [
     name: "Jammer",
     bossClass: "minor",
     description:
-      "Immune to Speed slows (Chilling, Tar Tile, Slow Motion) and Gauge delays.",
+      "Immune to any form of speed slows and gauge delays; Advance action is {count:50%} effective.",
     immuneToSlowAndDelay: true,
     visual: {
       icon: "i-material-symbols-signal-wifi-off",
@@ -123,7 +125,7 @@ export const BOSS_RULES = [
     id: "censor",
     name: "Censor",
     bossClass: "minor",
-    description: "Fork bonus multiplier is disabled ({mult:×1.0}).",
+    description: "You can only trigger {count:1} line per piece placement and cannot fork.",
     suppressesForkBonus: true,
     visual: {
       icon: "i-material-symbols-block",
@@ -151,8 +153,7 @@ export const BOSS_RULES = [
     name: "Rustmonger",
     bossClass: "minor",
     description:
-      "Scoring pieces carrying a Material lose {base:-10 Base} (clamped at {base:0} per piece).",
-    materialBasePenalty: 10,
+      "After scoring, if the finishing piece carries a Material or Engraving, both are permanently removed.",
     visual: {
       icon: "i-material-symbols-hardware",
       bgClass: "bg-np-kuwazome/85",
@@ -191,7 +192,7 @@ export const BOSS_RULES = [
     id: "taxman",
     name: "Taxman",
     bossClass: "minor",
-    description: "All in-combat Coin rewards are reduced to {coins:$0}.",
+    description: "All in-combat rewards are reduced to {coins:$0}.",
     zeroesCombatCoins: true,
     visual: {
       icon: "i-material-symbols-account-balance",
@@ -292,7 +293,7 @@ export const BOSS_RULES = [
     name: "The Eclipse",
     bossClass: "major",
     description:
-      "Each retrigger reduces final line damage by {dmg:5%}.",
+      "Each retrigger reduces final line damage by {dmg:5%} (min {dmg:1%} damage).",
     retriggerDamagePenaltyPct: 0.05,
     visual: {
       icon: "i-material-symbols-dark-mode",

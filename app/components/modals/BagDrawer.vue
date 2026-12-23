@@ -74,9 +74,9 @@ const totalCount = computed(() =>
 <template>
   <USlideover v-model:open="open" title="Permanent Bag" :description="`${totalCount} pieces (floor: ${runStore.effectiveConfig.minBagFloor})`">
     <template #body>
-      <div class="flex flex-col gap-4 p-1">
+      <div class="flex min-h-full flex-col items-center justify-center gap-4 p-1">
         <!-- Sort Toggle -->
-        <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
+        <div class="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sort</span>
           <div class="flex items-center gap-1.5">
             <UButton
@@ -100,12 +100,12 @@ const totalCount = computed(() =>
 
         <!-- 4 Distinct Sections -->
         <template v-for="(sec, sIdx) in sections" :key="sec.key">
-          <hr v-if="sIdx > 0" class="border-slate-800" />
-          <div>
+          <hr v-if="sIdx > 0" class="w-full border-slate-800" />
+          <div class="w-full">
             <div class="text-xs font-extrabold uppercase tracking-wider text-slate-300 mb-2">
               {{ sec.title }}: {{ sec.pieces.length }}
             </div>
-            <div v-if="sec.pieces.length > 0" class="flex flex-wrap gap-3">
+            <div v-if="sec.pieces.length > 0" class="flex max-h-[12rem] flex-wrap gap-3 overflow-y-auto">
               <CommonAppIcon
                 v-for="piece in sec.pieces"
                 :key="piece.uid"

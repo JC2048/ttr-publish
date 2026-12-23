@@ -28,7 +28,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     tier: 2,
     label: 'Lv 2',
     name: 'Cups & Balls',
-    description: 'Previous modifiers apply. Additionally: Enemy HP increases faster. All enemies {count:+20%} Speed.',
+    description: 'Previous modifiers apply. Additionally: Enemy HP increases faster. All enemies {count:+10%} Speed.',
     visual: { icon: 'i-material-symbols-speed', bgClass: 'bg-slate-800', borderClass: 'border-sky-500/70', iconColorClass: 'text-sky-300' }
   },
   {
@@ -49,7 +49,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     tier: 5,
     label: 'Lv 5',
     name: 'Ambitious Card',
-    description: 'Previous modifiers apply. Additionally: Enemy HP increases faster. All enemies {count:+40%} Speed.',
+    description: 'Previous modifiers apply. Additionally: Enemy HP increases faster. All enemies {count:+20%} Speed.',
     visual: { icon: 'i-material-symbols-style', bgClass: 'bg-slate-800', borderClass: 'border-sky-400', iconColorClass: 'text-sky-200' }
   },
   {

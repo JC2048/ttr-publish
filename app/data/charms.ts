@@ -1,5 +1,4 @@
 import {
-  addEnemySpeedSlowPct,
   advancePlayerGauge,
   getEffectiveSpeeds,
 } from "../engine/actionGauge";
@@ -29,6 +28,7 @@ import { pickRandom, rollChance } from "../engine/rng";
 import {
   CORNER_CELLS,
   LINE_ORDER,
+  formatMult,
   type CellIndex,
   type EngravingId,
   type FocalCategory,
@@ -185,35 +185,36 @@ export const CHARMS = [
     trigger: "combat",
     effect: "mult",
     description:
-      "Permanently gains {mult:+0.3× Mult} every time a Board Wipe occurs.",
+      "Permanently gains {mult:+0.25× Mult} every time a Board Wipe occurs.",
     rarity: "rare",
     cost: 7,
     copyable: true,
-    initRuntime: () => ({ bonusMult: 0 }),
+    initRuntime: () => ({ bonusMultX: 0 }),
     visual: {
       icon: "i-material-symbols-local-fire-department",
     },
     onBoardWipe(ctx, item) {
       if (ctx.state.fatigueActive || ctx.isPrismCopy) return;
       const cur =
-        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      item.runtime.bonusMult = Number((cur + 0.3).toFixed(2));
+        typeof item.runtime.bonusMultX === "number" ? item.runtime.bonusMultX : 0;
+      const next = cur + 0.25;
+      item.runtime.bonusMultX = next;
       ctx.events.push({
         type: "TRIGGER_BADGE",
         source: "Phoenix Ash",
-        label: `+0.3× (${item.runtime.bonusMult}×)`,
+        label: `Grew +0.25× (×${formatMult(1 + next)})`,
         tone: "mult",
       });
     },
     onScoreLine(ctx, item) {
-      const bonus =
-        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      if (bonus > 0) ctx.addMult(bonus, "Phoenix Ash");
+      const mx =
+        typeof item.runtime.bonusMultX === "number" ? item.runtime.bonusMultX : 0;
+      if (mx > 0) ctx.mulMult(1 + mx, "Phoenix Ash");
     },
     getLiveBadge(item) {
-      const b =
-        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      return b > 0 ? `+${b}×` : undefined;
+      const mx =
+        typeof item.runtime.bonusMultX === "number" ? item.runtime.bonusMultX : 0;
+      return mx > 0 ? `×${formatMult(1 + mx)}` : undefined;
     },
   }),
   defineCharm({
@@ -572,7 +573,7 @@ export const CHARMS = [
     trigger: "passive",
     effect: "currency",
     description:
-      "Banks {coins:$2} after every round. Sell this Charm to receive {coins:3×} its banked Coins.",
+      "Banks {coins:$2} after every round. Sell this Charm to receive {coins:3×} its banked {coins:$}.",
     rarity: "uncommon",
     cost: 5,
     copyable: false,
@@ -614,7 +615,7 @@ export const CHARMS = [
     trigger: "line",
     effect: "mult",
     description:
-      "Grants {mult:+0.5× Mult} per consecutive turn (incl. opponent) a single line goes scored; resets if you score a different line.",
+      "Gain {mult:×0.5 Mult} per consecutive player turn when the same line is scored more than once; resets if you score on a different line.",
     rarity: "rare",
     cost: 7,
     copyable: true,
@@ -622,12 +623,16 @@ export const CHARMS = [
       icon: "i-material-symbols-wb-twilight",
       badgeColorClass: "text-rose-400",
     },
-    onTurnElapsed(ctx) {
-      if (ctx.state.solarDialLineId !== null) {
+    onCombatStart(ctx, item) {
+      item.runtime.lineId = ctx.state.solarDialLineId;
+    },
+    onTurnElapsed(ctx, item, actor) {
+      if (actor === "player" && ctx.state.solarDialLineId !== null) {
         ctx.state.solarDialTurns += 1;
       }
+      item.runtime.lineId = ctx.state.solarDialLineId;
     },
-    onScoreLine(ctx) {
+    onScoreLine(ctx, item) {
       if (
         ctx.state.solarDialLineId === ctx.line.id &&
         ctx.state.solarDialTurns > 0
@@ -635,6 +640,10 @@ export const CHARMS = [
         const factor = Number((1 + 0.5 * ctx.state.solarDialTurns).toFixed(2));
         ctx.mulMult(factor, "Solar Dial");
       }
+      item.runtime.lineId = ctx.state.solarDialLineId ?? ctx.line.id;
+    },
+    getLiveBadge(item) {
+      return typeof item.runtime.lineId === "string" ? item.runtime.lineId : undefined;
     },
   }),
   defineCharm({
@@ -1389,7 +1398,7 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "On line scored by 3 Obsidian pieces: grants {mult:×2.5 Mult} and destroys {count:1} random Enemy piece.",
+      "On line scored by {count:3} Obsidian pieces with intact hourglass: destroys {count:1} random Enemy piece.",
     rarity: "rare",
     cost: 7,
     copyable: true,
@@ -1399,9 +1408,12 @@ export const CHARMS = [
     onScoreLine(ctx) {
       if (
         ctx.pieces.length === 3 &&
-        ctx.pieces.every((p) => getMaterialMatches(p.piece, ["obsidian"]))
+        ctx.pieces.every(
+          (p) =>
+            getEffectiveMaterial(p.piece) === "obsidian" &&
+            !p.piece.obsidianSurviveUsed,
+        )
       ) {
-        ctx.mulMult(2.5, "Obsidian Fang");
         const enemyCells: CellIndex[] = [];
         for (let i = 0; i < 9; i++) {
           if (ctx.state.grid[i]?.owner === "enemy")
@@ -1595,7 +1607,7 @@ export const CHARMS = [
     trigger: "passive",
     effect: "survival",
     description:
-      "Disables the active Minor Boss rule (Major Bosses on multiples of 6 remain active).",
+      "Disables the active Minor Boss rule.",
     rarity: "rare",
     cost: 6,
     copyable: false,
@@ -1668,8 +1680,8 @@ export const CHARMS = [
     effect: "mult",
     description:
       "{mult:×1.0 Mult} for each empty Volatile Tray slot after the first.",
-    rarity: "uncommon",
-    cost: 5,
+    rarity: "rare",
+    cost: 8,
     copyable: true,
     visual: {
       icon: "i-material-symbols-inbox",
@@ -2223,29 +2235,7 @@ export const CHARMS = [
     },
   }),
 
-  // --- V8 Kinetic Charms (3) ---
-  defineCharm({
-    id: "wind_vane",
-    name: "Wind Vane",
-    trigger: "beacon",
-    effect: "action",
-    description:
-      "On Kinetic Beacon triggered: Advance action {count:5%} and slow Enemy Speed by {dmg:3%} until Enemy's next move.",
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-air",
-    },
-    onBeaconTriggered(ctx, _beaconItem, beaconDef) {
-      if (beaconDef.beaconCategory !== "kinetic") return;
-      advancePlayerGauge(ctx.state, 5, ctx.config, ctx.events, "Wind Vane", {
-        fromLineScore: true,
-        run: ctx.run,
-      });
-      addEnemySpeedSlowPct(ctx.state, 0.03, ctx.events, "Wind Vane");
-    },
-  }),
+  // --- V8 Kinetic Charms ---
   defineCharm({
     id: "flywheel_ring",
     name: "Flywheel Ring",
@@ -2289,37 +2279,18 @@ export const CHARMS = [
     trigger: "tempo",
     effect: "base",
     description:
-      "On action advance event: permanently gains {base:+2 Base} (each advance event counts as {count:1} trigger regardless of %).",
+      "Gain {base:+1 Base} per point of speed advantage you have over the enemy (includes enemy slows).",
     rarity: "rare",
     cost: 7,
     copyable: true,
-    initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: "i-material-symbols-speed",
       badgeColorClass: "text-sky-400",
     },
-    onActionAdvance(ctx, item) {
-      if (ctx.state.fatigueActive) return;
-      const cur =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      item.runtime.bonusBase = cur + 2;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Jetstream Dial",
-        label: `Grew +2 Base (${cur + 2})`,
-        value: 2,
-        tone: "base",
-      });
-    },
-    onScoreLine(ctx, item) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      if (b > 0) ctx.addBase(b, "Jetstream Dial");
-    },
-    getLiveBadge(item) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      return b > 0 ? `+${b}` : undefined;
+    onScoreLine(ctx) {
+      const { playerSpeed, enemySpeed } = getEffectiveSpeeds(ctx.state);
+      const adv = Math.max(0, Math.floor(playerSpeed - enemySpeed));
+      if (adv > 0) ctx.addBase(adv, "Jetstream Dial");
     },
   }),
 
@@ -2383,7 +2354,7 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "base",
     description:
-      "Whenever a Fortune Beacon grants Coins: permanently gains {base:+2 Base} per {coins:$1} gained.",
+      "Whenever a Fortune Beacon grants {coins:$}: permanently gains {base:+2 Base} per {coins:$1} gained.",
     rarity: "rare",
     cost: 7,
     copyable: true,

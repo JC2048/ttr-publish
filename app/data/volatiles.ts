@@ -5,6 +5,7 @@ import {
   applyMaterialToPiece,
   createVolatilePiece,
   getEffectiveMaterial,
+  normalizeVolatileMaterial,
   getOrthogonalNeighbors,
   notifyEnemyRemovedUnscored,
 } from "../engine/effects";
@@ -62,7 +63,7 @@ export const VOLATILES = [
     onPiecePlaced(ctx) {
       const rawMat = getEffectiveMaterial(ctx.piece);
       if (!rawMat) return;
-      const mat = rawMat === 'clear_jade' ? 'jade' : rawMat === 'fiberglass' ? 'glass' : rawMat;
+      const copiedMat = normalizeVolatileMaterial(rawMat);
       const neighbors = getOrthogonalNeighbors(ctx.cell)
         .map((nCell) => ({ cell: nCell, piece: ctx.state.grid[nCell] }))
         .filter(
@@ -76,12 +77,12 @@ export const VOLATILES = [
       const pool = withoutMat.length > 0 ? withoutMat : neighbors;
       const chosen = pickRandom(pool, ctx.rngState);
       if (!chosen) return;
-      applyMaterialToPiece(chosen.piece, mat);
+      applyMaterialToPiece(chosen.piece, copiedMat);
       ctx.events.push({
         type: "PIECE_MUTATED",
         cell: chosen.cell,
         pieceUid: chosen.piece.uid,
-        label: `Copied ${mat}`,
+        label: `Copied ${copiedMat}`,
         material: chosen.piece.material,
         bonusBase: chosen.piece.bonusBase,
         bonusMult: chosen.piece.bonusMult,
@@ -222,7 +223,7 @@ export const VOLATILES = [
     name: "Shattering",
     category: "Volatile · Spatial",
     description:
-      "On place, randomly score {count:1} line through this cell and wipe all pieces on that line (including Os).",
+      "On piece played: Score {count:1} line through this cell (prioritizing most Enemy pieces, then fewest Player pieces) and clear all pieces on it.",
     triggersShatterLineOnPlace: true,
     visual: {
       icon: "i-material-symbols-explosion",
@@ -237,7 +238,7 @@ export const VOLATILES = [
     name: "Gilding",
     category: "Volatile · Currency",
     description:
-      "When scored, gain {coins:Coins} equal to half the cube root of the total score (max {coins:$25}).",
+      "When scored, gain {coins:$} equal to half the cube root of the total score (max {coins:$25}).",
     visual: {
       icon: "i-material-symbols-monetization-on",
       bgClass: "bg-np-kyara/80",

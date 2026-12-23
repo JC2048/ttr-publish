@@ -209,6 +209,9 @@ export function advancePlayerGauge(
   opts: { cell?: CellIndex; fromLineScore?: boolean; run?: RunState } = {}
 ): number {
   let allowed = Math.max(0, amount)
+  if (getEffectiveBossRuleId(state) === 'jammer') {
+    allowed *= 0.5
+  }
   if (opts.fromLineScore) {
     const remaining = Math.max(0, config.maxGaugeAdvancePerScore - state.gaugeAdvanceUsedThisScore)
     allowed = Math.min(allowed, remaining)
@@ -306,7 +309,7 @@ export function delayEnemyGauge(
   source: string,
   cell?: CellIndex
 ): number {
-  if (state.bossRule === 'jammer') {
+  if (getEffectiveBossRuleId(state) === 'jammer') {
     events.push({ type: 'BOSS_EVENT', bossRule: 'jammer', message: `${source} blocked (Immune to delay)`, cell })
     return 0
   }

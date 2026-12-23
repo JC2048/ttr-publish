@@ -13,7 +13,7 @@ import { getBeaconDef, getCharmDef } from '~/engine/factories'
 import { resolveCopySnapshots } from '~/engine/scoringPipeline'
 import {
   LINE_ORDER,
-  formatMult,
+  formatScoreNumber,
   type CombatState,
   type OwnedItemState,
   type RunState
@@ -39,43 +39,50 @@ export function getCharmDynamicValueSuffix(
   switch (id) {
     // Growth Charms (19)
     case 'phoenix_ash':
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'bonusMult'))} Mult})`
+      return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
     case 'volatile_foundry':
-      return `(Current: {mult:×${formatMult(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
+      return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
     case 'pendulum_weight':
-      return `(Current: {base:+${numRuntime(charm, 'bonusBase')} Base})`
+      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'pawn_ticket':
-      return `(Current: {base:+${numRuntime(charm, 'bonusBase')} Base})`
+      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'amber_censer':
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'bonusMult'))} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'merchants_receipt':
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'bonusMult'))} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'stopwatch_chain':
-      return `(Current: {base:+${numRuntime(charm, 'bonusBase')} Base})`
+      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'trident_crest':
-      return `(Current: {mult:×${formatMult(1 + numRuntime(charm, 'multBonus'))} Mult})`
+      return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'multBonus'))} Mult})`
     case 'shatter_jar':
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'multBonus'))} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'multBonus'))} Mult})`
     case 'resin_vial':
-      return `(Current: {base:+${numRuntime(charm, 'bonusBase')} Base})`
+      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'etchers_loupe':
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'bonusMult'))} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'vulture_claw':
-      return `(Current: {base:+${numRuntime(charm, 'bonusBase')} Base})`
+      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'pumice_block':
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'multBonus'))} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'multBonus'))} Mult})`
     case 'kaleidoscope': {
       const cat = typeof charm.runtime.targetCategory === 'string' ? charm.runtime.targetCategory : 'radiant'
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'bonusMult'))} Mult} · Target: ${cat})`
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult} · Target: ${cat})`
     }
     case 'scarlet_core':
-      return `(Current: {mult:×${formatMult(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
-    case 'jetstream_dial':
-      return `(Current: {base:+${numRuntime(charm, 'bonusBase')} Base})`
+      return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
+    case 'jetstream_dial': {
+      const adv = combat
+        ? Math.max(0, Math.floor(
+            getEffectiveSpeeds(combat, config.globalEnemySlowCap).playerSpeed
+            - getEffectiveSpeeds(combat, config.globalEnemySlowCap).enemySpeed
+          ))
+        : 0
+      return `(Current: {base:+${formatScoreNumber(adv)} Base})`
+    }
     case 'assay_mark':
-      return `(Current: {base:+${numRuntime(charm, 'bonusBase')} Base})`
+      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'arc_relay':
-      return `(Current: {mult:+${formatMult(numRuntime(charm, 'bonusMult'))} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'brass_piggybank': {
       const banked = numRuntime(charm, 'bankedCoins')
       const sellVal = getSellValueForCharm(charm, config)
@@ -120,21 +127,22 @@ export function getCharmDynamicValueSuffix(
       const count = combat
         ? combat.grid.filter(p => p && p.owner === 'player' && isPlainPiece(p)).length
         : 0
-      return `(Current: {base:+${15 * count} Base})`
+      return `(Current: {base:+${formatScoreNumber(15 * count)} Base})`
     }
     case 'solar_dial': {
-      const turns = combat?.solarDialTurns ?? 0
-      const lineStr = combat?.solarDialLineId ? ` · ${combat.solarDialLineId}` : ''
-      return `(Current: {mult:×${formatMult(1 + 0.5 * turns)} Mult}${lineStr})`
+      const lineId = combat?.solarDialLineId ?? run?.solarDialLineId ?? null
+      const turns = combat?.solarDialTurns ?? run?.solarDialTurns ?? 0
+      const multStr = formatScoreNumber(1 + 0.5 * turns)
+      return `(Currently scoring ${lineId ?? 'None'} · {mult:×${multStr} Mult})`
     }
     case 'collectors_tray': {
       const unique = run ? new Set(run.permanentBag.filter(p => p.engraving).map(p => p.engraving)).size : 0
-      return `(Current: {base:+${10 * unique} Base})`
+      return `(Current: {base:+${formatScoreNumber(10 * unique)} Base})`
     }
     case 'bullion_bar':
-      return `(Current: {base:+${coins} Base})`
+      return `(Current: {base:+${formatScoreNumber(coins)} Base})`
     case 'gilded_boot':
-      return `(Current: {mult:×${formatMult(1 + 0.1 * Math.floor(coins / 3))} Mult})`
+      return `(Current: {mult:×${formatScoreNumber(1 + 0.1 * Math.floor(coins / 3))} Mult})`
     case 'tachometer_dial': {
       const diff = combat
         ? (() => {
@@ -142,35 +150,35 @@ export function getCharmDynamicValueSuffix(
             return Math.max(0, s.playerSpeed - s.enemySpeed)
           })()
         : 0
-      return `(Current: {mult:+${2 * Math.floor(diff / 15)} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(2 * Math.floor(diff / 15))} Mult})`
     }
     case 'crystal_goblet': {
       const count = run ? countPermanentMaterial(run, 'glass') : 0
-      return `(Current: {mult:+${count} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(count)} Mult})`
     }
     case 'iron_ingot': {
       const hand = combat ? combat.hand : (run?.shop?.previewHand ?? [])
       const count = hand.filter(p => p && getMaterialMatches(p, ['steel'])).length
-      return `(Current: {base:+${3 * count} Base})`
+      return `(Current: {base:+${formatScoreNumber(3 * count)} Base})`
     }
     case 'imperial_pendant': {
       const count = run ? countPermanentMaterial(run, 'jade') : 0
-      return `(Current: {mult:×${formatMult(1 + 0.2 * count)} Mult})`
+      return `(Current: {mult:×${formatScoreNumber(1 + 0.2 * count)} Mult})`
     }
     case 'empty_holster': {
       const cap = getVolatileTrayCap({ charms }, config)
       const empty = Math.max(0, cap - volatileTray.length)
-      return `(Current: {mult:×${Math.max(1, empty)} Mult})`
+      return `(Current: {mult:×${formatScoreNumber(Math.max(1, empty))} Mult})`
     }
     case 'appraisers_scale': {
       const sum = charms
         .filter(c => c.uid !== charm.uid)
         .reduce((acc, c) => acc + getSellValueForCharm(c, config), 0)
-      return `(Current: {base:+${sum} Base})`
+      return `(Current: {base:+${formatScoreNumber(sum)} Base})`
     }
     case 'minimalist_box': {
       const empty = Math.max(0, config.charmCap - charms.length)
-      return `(Current: {mult:+${5 * empty} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(5 * empty)} Mult})`
     }
     case 'ruby_brooch': {
       const count = beacons
@@ -179,7 +187,7 @@ export function getCharmDynamicValueSuffix(
             return b && getBeaconDef(b.defId)?.beaconCategory === 'radiant'
           }).length
         : 0
-      return `(Current: {mult:+${count} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(count)} Mult})`
     }
     case 'granite_lens': {
       const count = beacons
@@ -188,7 +196,7 @@ export function getCharmDynamicValueSuffix(
             return b && getBeaconDef(b.defId)?.beaconCategory === 'vanguard'
           }).length
         : 0
-      return `(Current: {base:+${10 * count} Base})`
+      return `(Current: {base:+${formatScoreNumber(10 * count)} Base})`
     }
 
     // Once / Limit Charms (10)

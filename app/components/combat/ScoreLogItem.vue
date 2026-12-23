@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { formatMult, type ScoreLogNode } from '~/engine/types'
+import { formatLargeDamage, formatScoreNumber, type ScoreLogNode } from '~/engine/types'
 
 const props = withDefaults(defineProps<{
   node: ScoreLogNode
@@ -16,17 +16,17 @@ const summaryParts = computed(() => {
   const parts: Array<{ text: string; className: string }> = []
   if (props.node.deltaBase) {
     const sign = props.node.deltaBase > 0 ? '+' : ''
-    parts.push({ text: `${sign}${props.node.deltaBase}B`, className: 'text-sky-400' })
+    parts.push({ text: `${sign}${formatScoreNumber(props.node.deltaBase)}`, className: 'text-sky-400' })
   }
   if (props.node.deltaMult) {
     const sign = props.node.deltaMult > 0 ? '+' : ''
-    parts.push({ text: `${sign}${formatMult(props.node.deltaMult)}M`, className: 'text-rose-400' })
+    parts.push({ text: `${sign}${formatScoreNumber(props.node.deltaMult)}`, className: 'text-rose-400' })
   }
   if (props.node.mulMult !== undefined && props.node.mulMult !== 1) {
-    parts.push({ text: `×${formatMult(props.node.mulMult)}`, className: 'text-rose-300' })
+    parts.push({ text: `×${formatScoreNumber(props.node.mulMult)}`, className: 'text-rose-300' })
   }
   if (props.node.followUp) {
-    parts.push({ text: `+${props.node.followUp}D`, className: 'text-orange-400' })
+    parts.push({ text: `+${formatLargeDamage(props.node.followUp)}D`, className: 'text-orange-400' })
   }
   if (props.node.sideEffects) {
     for (const fx of props.node.sideEffects) {
@@ -68,15 +68,15 @@ const labelClass = computed(() => {
 
       <div class="flex items-center gap-1.5 shrink-0 font-bold tabular-nums">
         <template v-if="node.snapshotBase !== undefined && node.snapshotMult !== undefined">
-          <span class="text-sky-400">{{ node.snapshotBase }}</span>
+          <span class="text-sky-400">{{ formatScoreNumber(node.snapshotBase) }}</span>
           <span class="text-slate-500">×</span>
-          <span class="text-rose-400">{{ formatMult(node.snapshotMult) }}</span>
+          <span class="text-rose-400">{{ formatScoreNumber(node.snapshotMult) }}</span>
         </template>
         <template v-for="(part, idx) in summaryParts" :key="idx">
           <span :class="part.className">{{ part.text }}</span>
         </template>
         <span v-if="node.totalDamage !== undefined" class="text-sky-300 font-extrabold">
-          ={{ node.totalDamage }}
+          ={{ formatLargeDamage(node.totalDamage) }}
         </span>
       </div>
     </div>

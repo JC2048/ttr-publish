@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { animateFlyClone, animateTargetJump } from '~/composables/useFlyAnimation'
+import { computed, nextTick } from 'vue'
+import { animateArriveFromTop, animateBagCountBump, animateLeaveUpFade } from '~/composables/useFlyAnimation'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
 import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
@@ -108,30 +108,34 @@ function optionMeta(opt: PackOption): {
 
 function onSelectOption(opt: PackOption, ev: MouseEvent) {
   if (isOptionSlotFull(opt)) return
+  const srcEl = (ev.currentTarget as HTMLElement | null) ?? null
+
   if (opt.kind === 'tile') {
-    runStore.shopPickPackOption(opt.uid)
+    animateLeaveUpFade(srcEl, () => {
+      runStore.shopPickPackOption(opt.uid)
+    })
     return
   }
 
-  const srcEl = (ev.currentTarget as HTMLElement | null) ?? null
-  if (opt.kind === 'new_permanent_piece') {
-    const bagBtn = document.querySelector('[data-bag-button]') as HTMLElement | null
-    animateFlyClone(srcEl, bagBtn, {
-      endScale: 0,
-      onArrive: () => animateTargetJump(bagBtn)
-    })
-  } else if (opt.kind === 'charm') {
-    const slot = document.querySelector('[data-charm-slot]') as HTMLElement | null
-    animateFlyClone(srcEl, slot)
-  } else if (opt.kind === 'trick') {
-    const slot = document.querySelector('[data-trick-slot]') as HTMLElement | null
-    animateFlyClone(srcEl, slot)
-  } else if (opt.kind === 'volatile_piece') {
-    const slot = document.querySelector('[data-volatile-empty-slot]') as HTMLElement | null
-    animateFlyClone(srcEl, slot)
-  }
-
-  runStore.shopPickPackOption(opt.uid)
+  animateLeaveUpFade(srcEl, async () => {
+    runStore.shopPickPackOption(opt.uid)
+    await nextTick()
+    if (opt.kind === 'new_permanent_piece') {
+      animateBagCountBump(document.querySelector('[data-bag-button]') as HTMLElement | null)
+      return
+    }
+    const destSelector =
+      opt.kind === 'charm'
+        ? '[data-charm-uid]'
+        : opt.kind === 'trick'
+          ? '[data-trick-uid]'
+          : opt.kind === 'volatile_piece'
+            ? '[data-volatile-uid]'
+            : null
+    if (!destSelector) return
+    const dests = document.querySelectorAll(destSelector)
+    animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null)
+  })
 }
 </script>
 

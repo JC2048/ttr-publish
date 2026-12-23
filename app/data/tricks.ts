@@ -315,6 +315,8 @@ const UTILITY_TRICKS = [
       slot1.baseValue = template.baseValue
       slot1.bonusBase = template.bonusBase
       slot1.bonusMult = template.bonusMult
+      slot1.jadeMult = template.jadeMult
+      slot1.wanderingBase = template.wanderingBase
       slot1.material = template.material
       slot1.tempMaterial = template.tempMaterial
       slot1.engraving = template.engraving
@@ -332,6 +334,8 @@ const UTILITY_TRICKS = [
         dst.baseValue = template.baseValue
         dst.bonusBase = template.bonusBase
         dst.bonusMult = template.bonusMult
+        dst.jadeMult = template.jadeMult
+        dst.wanderingBase = template.wanderingBase
         dst.material = template.material
         dst.engraving = template.engraving
         dst.runtime = template.runtime ? { ...template.runtime } : undefined
@@ -392,6 +396,14 @@ const UTILITY_TRICKS = [
       const [removed] = run.shop.previewHand.splice(idx, 1)
       if (removed) {
         run.permanentBag = run.permanentBag.filter(p => p.uid !== removed.uid)
+      }
+      const handSize = getEffectiveConfig(run.difficultyTier).handSize
+      const inHand = new Set(run.shop.previewHand.map(p => p.uid))
+      for (const piece of run.permanentBag) {
+        if (run.shop.previewHand.length >= handSize) break
+        if (inHand.has(piece.uid)) continue
+        run.shop.previewHand.push(piece)
+        inHand.add(piece.uid)
       }
       return { ok: true }
     }

@@ -132,6 +132,8 @@ export function createNewRun(seed: number, difficultyTier = 0): RunState {
     volatilesConsumed: 0,
     tricksPlayed: 0,
     coinsSpent: 0,
+    solarDialLineId: null,
+    solarDialTurns: 0,
     victoryRecorded: false,
     combat: null,
     shop: null,

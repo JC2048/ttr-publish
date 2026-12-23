@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { animate, createScope, spring, stagger } from "animejs";
-import { animateFlyClone } from "~/composables/useFlyAnimation";
+import { animateArriveFromTop, animateLeaveUpFade } from "~/composables/useFlyAnimation";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { getItemGrowthBadges, getPieceGrowthBadges } from "~/composables/useGrowthBadges";
@@ -16,8 +16,10 @@ import {
   computeAllFocalTiles,
   getBeaconLevel,
   getBeaconStepsToNextLevel,
+  getEffectiveBeaconLevel,
   getSellValueForBeacon,
   isBeaconMaxed,
+  isCharmActive,
 } from "~/engine/effects";
 import { getBeaconDef, getTileDef } from "~/engine/factories";
 import { previewPlacementLines } from "~/engine/lineDetector";
@@ -67,6 +69,15 @@ function flashTransformCell(cell: CellIndex) {
 
 const topBeacons: readonly LineId[] = ["D0", "C0", "C1", "C2", "D1"];
 const leftBeacons: readonly LineId[] = ["R0", "R1", "R2"];
+
+function solarDialHighlightsLine(lineId: LineId): boolean {
+  const combat = runStore.run?.combat;
+  if (!combat || runStore.run?.phase !== "COMBAT") return false;
+  if (combat.solarDialLineId !== lineId) return false;
+  return combat.charms.some(
+    (c) => c.defId === "solar_dial" && isCharmActive(combat, c.uid),
+  );
+}
 
 const activeTiles = computed<(OwnedItemState | null)[]>(() => {
   return (
@@ -180,16 +191,21 @@ function canShowUpgradeDropBox(lineId: LineId): boolean {
 
 const hoveredUpgradeLine = ref<LineId | null>(null);
 
+const BEACON_LEVEL_ROMAN = ["", "I", "II", "III", "IV"] as const;
+
 function getBeaconLevelLabel(lineId: LineId): string | null {
   const b = activeBeacons.value[lineId];
   if (!b) return null;
   const def = getBeaconDef(b.defId);
   if (!def) return null;
-  const lvl = getBeaconLevel(b);
-  const req = getBeaconStepsToNextLevel(def, lvl);
+  const storedLvl = getBeaconLevel(b);
+  const crowned = Boolean(runStore.run?.combat?.crowningActiveThisSession);
+  const lvl = getEffectiveBeaconLevel(b, def, crowned);
+  const req = getBeaconStepsToNextLevel(def, storedLvl);
   const prog = b.upgradeProgress ?? 0;
-  if (req > 0 && prog > 0) return `L${lvl}·${prog}/${req}`;
-  if (lvl > 1) return `L${lvl}`;
+  const roman = BEACON_LEVEL_ROMAN[lvl] ?? String(lvl);
+  if (req > 0 && prog > 0) return `${roman}·${prog}/${req}`;
+  if (lvl > 1) return roman;
   return null;
 }
 
@@ -373,6 +389,19 @@ function getTileMeta(cell: CellIndex) {
   return { item, def };
 }
 
+function getTileIcon(cell: CellIndex): string {
+  const meta = getTileMeta(cell);
+  if (!meta) return "";
+  if (meta.item.defId === "conveyor_tile") {
+    const dir = meta.item.runtime?.direction;
+    if (dir === "up") return "i-material-symbols-north";
+    if (dir === "down") return "i-material-symbols-south";
+    if (dir === "left") return "i-material-symbols-west";
+    return "i-material-symbols-east";
+  }
+  return meta.def.visual.icon;
+}
+
 function getPieceMeta(piece: PieceInstance) {
   return buildPieceTooltip(piece);
 }
@@ -428,9 +457,9 @@ function cellQuickCompareGlow(cell: CellIndex): boolean {
 function onCellClick(cell: CellIndex) {
   if (props.tileInstallMode) {
     const srcEl = document.querySelector("[data-pack-opt-active-tile]") as HTMLElement | null;
-    const dstEl = document.querySelector(`[data-board-cell="${cell}"]`) as HTMLElement | null;
-    animateFlyClone(srcEl, dstEl, { endScale: 0.35 });
-    runStore.shopInstallPendingTile(cell);
+    animateLeaveUpFade(srcEl, () => {
+      runStore.shopInstallPendingTile(cell);
+    });
     return;
   }
   if (
@@ -682,12 +711,7 @@ watch(
     flashTransformCell(entry.cell);
     const el = rootRef.value.querySelector(`[data-board-cell="${entry.cell}"]`);
     if (!el) return;
-    animate(el, {
-      opacity: [0.22, 1],
-      scale: [0.92, 1.05, 1],
-      duration: 540,
-      ease: "outQuart",
-    });
+    animateArriveFromTop(el as HTMLElement);
   },
 );
 
@@ -774,6 +798,9 @@ onBeforeUnmount(() => {
         :class="[
           idx === 0 || idx === 4 ? (compact ? 'w-10' : 'w-12') : 'w-full',
           idx === 0 ? 'translate-y-1' : idx === 4 ? 'translate-y-1' : '',
+          solarDialHighlightsLine(lineId)
+            ? 'ring-2 ring-white/90 shadow-[0_0_12px_rgba(255,255,255,0.85)]'
+            : '',
         ]"
         @click="onBeaconClick(lineId)"
         @mouseenter="onBeaconEnter(lineId)"
@@ -810,36 +837,38 @@ onBeforeUnmount(() => {
               class="text-base font-black"
             />
           </button>
-          <CommonAppIcon
-            kind="beacon"
-            :visual="getBeaconVisual(lineId).visual"
-            :name="getBeaconVisual(lineId).name"
-            :category="getBeaconVisual(lineId).category"
-            :description="getBeaconVisual(lineId).description"
-            :live-value="getBeaconVisual(lineId).liveValue"
-            :growth-badges="getBeaconVisual(lineId).growthBadges"
-            :active-level="getBeaconVisual(lineId).activeLevel"
-            :size="compact ? 'xs' : 'sm'"
-            :draggable="canDragBeacon(lineId)"
-            :locked="
-              activeBeacons[lineId]?.locked ||
-              activeBeacons[lineId]?.beaconTag === 'anchoring'
-            "
-            :selected="selectedBeaconLine === lineId"
-            :item-tag="activeBeacons[lineId]?.beaconTag"
-            :pop-seq="beaconPopSeq(lineId)"
-            :active-glow="
-              beaconActiveGlow(lineId) ||
-              (props.mode === 'shop' && canAcceptPendingOrDraggedBeacon(lineId))
-            "
-            :suppress-floating-tooltip="true"
-          />
-          <span
-            v-if="getBeaconLevelLabel(lineId)"
-            class="pointer-events-none absolute -top-1.5 -right-1.5 z-20 rounded border border-slate-600 bg-slate-950/95 px-1 text-[8px] font-black leading-tight text-amber-300"
-          >
-            {{ getBeaconLevelLabel(lineId) }}
-          </span>
+          <div class="relative">
+            <CommonAppIcon
+              kind="beacon"
+              :visual="getBeaconVisual(lineId).visual"
+              :name="getBeaconVisual(lineId).name"
+              :category="getBeaconVisual(lineId).category"
+              :description="getBeaconVisual(lineId).description"
+              :live-value="getBeaconVisual(lineId).liveValue"
+              :growth-badges="getBeaconVisual(lineId).growthBadges"
+              :active-level="getBeaconVisual(lineId).activeLevel"
+              :size="compact ? 'xs' : 'sm'"
+              :draggable="canDragBeacon(lineId)"
+              :locked="
+                activeBeacons[lineId]?.locked ||
+                activeBeacons[lineId]?.beaconTag === 'anchoring'
+              "
+              :selected="selectedBeaconLine === lineId"
+              :item-tag="activeBeacons[lineId]?.beaconTag"
+              :pop-seq="beaconPopSeq(lineId)"
+              :active-glow="
+                beaconActiveGlow(lineId) ||
+                (props.mode === 'shop' && canAcceptPendingOrDraggedBeacon(lineId))
+              "
+              :suppress-floating-tooltip="true"
+            />
+            <span
+              v-if="getBeaconLevelLabel(lineId)"
+              class="pointer-events-none absolute -top-1 -right-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
+            >
+              {{ getBeaconLevelLabel(lineId) }}
+            </span>
+          </div>
         </div>
 
         <!-- Subtle directional line indicator -->
@@ -886,7 +915,12 @@ onBeforeUnmount(() => {
         <!-- Row Beacon -->
         <div
           class="relative flex items-center justify-end pr-1"
-          :class="compact ? 'w-10' : 'w-12'"
+          :class="[
+            compact ? 'w-10' : 'w-12',
+            solarDialHighlightsLine(rowLine)
+              ? 'ring-2 ring-white/90 shadow-[0_0_12px_rgba(255,255,255,0.85)]'
+              : '',
+          ]"
           @click="onBeaconClick(rowLine)"
           @mouseenter="onBeaconEnter(rowLine)"
           @mouseleave="onBeaconLeave(rowLine)"
@@ -919,7 +953,7 @@ onBeforeUnmount(() => {
               class="text-base font-black"
             />
           </button>
-          <div class="flex flex-col items-center">
+          <div class="relative flex flex-col items-center">
             <CommonAppIcon
               kind="beacon"
               :visual="getBeaconVisual(rowLine).visual"
@@ -947,7 +981,7 @@ onBeforeUnmount(() => {
             />
             <span
               v-if="getBeaconLevelLabel(rowLine)"
-              class="pointer-events-none absolute -top-1.5 -left-1.5 z-20 rounded border border-slate-600 bg-slate-950/95 px-1 text-[8px] font-black leading-tight text-amber-300"
+              class="pointer-events-none absolute -top-1 -right-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
             >
               {{ getBeaconLevelLabel(rowLine) }}
             </span>
@@ -1052,21 +1086,20 @@ onBeforeUnmount(() => {
           <!-- Focal Tile Glowing Aura (independent of installed Board Tile) -->
           <div
             v-if="focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]"
-            class="pointer-events-none absolute inset-0 rounded-xl border-2 z-10 transition-all"
+            class="pointer-events-none absolute inset-0 border-2 z-10 transition-all"
             :class="
               FOCAL_STYLES[
                 focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]!.category
               ]?.glowClass
             "
+            :style="innerTileClipStyle"
           />
 
           <!-- Tile Watermark (center when empty, bottom-right when occupied) -->
           <template v-if="getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)">
             <UIcon
               v-if="!grid[rIdx * 3 + cIdx - 1]"
-              :name="
-                getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.def.visual.icon
-              "
+              :name="getTileIcon((rIdx * 3 + cIdx - 1) as CellIndex)"
               class="relative z-10 text-3xl opacity-55 pointer-events-none"
               :class="
                 getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.def.visual
@@ -1101,10 +1134,7 @@ onBeforeUnmount(() => {
               class="pointer-events-none absolute bottom-1.5 right-1.5 z-20 flex items-center justify-center h-5 w-5 rounded bg-slate-950/90 border border-slate-700"
             >
               <UIcon
-                :name="
-                  getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.def.visual
-                    .icon
-                "
+                :name="getTileIcon((rIdx * 3 + cIdx - 1) as CellIndex)"
                 class="text-xs"
                 :class="
                   getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.def.visual

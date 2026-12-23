@@ -436,6 +436,8 @@ export interface RunState {
   volatilesConsumed: number
   tricksPlayed: number
   coinsSpent: number
+  solarDialLineId?: string | null
+  solarDialTurns?: number
   victoryRecorded?: boolean
   combat: CombatState | null
   shop: ShopState | null
@@ -523,6 +525,43 @@ export function formatMult(mult: number): string {
   if (Math.abs(mult) >= 100) return String(Math.round(mult))
   if (Math.abs(mult) >= 10) return Number(mult.toFixed(1)).toString()
   return Number(mult.toFixed(2)).toString()
+}
+
+/**
+ * Floors `value` to `sigFigs` significant digits in scientific notation (e.g. 1.23e5, 1e5, 1.234e10).
+ */
+export function formatSciFloor(value: number, sigFigs: number): string {
+  if (!Number.isFinite(value)) return '∞'
+  if (value === 0) return '0'
+  const sign = value < 0 ? '-' : ''
+  const abs = Math.abs(value)
+  // Small epsilon prevents 100000 from flooring to 9.99e4 due to log10 float drift
+  const exp = Math.floor(Math.log10(abs) + 1e-12)
+  const scale = Math.pow(10, exp - (sigFigs - 1))
+  const flooredMantissa = Math.floor((abs / scale) + 1e-9) / Math.pow(10, sigFigs - 1)
+  const decimals = Math.max(0, sigFigs - 1)
+  return `${sign}${flooredMantissa.toFixed(decimals)}e${exp}`
+}
+
+/** More than 5 digits (>= 1e5): 3 sig fig scientific floored (1.23e5). */
+export function formatScoreNumber(value: number): string {
+  if (!Number.isFinite(value)) return '∞'
+  if (Math.abs(value) >= 1e5) return formatSciFloor(value, 3)
+  return formatMult(value)
+}
+
+/** More than 5 digits (>= 1e5): 1 sig fig scientific floored (1e5) for compact growth badges. */
+export function formatCompactGrowth(value: number): string {
+  if (!Number.isFinite(value)) return '∞'
+  if (Math.abs(value) >= 1e5) return formatSciFloor(value, 1)
+  return String(Number(value.toFixed(2)))
+}
+
+/** More than 10 digits (>= 1e10): 4 sig fig scientific floored (1.234e10) for Boss HP & Log total damage. */
+export function formatLargeDamage(value: number): string {
+  if (!Number.isFinite(value)) return '∞'
+  if (Math.abs(value) >= 1e10) return formatSciFloor(value, 4)
+  return Math.floor(value).toLocaleString('en-US')
 }
 
 export interface EngineActionResult {

@@ -1,6 +1,6 @@
 import type { GameConfig } from './config'
 import { getBeaconDef, getBossRuleDef, getCharmDef, type BeaconDef, type TrickDef } from './factories'
-import { pickRandom } from './rng'
+import { pickRandom, rollChance } from './rng'
 import type {
   CellIndex,
   CombatState,
@@ -22,6 +22,12 @@ import { LINE_ORDER, STANDARD_LINES } from './types'
 export const VOLATILE_MATERIAL_SUBS: Partial<Record<MaterialId, MaterialId>> = {
   jade: 'clear_jade',
   glass: 'fiberglass'
+}
+
+export function normalizeVolatileMaterial(mat: MaterialId): MaterialId {
+  if (mat === 'clear_jade') return 'jade'
+  if (mat === 'fiberglass') return 'glass'
+  return mat
 }
 
 export const VOLATILE_ENGRAVING_SUBS: Partial<Record<EngravingId, EngravingId>> = {
@@ -164,6 +170,27 @@ export function resolveMergedBeaconTag(
   if (tagA === 'fragile' || tagB === 'fragile') return 'fragile'
   if (tagA === 'anchoring' || tagB === 'anchoring') return 'anchoring'
   return undefined
+}
+
+export function rollFragileBeaconBreak(
+  state: CombatState,
+  lineId: LineId,
+  rngState: RngState,
+  events: GameEvent[]
+): boolean {
+  const bItem = state.beacons[lineId]
+  if (!bItem || bItem.beaconTag !== 'fragile') return false
+  if (rollChance(1, 5, state, rngState, { isHazard: true })) {
+    state.beacons[lineId] = null
+    events.push({
+      type: 'BEACON_BROKEN',
+      lineId,
+      defId: bItem.defId,
+      reason: 'Fragile Beacon shattered!'
+    })
+    return true
+  }
+  return false
 }
 
 export function getBeaconTotalCopiesInvested(item: OwnedItemState, def: BeaconDef): number {
@@ -694,7 +721,7 @@ export function addCoins(
     return 0
   }
   if (amount > 0 && state.fatigueActive && !allowInFatigue) {
-    events.push({ type: 'TRIGGER_BADGE', source, label: 'Fatigued (0c)', tone: 'coins', value: 0 })
+    events.push({ type: 'TRIGGER_BADGE', source, label: 'Fatigued ($0)', tone: 'coins', value: 0 })
     return 0
   }
   state.coins += amount

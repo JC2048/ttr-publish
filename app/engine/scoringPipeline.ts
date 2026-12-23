@@ -303,11 +303,11 @@ export function scoreCompletedLine(opts: {
 
   const allPlain = linePieces.every(lp => isPlainPiece(lp.piece))
   const effectiveBossRule = getEffectiveBossRuleId(state)
-  const silencerBlocks = effectiveBossRule === 'silencer' && allPlain
+  const isSilencer = effectiveBossRule === 'silencer'
+  const silencerBlocks = isSilencer && allPlain
   const bossDef = getBossRuleDef(effectiveBossRule)
   const isEraser = Boolean(bossDef?.disablesFirstEngraving)
   const eraserCell = isEraser && linePieces.length > 0 ? linePieces[0]!.cell : null
-  const rustmongerPenalty = bossDef?.materialBasePenalty ?? 0
 
   // V6/V10 Charm modifiers computed once for the line (including Blueprint Prism copies)
   let forkBonusAdd = 0
@@ -363,10 +363,11 @@ export function scoreCompletedLine(opts: {
   for (let idx = 0; idx < linePieces.length; idx++) {
     const { cell, piece } = linePieces[idx]!
     const isCompletingPiece = state.lastPlacedCell === cell
+    const silencerBlocksPiece = isSilencer && isPlainPiece(piece)
 
     // Compute additive external retriggers from Beacon (+ copied) and Charms (+ copied).
     let externalRetriggers = 0
-    if (watchedBeacon && watchedBeaconDef?.getExternalRetriggerCount && !silencerBlocks) {
+    if (watchedBeacon && watchedBeaconDef?.getExternalRetriggerCount && !silencerBlocksPiece) {
       externalRetriggers += watchedBeaconDef.getExternalRetriggerCount(line, cell, idx, watchedBeacon, state, watchedEffLevel)
     }
     for (let cIdx = 0; cIdx < state.charms.length; cIdx++) {
@@ -456,7 +457,6 @@ export function scoreCompletedLine(opts: {
       const runPieceAndUpgrades = (passLabel?: string, isRetriggerPass = false) => {
         if (executionsForPiece >= config.retriggerHardCap) return
         executionsForPiece += 1
-        let pieceBaseContribution = 0
 
         const pieceLog = makeLogNode(
           isRetriggerPass ? 'retrigger' : 'piece',
@@ -468,7 +468,6 @@ export function scoreCompletedLine(opts: {
         pushLogNode('pieces_tiles', pieceLog)
 
         const rawBaseAdd = (amt: number, src: string) => {
-          pieceBaseContribution += amt
           addBase(amt, src, cell, { targetKind: 'piece', cell })
         }
         const pCtx: ScorePieceCtx = {
@@ -477,7 +476,6 @@ export function scoreCompletedLine(opts: {
         }
         const totalBase = piece.baseValue + piece.bonusBase + (piece.wanderingBase ?? 0)
         lineBase += totalBase
-        pieceBaseContribution += totalBase
         recordLogDelta('deltaBase', totalBase)
         emitStep(`+${totalBase}`, piece.isAnchor ? 'X*' : 'X', 'base', totalBase, { targetKind: 'piece', cell })
 
@@ -514,7 +512,7 @@ export function scoreCompletedLine(opts: {
         volDef?.onScore?.(pCtx)
 
         // V8/V10 Per-piece Beacon hooks (e.g. Ember Sconce, Arc Spire)
-        if (watchedBeacon && watchedBeaconDef?.onScorePiece && line.beaconLineId && !silencerBlocks) {
+        if (watchedBeacon && watchedBeaconDef?.onScorePiece && line.beaconLineId && !silencerBlocksPiece) {
           triggeredBeaconLines.add(line.beaconLineId)
           const bRepeats = watchedBeaconDef.beaconCategory === 'radiant' ? 1 + extraRadiantBeaconTriggers : 1
           for (let r = 0; r < bRepeats; r++) {
@@ -562,20 +560,6 @@ export function scoreCompletedLine(opts: {
         activeLogGroup = 'pieces_tiles'
         activeLogNode = pieceLog
 
-        // Rustmonger boss: scoring pieces with a Material lose -10 Base (clamped at 0 per piece).
-        if (rustmongerPenalty > 0 && mat) {
-          const penalty = Math.min(pieceBaseContribution, rustmongerPenalty)
-          if (penalty > 0) {
-            const bossLog = makeLogNode('boss', `Rustmonger @ Cell ${cell}`, 'rustmonger')
-            activeLogGroup = 'boss'
-            activeLogNode = bossLog
-            pushLogNode('boss', bossLog)
-            lineBase -= penalty
-            recordLogDelta('deltaBase', -penalty)
-            events.push({ type: 'BOSS_EVENT', bossRule: 'rustmonger', message: `-${penalty} Base`, cell })
-            emitStep(`-${penalty} Base`, 'Rustmonger', 'base', -penalty, { targetKind: 'piece', cell })
-          }
-        }
         activeLogNode = null
       }
 
@@ -589,7 +573,7 @@ export function scoreCompletedLine(opts: {
             addCoins(state, -1, events, 'Tollbooth', true)
             tileAllowed = true
           } else {
-            events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need 1c)', cell })
+            events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need $1)', cell })
           }
         } else {
           tileAllowed = true
@@ -636,7 +620,7 @@ export function scoreCompletedLine(opts: {
             if (state.coins >= 1) {
               addCoins(state, -1, events, 'Tollbooth', true)
             } else {
-              events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need 1c)', cell: cCell })
+              events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need $1)', cell: cCell })
               cAllowed = false
             }
           }
@@ -737,7 +721,7 @@ export function scoreCompletedLine(opts: {
         if (state.coins >= 1) {
           addCoins(state, -1, events, 'Tollbooth', true)
         } else {
-          events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need 1c)', cell: pinCell })
+          events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need $1)', cell: pinCell })
           continue
         }
       }
@@ -845,6 +829,7 @@ export function scoreCompletedLine(opts: {
   const pieceLineTriggers: Array<{ bLineId: LineId; bItem: OwnedItemState; cell: CellIndex; piece: PieceInstance }> = []
   if (!silencerBlocks) {
     for (const { cell, piece } of linePieces) {
+      if (isSilencer && isPlainPiece(piece)) continue
       for (const bLineId of LINE_ORDER) {
         if (!STANDARD_LINES[bLineId].includes(cell)) continue
         const bItem = state.beacons[bLineId]
@@ -939,7 +924,7 @@ export function scoreCompletedLine(opts: {
       } else if (focal.category === 'fortune') {
         const coins = ([1, 3, 6][focal.level - 1]) ?? 1
         focalLog.sideEffects = focalLog.sideEffects ?? []
-        focalLog.sideEffects.push(`+${coins} Coins`)
+        focalLog.sideEffects.push(`+$${coins}`)
         addCoins(state, coins, events, `Fortune Focal Lv${focal.level}`)
       }
       activeLogNode = null
@@ -1020,7 +1005,7 @@ export function scoreCompletedLine(opts: {
     }
   }
   if (bossDef?.retriggerDamagePenaltyPct && lineRetriggerCount > 0) {
-    const penaltyFactor = Math.max(0, 1 - bossDef.retriggerDamagePenaltyPct * lineRetriggerCount)
+    const penaltyFactor = Math.max(0.01, 1 - bossDef.retriggerDamagePenaltyPct * lineRetriggerCount)
     globalMult *= penaltyFactor
     const bLog = makeLogNode('boss', `${bossDef.name} (${lineRetriggerCount} retriggers)`, bossDef.id)
     bLog.mulMult = penaltyFactor

@@ -122,10 +122,12 @@ export const useRunStore = defineStore('run', () => {
     if (!run.value) return
     if (run.value.phase === 'RUN_DEFEAT') {
       savedRun.value = null
+      metaStore.touchSaveUpdatedAt()
       return
     }
     if (isStableCheckpointPhase(run.value)) {
       savedRun.value = JSON.parse(JSON.stringify(run.value)) as RunState
+      metaStore.touchSaveUpdatedAt()
     }
   }
 
@@ -143,6 +145,8 @@ export const useRunStore = defineStore('run', () => {
     if (typeof loaded.volatilesConsumed !== 'number') loaded.volatilesConsumed = 0
     if (typeof loaded.tricksPlayed !== 'number') loaded.tricksPlayed = 0
     if (typeof loaded.coinsSpent !== 'number') loaded.coinsSpent = 0
+    if (loaded.solarDialLineId === undefined) loaded.solarDialLineId = null
+    if (typeof loaded.solarDialTurns !== 'number') loaded.solarDialTurns = 0
     if (loaded.combat) {
       const cfg = getEffectiveConfig(loaded.difficultyTier)
       while (loaded.combat.hand.length < cfg.handSize) loaded.combat.hand.push(null)
@@ -197,6 +201,30 @@ export const useRunStore = defineStore('run', () => {
     interaction.clearSelection()
     interaction.cancelTrick()
     setError(null)
+  }
+
+  function getExportableRun(): RunState | null {
+    if (run.value && isStableCheckpointPhase(run.value)) {
+      return JSON.parse(JSON.stringify(run.value)) as RunState
+    }
+    if (savedRun.value) {
+      return JSON.parse(JSON.stringify(savedRun.value)) as RunState
+    }
+    return null
+  }
+
+  function applyImportedRun(imported: RunState | null) {
+    if (!imported) {
+      savedRun.value = null
+      return
+    }
+    const loaded = migrateLoadedRun(JSON.parse(JSON.stringify(imported)) as RunState)
+    savedRun.value = loaded.phase === 'RUN_DEFEAT' ? null : loaded
+  }
+
+  function clearSavedRun() {
+    savedRun.value = null
+    selectedDifficultyTier.value = 0
   }
 
   function returnToTitle() {
@@ -616,6 +644,9 @@ export const useRunStore = defineStore('run', () => {
     upcomingBoss,
     startNewRun,
     resumeSavedRun,
+    getExportableRun,
+    applyImportedRun,
+    clearSavedRun,
     returnToTitle,
     startCombat,
     playPieceOnCell,

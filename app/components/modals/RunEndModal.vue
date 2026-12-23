@@ -57,15 +57,15 @@ const tierDef = computed(() => getDifficultyTierDef(runStore.run?.difficultyTier
           v-if="isVictory"
           color="warning"
           size="lg"
-          class="flex-1 justify-center"
+          class="flex-1 justify-center ttr-bloom-btn ttr-bloom-warning"
           @click="runStore.continueEndless()"
         >
-          Continue Endless (R13+)
+          Continue Endless (R25+)
         </UButton>
         <UButton
           color="primary"
           size="lg"
-          class="flex-1 justify-center"
+          class="flex-1 justify-center ttr-bloom-btn ttr-bloom-primary"
           @click="runStore.startNewRun()"
         >
           New Run
@@ -74,6 +74,7 @@ const tierDef = computed(() => getDifficultyTierDef(runStore.run?.difficultyTier
           color="neutral"
           variant="soft"
           size="lg"
+          class="ttr-bloom-btn ttr-bloom-neutral"
           @click="runStore.returnToTitle()"
         >
           Title

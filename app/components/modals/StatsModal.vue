@@ -108,7 +108,7 @@ const favTrick = computed(() => findTopItem(s.value.itemUsage.tricks, id => getT
               <div class="mt-1 text-lg font-black text-rose-400 tabular-nums">{{ formatHp(s.biggestFork) }}</div>
             </div>
             <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-2.5">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Most Coins Held</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Most Held</div>
               <div class="mt-1 text-lg font-black text-amber-400 tabular-nums">${{ s.mostCoinsHeld }}</div>
             </div>
           </div>
@@ -145,7 +145,7 @@ const favTrick = computed(() => findTopItem(s.value.itemUsage.tricks, id => getT
               <div class="mt-0.5 text-base font-black text-purple-400 tabular-nums">{{ s.tricksPlayed }}</div>
             </div>
             <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
-              <div class="text-[9px] uppercase text-slate-400">Coins Spent</div>
+              <div class="text-[9px] uppercase text-slate-400">Spent</div>
               <div class="mt-0.5 text-base font-black text-amber-400 tabular-nums">${{ s.coinsSpent }}</div>
             </div>
           </div>

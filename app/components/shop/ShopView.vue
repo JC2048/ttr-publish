@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { animate } from "animejs";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { animateFlyClone } from "~/composables/useFlyAnimation";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { animateArriveFromTop, animateLeaveUpFade } from "~/composables/useFlyAnimation";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { useHoverInspector } from "~/composables/useHoverInspector";
 import {
@@ -357,16 +357,23 @@ function onBuyOffer(offer: ShopItemOffer, ev?: MouseEvent) {
   if (!canBuyOffer(offer)) return;
   const r = runStore.run;
   const cfg = runStore.effectiveConfig;
-  if (offer.kind === "charm" && r && r.charms.length < cfg.charmCap) {
-    const srcEl = (ev?.currentTarget as HTMLElement | null) ?? null;
-    const dstEl = document.querySelector("[data-charm-slot]") as HTMLElement | null;
-    animateFlyClone(srcEl, dstEl);
-  } else if (offer.kind === "trick" && r && r.tricks.length < cfg.trickCap) {
-    const srcEl = (ev?.currentTarget as HTMLElement | null) ?? null;
-    const dstEl = document.querySelector("[data-trick-slot]") as HTMLElement | null;
-    animateFlyClone(srcEl, dstEl);
+  const srcEl = (ev?.currentTarget as HTMLElement | null) ?? null;
+  const shouldAnimate =
+    (offer.kind === "charm" && r && r.charms.length < cfg.charmCap) ||
+    (offer.kind === "trick" && r && r.tricks.length < cfg.trickCap);
+
+  if (!shouldAnimate) {
+    runStore.shopBuyOffer(offer.uid);
+    return;
   }
-  runStore.shopBuyOffer(offer.uid);
+
+  animateLeaveUpFade(srcEl, async () => {
+    runStore.shopBuyOffer(offer.uid);
+    await nextTick();
+    const destSelector = offer.kind === "charm" ? "[data-charm-uid]" : "[data-trick-uid]";
+    const dests = document.querySelectorAll(destSelector);
+    animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null);
+  });
 }
 
 function installBeaconOnSlot(lineId: LineId) {
@@ -479,7 +486,7 @@ onMounted(() => {
     @contextmenu.prevent="cancelBeaconPlacement"
   >
     <!-- Top Center: Reorderable Charms -->
-    <div class="shrink-0 pt-1">
+    <div class="shrink-0 pt-6">
       <CombatCharmAndTrickBar :show-sell="true" />
     </div>
 
@@ -551,11 +558,8 @@ onMounted(() => {
 
           <div
             ref="coinsBoxRef"
-            class="rounded-xl border border-amber-300/80 bg-np-yamabuki px-4 py-1.5 flex items-center gap-3 shadow"
+            class="rounded-xl border border-amber-300/80 bg-np-yamabuki px-4 py-1.5 flex items-center shadow"
           >
-            <span class="text-[11px] font-bold uppercase text-amber-950/80"
-              >Coins</span
-            >
             <span class="text-lg font-black text-amber-950 tabular-nums"
               >${{ runStore.run?.coins ?? 0 }}</span
             >
@@ -566,7 +570,7 @@ onMounted(() => {
             color="warning"
             variant="soft"
             icon="i-material-symbols-refresh"
-            class="font-bold cursor-pointer"
+            class="font-bold ttr-bloom-btn ttr-bloom-tiny-warning"
             :disabled="
               (runStore.run?.coins ?? 0) < rerollCost || isRerollBlocked
             "
@@ -595,7 +599,7 @@ onMounted(() => {
               Charms & Beacons
             </div>
             <div
-              class="flex flex-wrap justify-center gap-5 pb-2 min-h-[76px] items-center"
+              class="flex flex-wrap justify-center gap-5 pb-2 min-h-[96px] items-center"
             >
               <div
                 v-for="offer in charmAndBeaconOffers"
@@ -621,22 +625,23 @@ onMounted(() => {
                     :disabled="!canBuyOffer(offer)"
                     :suppress-floating-tooltip="true"
                     :hover-highlight="true"
+                    :hover-enlarge="false"
                     size="lg"
                   />
                 </div>
                 <div
                   v-else
-                  class="h-14 w-14 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                  class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
                 />
               </div>
             </div>
           </div>
 
-          <!-- Packs & Kits (3) + Tricks (2) with anchored non-blocking Pack Pop-up -->
+          <!-- Packs & Kits (3) + Tricks (3) with anchored non-blocking Pack Pop-up -->
           <div class="relative w-full flex items-stretch gap-3">
             <ModalsPackOpenModal v-if="shop?.openPack" :anchored="true" />
             <div
-              class="flex-[3] rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5"
+              class="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5"
             >
               <div
                 class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5"
@@ -644,7 +649,7 @@ onMounted(() => {
                 Packs & Kits
               </div>
               <div
-                class="flex items-center justify-center gap-4 pb-2 min-h-[76px]"
+                class="flex items-center justify-center gap-3 pb-2 min-h-[96px]"
               >
                 <div
                   v-for="pack in activePackOffers"
@@ -673,14 +678,14 @@ onMounted(() => {
                   </div>
                   <div
                     v-else
-                    class="h-14 w-14 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                    class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
                   />
                 </div>
               </div>
             </div>
 
             <div
-              class="flex-[2] rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5"
+              class="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5"
             >
               <div
                 class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5"
@@ -688,7 +693,7 @@ onMounted(() => {
                 Tricks
               </div>
               <div
-                class="flex items-center justify-center gap-4 pb-2 min-h-[76px]"
+                class="flex items-center justify-center gap-3 pb-2 min-h-[96px]"
               >
                 <div
                   v-for="offer in trickOffers"
@@ -719,7 +724,7 @@ onMounted(() => {
                   </div>
                   <div
                     v-else
-                    class="h-14 w-14 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                    class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
                   />
                 </div>
               </div>
@@ -763,7 +768,7 @@ onMounted(() => {
               size="xl"
               color="primary"
               trailing-icon="i-material-symbols-arrow-forward"
-              class="shrink-0 px-6 font-black text-base shadow-lg shadow-sky-500/20"
+              class="shrink-0 px-6 font-black text-base ttr-bloom-btn ttr-bloom-primary"
               :disabled="
                 Boolean(
                   shop?.openPack ||
@@ -796,7 +801,7 @@ onMounted(() => {
               color="neutral"
               variant="ghost"
               icon="i-material-symbols-receipt-long"
-              class="cursor-pointer text-[10px]"
+              class="ttr-bloom-btn ttr-bloom-neutral text-[10px]"
             >
               Log
             </UButton>

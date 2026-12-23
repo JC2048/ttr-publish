@@ -61,7 +61,7 @@ function stepTier(delta: number) {
             Difficulty Ladder (Cumulative)
           </span>
           <span class="text-xs font-bold text-amber-400">
-            Unlocked: {{ metaStore.meta.unlockAllTiersForPlaytest ? 'All 13 (Playtest)' : `${metaStore.meta.highestUnlockedTier + 1} / 13` }}
+            Unlocked: {{ metaStore.testing.unlockAllDifficultyTiers ? 'All 13 (Playtest)' : `${metaStore.meta.highestUnlockedTier + 1} / 13` }}
           </span>
         </div>
 
@@ -126,7 +126,7 @@ function stepTier(delta: number) {
           size="lg"
           color="primary"
           icon="i-material-symbols-play-arrow"
-          class="min-h-11"
+          class="min-h-11 ttr-bloom-btn ttr-bloom-primary"
           @click="runStore.startNewRun()"
         >
           New Run
@@ -134,40 +134,36 @@ function stepTier(delta: number) {
         <UButton
           v-if="runStore.hasSavedRun"
           size="lg"
-          color="neutral"
-          variant="soft"
+          color="success"
           icon="i-material-symbols-resume"
-          class="min-h-11"
+          class="min-h-11 ttr-bloom-btn ttr-bloom-success"
           @click="runStore.resumeSavedRun()"
         >
           Resume (R{{ runStore.savedRun?.round }})
         </UButton>
         <UButton
           size="lg"
-          color="neutral"
-          variant="outline"
+          color="warning"
           icon="i-material-symbols-bar-chart"
-          class="min-h-11"
+          class="min-h-11 ttr-bloom-btn ttr-bloom-warning"
           @click="statsOpen = true"
         >
           Stats
         </UButton>
         <UButton
           size="lg"
-          color="neutral"
-          variant="outline"
+          color="info"
           icon="i-material-symbols-menu-book"
-          class="min-h-11"
+          class="min-h-11 ttr-bloom-btn ttr-bloom-info"
           @click="compendiumOpen = true"
         >
           Compendium
         </UButton>
         <UButton
           size="lg"
-          color="neutral"
-          variant="outline"
+          color="secondary"
           icon="i-material-symbols-settings"
-          class="min-h-11"
+          class="min-h-11 ttr-bloom-btn ttr-bloom-secondary"
           @click="emit('open-options')"
         >
           Options

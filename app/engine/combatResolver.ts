@@ -16,6 +16,7 @@ import {
   countPermanentBagPieces,
   createUid,
   getBeaconTotalCopiesInvested,
+  getCellCoords,
   getDiscardCap,
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
@@ -23,11 +24,13 @@ import {
   getGuidingStarRollsForCell,
   hasActiveCharm,
   isBeaconMaxed,
+  isPlainPiece,
   isChargeGainingBeacon,
   isCharmActive,
   notifyEnemyRemovedUnscored,
   notifyGlassShattered,
   resolveMergedBeaconTag,
+  rollFragileBeaconBreak,
   tryNegateBossSealCrackLock
 } from './effects'
 import {
@@ -170,6 +173,8 @@ function syncRunFromCombat(run: RunState, state: CombatState): void {
   run.tiles = state.tiles
   run.beacons = state.beacons
   run.volatileTray = state.volatileTray
+  run.solarDialLineId = state.solarDialLineId
+  run.solarDialTurns = state.solarDialTurns
   // Rebuild permanentBag from surviving non-anchor, non-volatile player pieces.
   const onBoard = state.grid.filter(
     (p): p is PieceInstance => p !== null && p.owner === 'player' && !p.isAnchor && !p.isVolatile && !p.isVanishing
@@ -233,6 +238,18 @@ export function drawOnePiece(
   return drawn
 }
 
+export function refillHandToCap(
+  state: CombatState,
+  run: RunState,
+  events: GameEvent[]
+): void {
+  for (let i = 0; i < state.hand.length; i++) {
+    if (state.hand[i] === null) {
+      drawOnePiece(state, run, events, i)
+    }
+  }
+}
+
 function makeBaseCtx(run: RunState, state: CombatState, events: GameEvent[]): HookBaseCtx {
   return {
     run,
@@ -287,12 +304,16 @@ export function finishCombatVictory(run: RunState, state: CombatState, events: G
     }
   }
   const projectedCoinsAfterUpkeep = run.coins - rentalUpkeep
-  const interest = Math.min(
-    config.economy.interestCap,
-    Math.floor(Math.max(0, projectedCoinsAfterUpkeep) / interestStep)
-  )
+  const interest = !config.economy.interestEnabled
+    ? 0
+    : Math.min(
+      config.economy.interestCap,
+      Math.floor(Math.max(0, projectedCoinsAfterUpkeep) / interestStep)
+    )
   const bossBonus = spec.isBoss ? config.economy.bossClearBonus : 0
-  const sessionBonus = Math.max(0, 5 - state.scoringSessions)
+  const sessionBonus = state.scoringSessions <= 0
+    ? 0
+    : Math.max(0, config.economy.fastRoundBaseBonus - state.scoringSessions)
   run.lastRoundClear = {
     round: run.round,
     rentalUpkeep,
@@ -377,8 +398,8 @@ export function initCombat(run: RunState): EngineActionResult {
     sessionFocalCache: {},
     pillarPinUsedByUid: [],
     discardsRemaining: getDiscardCap({ charms: run.charms }, config),
-    solarDialLineId: null,
-    solarDialTurns: 0,
+    solarDialLineId: run.solarDialLineId ?? null,
+    solarDialTurns: run.solarDialTurns ?? 0,
     consecutivePlayerActions: 0,
     enemyTurnsTakenThisRound: 0,
     gaugeAdvanceUsedThisScore: 0,
@@ -419,7 +440,19 @@ export function initCombat(run: RunState): EngineActionResult {
 
   // Reset per-round tile runtime flags if needed
   for (const tile of state.tiles) {
-    if (tile) tile.runtime.usedThisRound = false
+    if (!tile) continue
+    tile.runtime.usedThisRound = false
+    if (tile.defId === 'kiln_tile') tile.runtime.placeGrows = 0
+    if (tile.defId === 'conveyor_tile') {
+      const cellIdx = state.tiles.indexOf(tile) as CellIndex
+      const { row, col } = getCellCoords(cellIdx)
+      const dirs: Array<'up' | 'down' | 'left' | 'right'> = []
+      if (row > 0) dirs.push('up')
+      if (row < 2) dirs.push('down')
+      if (col > 0) dirs.push('left')
+      if (col < 2) dirs.push('right')
+      tile.runtime.direction = pickRandom(dirs, run.rngState) ?? 'right'
+    }
   }
   // Reset per-round beacon runtime flags (Bastion Lamp, Anvil Beacon, Siphon Flare, Chrono Lighthouse)
   for (const lineId of LINE_ORDER) {
@@ -432,7 +465,7 @@ export function initCombat(run: RunState): EngineActionResult {
 
   const baseCtx = makeBaseCtx(run, state, events)
 
-  // Boss combat start hook (e.g., Gatekeeper seals center — disabled if Heckler's Mask active)
+  // Boss combat start hook (e.g., Gatekeeper seals a cell — disabled if Heckler's Mask active)
   const effectiveBossAtStart = getBossRuleDef(getEffectiveBossRuleId(state))
   effectiveBossAtStart?.onCombatStart?.(baseCtx)
 
@@ -694,7 +727,11 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
     const bDef = getBeaconDef(beacon.defId)
     if (!bDef?.onBoardWipe) continue
     const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+    const beforeEvents = events.length
     bDef.onBoardWipe({ ...baseCtx, wipeNumber, playerDamageTaken: actualPlayerDmg }, lineId, beacon, effLvl)
+    if (events.length > beforeEvents) {
+      rollFragileBeaconBreak(state, lineId, run.rngState, events)
+    }
   }
 
   // Fire onBoardWipe Charms (e.g., Phoenix Ash) + Blueprint Prism
@@ -840,17 +877,23 @@ export function placePlayerPiece(
   state.extraTurnsFromAdvanceThisSession = 0
 
   // V8 Placement Beacon hooks (charge-gaining beacons first, e.g. Static Lantern before Anvil/Chrono)
-  const placedBeaconLines = [...LINE_ORDER].sort(
-    (a, b) => Number(isChargeGainingBeacon(state.beacons[b])) - Number(isChargeGainingBeacon(state.beacons[a]))
-  )
-  for (const lineId of placedBeaconLines) {
-    if (!STANDARD_LINES[lineId].includes(placedCellFinal)) continue
-    const beacon = state.beacons[lineId]
-    if (!beacon) continue
-    const bDef = getBeaconDef(beacon.defId)
-    if (!bDef?.onPiecePlaced) continue
-    const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
-    bDef.onPiecePlaced(finalPlacedCtx, lineId, beacon, effLvl)
+  if (!(getEffectiveBossRuleId(state) === 'silencer' && isPlainPiece(piece))) {
+    const placedBeaconLines = [...LINE_ORDER].sort(
+      (a, b) => Number(isChargeGainingBeacon(state.beacons[b])) - Number(isChargeGainingBeacon(state.beacons[a]))
+    )
+    for (const lineId of placedBeaconLines) {
+      if (!STANDARD_LINES[lineId].includes(placedCellFinal)) continue
+      const beacon = state.beacons[lineId]
+      if (!beacon) continue
+      const bDef = getBeaconDef(beacon.defId)
+      if (!bDef?.onPiecePlaced) continue
+      const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+      const beforeEvents = events.length
+      bDef.onPiecePlaced(finalPlacedCtx, lineId, beacon, effLvl)
+      if (events.length > beforeEvents) {
+        rollFragileBeaconBreak(state, lineId, run.rngState, events)
+      }
+    }
   }
 
   const placedSnapshots = resolveCopySnapshots(state)
@@ -897,10 +940,10 @@ export function placePlayerPiece(
     const clearedRecords: { cell: CellIndex; piece: PieceInstance }[] = []
     let rewindTriggered = false
 
-    // Gatekeeper unlocks sealed center after 1st clear
-    if (state.bossRule === 'gatekeeper' && state.sealedCells.length > 0) {
+    // Gatekeeper unlocks the sealed cell after 1st clear
+    if (getEffectiveBossRuleId(state) === 'gatekeeper' && state.sealedCells.length > 0) {
       state.sealedCells = []
-      events.push({ type: 'BOSS_EVENT', bossRule: 'gatekeeper', message: 'Center unsealed!' })
+      events.push({ type: 'BOSS_EVENT', bossRule: 'gatekeeper', message: 'Sealed cell unlocked!' })
     }
 
     for (const cell of uniqueCells) {
@@ -921,6 +964,24 @@ export function placePlayerPiece(
       clearedRecords.push({ cell, piece: p })
       state.grid[cell] = null
       events.push({ type: 'PIECE_CLEARED', cell, pieceUid: p.uid, reason: 'score' })
+    }
+
+    if (getEffectiveBossRuleId(state) === 'rustmonger' && state.lastPlacedCell !== null) {
+      const fin = clearedRecords.find(r => r.cell === state.lastPlacedCell)?.piece ?? state.grid[state.lastPlacedCell]
+      if (fin && fin.owner === 'player' && (fin.material || fin.tempMaterial || fin.engraving)) {
+        fin.material = undefined
+        fin.tempMaterial = undefined
+        fin.engraving = undefined
+        fin.bonusMult = 0
+        fin.jadeMult = 0
+        fin.wanderingBase = 0
+        events.push({
+          type: 'BOSS_EVENT',
+          bossRule: 'rustmonger',
+          message: 'Stripped Material & Engraving',
+          cell: state.lastPlacedCell
+        })
+      }
     }
 
     for (const { cell, piece: clearedPiece } of clearedRecords) {
@@ -994,7 +1055,11 @@ export function placePlayerPiece(
           const bDef = getBeaconDef(beacon.defId)
           if (bDef?.onPostClear) {
             const effLvl = getEffectiveBeaconLevel(beacon, bDef, state.crowningActiveThisSession)
+            const beforeEvents = events.length
             bDef.onPostClear(lcCtx, line.beaconLineId, beacon, effLvl)
+            if (events.length > beforeEvents) {
+              rollFragileBeaconBreak(state, line.beaconLineId, run.rngState, events)
+            }
           }
         }
       }
@@ -1131,6 +1196,9 @@ export function placePlayerPiece(
       state.lastScoredLineId = line.id
       state.scoredLineCountsThisRound[line.id] = (state.scoredLineCountsThisRound[line.id] ?? 0) + 1
       recordSolarDialLineScored(line.id)
+      for (const charm of state.charms) {
+        if (charm.defId === 'solar_dial') charm.runtime.lineId = state.solarDialLineId
+      }
     }
 
     const effectiveForkMult = lineResults[0]?.forkMult ?? forkMult
@@ -1239,11 +1307,7 @@ export function placePlayerPiece(
       const bItem = state.beacons[bLineId]
       if (!bItem || bItem.beaconTag !== 'fragile') continue
       for (let k = 0; k < count; k++) {
-        if (rollChance(1, 5, state, run.rngState, { isHazard: true })) {
-          state.beacons[bLineId] = null
-          events.push({ type: 'BEACON_BROKEN', lineId: bLineId, defId: bItem.defId, reason: 'Fragile Beacon shattered!' })
-          break
-        }
+        if (rollFragileBeaconBreak(state, bLineId, run.rngState, events)) break
       }
     }
 
@@ -1365,7 +1429,18 @@ export function placePlayerPiece(
   // Shattering Volatile: immediately pick 1 random line through placedCellFinal, score X's, wipe ALL 3 cells (incl O's)
   if (triggersShatter && state.grid[placedCellFinal]?.uid === piece.uid) {
     const candidateLines = LINE_ORDER.filter(lId => STANDARD_LINES[lId].includes(placedCellFinal))
-    const chosenLineId = pickRandom(candidateLines, run.rngState)
+    const scoredCandidates = candidateLines.map(lId => {
+      const cells = STANDARD_LINES[lId]
+      const enemyCount = cells.filter(c => state.grid[c]?.owner === 'enemy').length
+      const playerCount = cells.filter(c => state.grid[c]?.owner === 'player').length
+      return { lId, enemyCount, playerCount }
+    })
+    scoredCandidates.sort((a, b) => (b.enemyCount - a.enemyCount) || (a.playerCount - b.playerCount))
+    const best = scoredCandidates[0]
+    const topTied = best
+      ? scoredCandidates.filter(c => c.enemyCount === best.enemyCount && c.playerCount === best.playerCount)
+      : []
+    const chosenLineId = pickRandom(topTied, run.rngState)?.lId ?? null
     if (chosenLineId) {
       const chosenLine: CompletedLine = {
         id: chosenLineId,
@@ -1428,7 +1503,17 @@ export function placePlayerPiece(
     return { ok: true, events }
   }
 
-  const ended = resolveScoringSession(completedLines, {
+  let linesToScore = completedLines
+  if (getEffectiveBossRuleId(state) === 'censor' && completedLines.length > 1) {
+    const picked = pickRandom(completedLines, run.rngState) ?? completedLines[0]!
+    linesToScore = [picked]
+    events.push({
+      type: 'BOSS_EVENT',
+      bossRule: 'censor',
+      message: `Fork blocked — only ${picked.id} scored`
+    })
+  }
+  const ended = resolveScoringSession(linesToScore, {
     isShatter: false,
     includeEnemyOs: false
   })
@@ -1573,7 +1658,11 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
     const bDef = getBeaconDef(beacon.defId)
     if (!bDef?.onEnemyPlaced) continue
     const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+    const beforeEvents = events.length
     bDef.onEnemyPlaced(enemyCtx, lineId, beacon, effLvl)
+    if (events.length > beforeEvents) {
+      rollFragileBeaconBreak(state, lineId, run.rngState, events)
+    }
   }
 
   // Record enemy turn & fire enemy-turn hooks (Pendulum Weight), decrement speed debuffs
@@ -1666,11 +1755,7 @@ export function useTrick(
   events.push({ type: 'TRICK_USED', defId: def.id, name: def.name })
 
   // Auto-draw into any vacated Hand slots (e.g., Flash Paper destroying a Hand piece)
-  for (let i = 0; i < state.hand.length; i++) {
-    if (state.hand[i] === null) {
-      drawOnePiece(state, run, events, i)
-    }
-  }
+  refillHandToCap(state, run, events)
 
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue
@@ -1798,6 +1883,13 @@ export function mergeBeacons(run: RunState, fromLine: LineId, toLine: LineId): E
   const mergedTag = resolveMergedBeaconTag(dst.beaconTag, src.beaconTag)
   if (mergedTag) {
     dst.beaconTag = mergedTag
+  }
+  for (const key of ['bonusMult', 'bonusBase', 'roundBase'] as const) {
+    const sVal = typeof src.runtime[key] === 'number' ? src.runtime[key] : 0
+    const dVal = typeof dst.runtime[key] === 'number' ? dst.runtime[key] : 0
+    if (sVal > 0 || dVal > 0) {
+      dst.runtime[key] = Math.max(sVal, dVal)
+    }
   }
   run.beacons[fromLine] = null
   return { ok: true, events: [] }

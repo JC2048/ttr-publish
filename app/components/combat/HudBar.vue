@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { getRoundSpec } from '~/engine/combatResolver'
 import { getBossRuleDef } from '~/engine/factories'
+import { useHoverInspector } from '~/composables/useHoverInspector'
 import { useMetaStore } from '~/stores/useMetaStore'
 import { useRunStore } from '~/stores/useRunStore'
 
@@ -11,6 +12,7 @@ const emit = defineEmits<{
 
 const runStore = useRunStore()
 const metaStore = useMetaStore()
+const hoverInspector = useHoverInspector()
 
 const combat = computed(() => runStore.run?.combat ?? null)
 const roundSpec = computed(() => getRoundSpec(runStore.run?.round ?? 1))
@@ -20,6 +22,16 @@ const hpPercent = computed(() => {
 })
 const upcomingBossDef = computed(() => getBossRuleDef(runStore.upcomingBoss?.ruleId))
 const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
+
+function inspectActiveBoss() {
+  const bossDef = activeBossDef.value
+  if (!bossDef) return
+  hoverInspector.inspectInfo(
+    bossDef.name,
+    bossDef.description,
+    bossDef.bossClass === 'major' ? 'Major Boss' : 'Minor Boss'
+  )
+}
 </script>
 
 <template>
@@ -62,7 +74,12 @@ const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
       <div class="flex flex-col items-center flex-1 max-w-lg">
         <div class="flex items-center justify-between w-full text-xs mb-1 gap-2">
           <div class="flex items-center gap-1.5 min-w-0">
-            <span class="font-bold uppercase tracking-wide text-slate-200 truncate">
+            <span
+              class="uppercase tracking-wide truncate"
+              :class="activeBossDef ? 'text-rose-500 font-bold cursor-help' : 'font-bold text-slate-200'"
+              @mouseenter="inspectActiveBoss"
+              @mouseleave="hoverInspector.clearInspected()"
+            >
               {{ activeBossDef ? activeBossDef.name : roundSpec.label }}
             </span>
             <span
@@ -100,6 +117,7 @@ const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
           color="neutral"
           variant="soft"
           icon="i-material-symbols-skull"
+          class="ttr-bloom-btn ttr-bloom-neutral"
           @click="emit('openBossPreview')"
         >
           R{{ runStore.upcomingBoss?.round ?? 3 }}: {{ upcomingBossDef?.name ?? '?' }}
@@ -108,7 +126,7 @@ const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
           size="xs"
           color="neutral"
           variant="outline"
-          class="uppercase font-bold w-14 justify-center"
+          class="uppercase font-bold w-14 justify-center ttr-bloom-btn ttr-bloom-neutral"
           @click="metaStore.cyclePlaybackSpeed()"
         >
           {{ metaStore.meta.playbackSpeed }}
@@ -118,6 +136,7 @@ const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
           color="neutral"
           variant="ghost"
           icon="i-material-symbols-home"
+          class="ttr-bloom-btn ttr-bloom-neutral"
           @click="runStore.returnToTitle()"
         />
       </div>

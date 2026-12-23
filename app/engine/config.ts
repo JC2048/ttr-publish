@@ -1,7 +1,11 @@
+import { formatLargeDamage } from './types'
+
 export interface EconomyConfig {
   startingCoins: number
   baseClearReward: number
   bossClearBonus: number
+  fastRoundBaseBonus: number
+  interestEnabled: boolean
   interestStep: number
   interestCap: number
   baseRerollCost: number
@@ -115,7 +119,7 @@ export const ENDLESS_CONFIG = {
   polyBase: 1.6,
   polyK: 0.75,
   polyExpStep: 0.2,
-  sciNotationThreshold: 1e9
+  sciNotationThreshold: 1e10
 } as const
 
 export function getEndlessEnemyHp(round: number, round24Hp: number): number {
@@ -132,10 +136,7 @@ export function getEndlessEnemyHp(round: number, round24Hp: number): number {
 }
 
 export function formatHp(hp: number): string {
-  if (!Number.isFinite(hp)) return '∞'
-  return hp >= ENDLESS_CONFIG.sciNotationThreshold
-    ? hp.toExponential(2).replace('+', '')
-    : hp.toLocaleString('en-US')
+  return formatLargeDamage(hp)
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -144,7 +145,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   charmCap: 5,
   trickCap: 2,
   minBagFloor: 8,
-  starterBagCount: 10,
+  starterBagCount: 12,
   playerStartMaxHp: 10,
   enemyLineDamage: 1,
   bossLineDamage: 1,
@@ -180,8 +181,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   maxEnemyPiecesOnBoard: null,
   economy: {
     startingCoins: 6,
-    baseClearReward: 5,
+    baseClearReward: 3,
     bossClearBonus: 3,
+    fastRoundBaseBonus: 3,
+    interestEnabled: true,
     interestStep: 5,
     interestCap: 5,
     baseRerollCost: 2,
@@ -194,7 +197,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   shop: {
     charmBeaconSlots: 4,
     beaconOfferChance: 0.6,
-    trickSlots: 2,
+    trickSlots: 3,
     packSlotCount: 3,
     packOfferCount: 3,
     packPrices: {
@@ -231,9 +234,9 @@ export function getEffectiveConfig(difficultyTier = 0, base: GameConfig = DEFAUL
   const bossClearBonus = tier >= 1 ? Math.max(0, base.economy.bossClearBonus - 1) : base.economy.bossClearBonus
   const hpCurveTier: HpCurveTier = tier >= 10 ? 10 : tier >= 5 ? 5 : tier >= 2 ? 2 : 1
   const enemyBaseSpeed = tier >= 5
-    ? Math.round(base.enemyBaseSpeed * 1.4)
+    ? Math.round(base.enemyBaseSpeed * 1.2)
     : tier >= 2
-      ? Math.round(base.enemyBaseSpeed * 1.2)
+      ? Math.round(base.enemyBaseSpeed * 1.1)
       : base.enemyBaseSpeed
   const defaultWipeBasePlayerDmg = tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg
   const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp

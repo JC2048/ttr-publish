@@ -438,7 +438,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "While ≥ {count:1} player piece sits on this line: increase Player Speed by {count:20 / 30 / 40 / 50}.",
+      "While ≥ {count:1} player piece sits on this line: increase Player Speed by {count:10 / 15 / 20 / 25}.",
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -452,7 +452,7 @@ export const BEACONS = [
       const cells = STANDARD_LINES[lineId];
       const hasX = cells.some((c) => state.grid[c]?.owner === "player");
       return hasX
-        ? { playerSpeed: pickLevelValue([20, 30, 40, 50], level) }
+        ? { playerSpeed: pickLevelValue([10, 15, 20, 25], level) }
         : {};
     },
   }),

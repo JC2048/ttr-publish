@@ -54,7 +54,7 @@ export const CIRCLES = [
     id: 'lean_purse',
     level: 7,
     name: 'Lean Purse',
-    description: '-1 Coin per round reward; Shop items cost +1 Coin.',
+    description: '-$1 per round reward; Shop items cost +$1.',
     implemented: true,
     visual: { icon: 'i-material-symbols-money-off', bgClass: 'bg-slate-800', borderClass: 'border-amber-500/60', iconColorClass: 'text-amber-300' }
   }),

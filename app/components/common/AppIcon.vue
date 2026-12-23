@@ -68,6 +68,7 @@ const props = withDefaults(defineProps<{
   plainRect?: boolean
   suppressFloatingTooltip?: boolean
   hoverScale?: boolean
+  hoverEnlarge?: boolean
   hoverHighlight?: boolean
   itemTag?: ItemTag
   masteryTier?: number
@@ -84,6 +85,7 @@ const props = withDefaults(defineProps<{
   plainRect: false,
   suppressFloatingTooltip: false,
   hoverScale: false,
+  hoverEnlarge: true,
   hoverHighlight: false
 })
 
@@ -122,7 +124,7 @@ const isHovered = ref(false)
 const tooltipStyle = ref<Record<string, string>>({})
 
 const shouldEnlarge = computed(() =>
-  !props.disabled && (props.hoverScale || effectiveKind.value === 'beacon' || effectiveKind.value === 'charm')
+  props.hoverEnlarge && !props.disabled && (props.hoverScale || effectiveKind.value === 'beacon' || effectiveKind.value === 'charm')
 )
 
 const sizeClasses = computed(() => {
@@ -175,6 +177,16 @@ const polygonDasharray = computed(() =>
   isDashedBorder(props.visual.borderClass) ? '6 4' : undefined
 )
 
+const itemBloomColor = computed(() => {
+  const border = tailwindColorToCss(props.visual.borderClass, 'border', '')
+  if (border && border !== 'transparent') return border
+  const icon = tailwindColorToCss(props.visual.iconColorClass.replace(/(?:^|\s)text-/, 'border-'), 'border', '')
+  if (icon && icon !== 'transparent') return icon
+  return tailwindColorToCss(props.visual.bgClass, 'bg', 'var(--color-slate-300)')
+})
+
+const hoverBloomActive = computed(() => isHovered.value && !props.locked)
+
 const polygonFilterStyle = computed<Record<string, string>>(() => {
   if (props.selected) {
     return { filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.65))' }
@@ -182,13 +194,20 @@ const polygonFilterStyle = computed<Record<string, string>>(() => {
   if (props.activeGlow) {
     return { filter: 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.65))' }
   }
-  if (props.hoverHighlight && isHovered.value && !props.disabled) {
-    return { filter: 'drop-shadow(0 0 10px rgba(56, 189, 248, 0.7)) brightness(1.12)' }
+  if (hoverBloomActive.value) {
+    return { filter: `drop-shadow(0 0 10px ${itemBloomColor.value}) brightness(1.08)` }
   }
   if (props.locked) {
     return { filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.55))' }
   }
   return {} as Record<string, string>
+})
+
+const hoverBloomStyle = computed<Record<string, string>>(() => {
+  if (!hoverBloomActive.value) return {}
+  return {
+    boxShadow: `0 0 12px 3px color-mix(in srgb, ${itemBloomColor.value} 70%, transparent)`
+  }
 })
 
 const silhouetteClass = computed(() => {
@@ -298,13 +317,13 @@ onBeforeUnmount(() => {
           !isPolygonKind ? visual.borderClass : '',
           !isPolygonKind && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
           !isPolygonKind && !selected && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
-          !isPolygonKind && hoverHighlight && isHovered && !disabled ? 'ring-2 ring-sky-300/90 brightness-110 shadow-[0_0_16px_rgba(56,189,248,0.45)]' : '',
+          !isPolygonKind && hoverBloomActive ? 'brightness-110' : '',
           isPolygonKind && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
           isPolygonKind && selected && !(shouldEnlarge && isHovered) ? 'scale-105' : '',
           !isPolygonKind && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
           !isPolygonKind && locked ? 'ring-1 ring-red-500/70' : ''
         ]"
-        :style="isPolygonKind ? polygonFilterStyle : undefined"
+        :style="isPolygonKind ? polygonFilterStyle : hoverBloomStyle"
       >
         <svg
           v-if="isPolygonKind"

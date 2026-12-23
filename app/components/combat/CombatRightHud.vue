@@ -83,7 +83,7 @@ const playerStatuses = computed<StatusBadge[]>(() => {
       colorClass: 'text-amber-300',
       bgClass: 'bg-amber-950/80 border-amber-400/60',
       title: 'Fatigue Active',
-      description: 'Coin gains and permanent run growth are disabled for the rest of this fight.'
+      description: '$ gains and permanent run growth are disabled for the rest of this fight.'
     })
   }
   if ((c.playerSpeedSurgeRemaining ?? 0) > 0) {
@@ -390,8 +390,9 @@ onBeforeUnmount(() => {
           variant="outline"
           block
           icon="i-material-symbols-receipt-long"
+          class="ttr-bloom-btn ttr-bloom-neutral"
         >
-          Last Score
+          Scoring Log
         </UButton>
         <template #content>
           <div class="w-80 max-h-80 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 shadow-2xl">
@@ -416,7 +417,7 @@ onBeforeUnmount(() => {
         color="warning"
         variant="soft"
         icon="i-material-symbols-fast-forward"
-        class="font-bold uppercase"
+        class="font-bold uppercase ttr-bloom-btn ttr-bloom-warning"
         @click="playbackStore.skipCurrentPlayback()"
       >
         Skip
