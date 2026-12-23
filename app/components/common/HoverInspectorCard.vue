@@ -187,7 +187,7 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
           </div>
         </div>
       </div>
-      <div v-else class="mt-2 pt-2 border-t border-slate-800/80 text-xs leading-snug">
+      <div v-else class="mt-2 pt-2 border-t border-slate-800/80 text-xs leading-snug whitespace-pre-line">
         <CommonSemanticText :text="effectiveTarget.description" />
       </div>
     </template>

@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
-          <div v-else class="mt-1.5 text-xs leading-relaxed">
+          <div v-else class="mt-1.5 text-xs leading-relaxed whitespace-pre-line">
             <CommonSemanticText :text="description" />
           </div>
         </div>

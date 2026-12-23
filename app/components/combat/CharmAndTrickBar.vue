@@ -136,9 +136,15 @@ function sellActiveCharm() {
         @dragover.prevent
         @drop.prevent="onCharmDrop(idx)"
       >
+        <div
+          v-if="charmIsGlowing(idx)"
+          class="pointer-events-none absolute left-1/2 top-1/2 z-0 h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full blur-md opacity-80 animate-pulse"
+          :class="getCharmMeta(item).visual.bgClass"
+          aria-hidden="true"
+        />
         <CommonAppIcon
           kind="charm"
-          :class="charmIsGlowing(idx) ? 'rounded-xl ring-2 ring-amber-300/75 shadow-[0_0_12px_rgba(251,191,36,0.55)] animate-pulse' : ''"
+          class="relative z-10"
           :visual="getCharmMeta(item).visual"
           :name="getCharmMeta(item).name"
           :category="getCharmMeta(item).category"

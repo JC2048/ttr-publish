@@ -590,7 +590,7 @@ export const CHARMS = [
       const next = cur + 2;
       ctx.item.runtime.bankedCoins = next;
       ctx.messages.push(
-        `Brass Piggybank banked +2c (Total: ${next}c · Sell: ${next * 3}c)`,
+        `Brass Piggybank banked +$2 (Total: $${next} · Sell: $${next * 3})`,
       );
     },
     getSellValue(item, config) {
@@ -605,7 +605,7 @@ export const CHARMS = [
         typeof item.runtime.bankedCoins === "number"
           ? item.runtime.bankedCoins
           : 0;
-      return `${banked}c`;
+      return `$${banked}`;
     },
   }),
   defineCharm({

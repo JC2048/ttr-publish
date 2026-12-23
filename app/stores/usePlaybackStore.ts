@@ -307,7 +307,6 @@ export const usePlaybackStore = defineStore('playback', () => {
     lastLineSummary.value = null
     activePopTarget.value = null
     lastScoreReceipt.value = []
-    scoreLogSessions.value = []
     tally.value = {
       visible: false,
       base: 0,
@@ -524,7 +523,7 @@ export const usePlaybackStore = defineStore('playback', () => {
 
       case 'SCORE_LOG_COMMITTED':
         scoreLogSessions.value.unshift(ev.sessionNode)
-        if (scoreLogSessions.value.length > 15) {
+        if (scoreLogSessions.value.length > 3) {
           scoreLogSessions.value.pop()
         }
         break

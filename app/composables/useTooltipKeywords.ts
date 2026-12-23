@@ -286,7 +286,11 @@ export function resolveReferencedTooltips(
   const excluded = new Set(excludeTitles.map(t => t.toLowerCase()))
   const found: KeywordTooltipCard[] = []
   const seenKeys = new Set<string>()
-  const combinedText = texts.filter(Boolean).join(' ')
+  const combinedText = texts
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\{count:\(Currently Copying:[^}]*\)\}/g, '')
+    .replace(/\(Currently Copying:[^)]*\)/g, '')
   if (!combinedText) return found
 
   const specs = getAllKeywordSpecs()

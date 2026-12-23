@@ -112,7 +112,7 @@ export function getCharmDynamicValueSuffix(
           break
         }
       }
-      return `(Copying: ${targetName ?? 'None'})`
+      return `{count:(Currently Copying: ${targetName ?? 'None'})}`
     }
 
     // Live Computed Charms (14)

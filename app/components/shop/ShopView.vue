@@ -28,6 +28,7 @@ import {
   type ShopItemOffer,
   type VisualToken,
 } from "~/engine/types";
+import { usePlaybackStore } from "~/stores/usePlaybackStore";
 import { useRunStore } from "~/stores/useRunStore";
 
 const emit = defineEmits<{
@@ -36,6 +37,8 @@ const emit = defineEmits<{
 }>();
 
 const runStore = useRunStore();
+const playbackStore = usePlaybackStore();
+const scoreLogOpen = ref(false);
 const interaction = useBoardInteraction();
 const hoverInspector = useHoverInspector();
 const { parseSemanticTooltip } = useTooltipFormatter();
@@ -782,9 +785,36 @@ onMounted(() => {
         class="shrink-0 flex flex-col items-center rounded-xl border border-slate-800 bg-slate-900/60 p-3"
       >
         <div
-          class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2"
+          class="w-full flex items-center justify-between gap-2 mb-2"
         >
-          Board · Drag Beacons to Swap
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Board · Drag Beacons to Swap
+          </span>
+          <UPopover v-if="playbackStore.scoreLogSessions.length > 0" v-model:open="scoreLogOpen">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-material-symbols-receipt-long"
+              class="cursor-pointer text-[10px]"
+            >
+              Log
+            </UButton>
+            <template #content>
+              <div class="w-80 max-h-80 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 shadow-2xl">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Scoring Log (Last 3)
+                </div>
+                <div class="space-y-1.5">
+                  <CombatScoreLogItem
+                    v-for="session in playbackStore.scoreLogSessions"
+                    :key="session.id"
+                    :node="session"
+                  />
+                </div>
+              </div>
+            </template>
+          </UPopover>
         </div>
         <BoardGameBoard
           mode="shop"
