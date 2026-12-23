@@ -60,8 +60,9 @@ export const VOLATILES = [
       iconColorClass: "text-np-yamabuki",
     },
     onPiecePlaced(ctx) {
-      const mat = getEffectiveMaterial(ctx.piece);
-      if (!mat) return;
+      const rawMat = getEffectiveMaterial(ctx.piece);
+      if (!rawMat) return;
+      const mat = rawMat === 'clear_jade' ? 'jade' : rawMat === 'fiberglass' ? 'glass' : rawMat;
       const neighbors = getOrthogonalNeighbors(ctx.cell)
         .map((nCell) => ({ cell: nCell, piece: ctx.state.grid[nCell] }))
         .filter(
@@ -236,7 +237,7 @@ export const VOLATILES = [
     name: "Gilding",
     category: "Volatile · Currency",
     description:
-      "When scored, gain {coins:Coins} equal to half the cube root of the line score (max {coins:$25}).",
+      "When scored, gain {coins:Coins} equal to half the cube root of the total score (max {coins:$25}).",
     visual: {
       icon: "i-material-symbols-monetization-on",
       bgClass: "bg-np-kyara/80",

@@ -35,7 +35,7 @@ export const ENGRAVINGS = [
     },
     onScore(ctx) {
       if (!ctx.state.fatigueActive) {
-        ctx.piece.bonusBase += 5
+        ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + 5
         ctx.events.push({
           type: 'TRIGGER_BADGE',
           source: 'Wandering',
@@ -108,7 +108,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Fated',
     category: 'Engraving · Probability',
-    description: '{chance:1-in-3} chance for {base:+25 Base} and {chance:1-in-5} chance for {coins:+4 Coins}.',
+    description: '{chance:1 / 3} chance for {base:+25 Base} and {chance:1 / 5} chance for {coins:+4 Coins}.',
     visual: {
       icon: 'i-material-symbols-casino',
       bgClass: 'bg-np-sumi',
@@ -116,10 +116,10 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-fuji'
     },
     onScore(ctx) {
-      if (rollChance(1, 3, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })) {
+      if (rollChance(1, 3, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })) {
         ctx.addBase(25, 'Fated')
       }
-      if (rollChance(1, 5, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })) {
+      if (rollChance(1, 5, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })) {
         addCoins(ctx.state, 4, ctx.events, 'Fated')
       }
     }
@@ -175,7 +175,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Destined',
     category: 'Volatile Engraving',
-    description: 'Guaranteed {base:+25 Base} and {chance:1-in-2} chance for {coins:+4 Coins}.',
+    description: 'Guaranteed {base:+25 Base} and {chance:1 / 2} chance for {coins:+4 Coins}.',
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-casino',
@@ -185,7 +185,7 @@ export const ENGRAVINGS = [
     },
     onScore(ctx) {
       ctx.addBase(25, 'Destined')
-      if (rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })) {
+      if (rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })) {
         addCoins(ctx.state, 4, ctx.events, 'Destined')
       }
     }
@@ -255,7 +255,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Warding',
     category: 'Engraving · Survival',
-    description: 'On piece scored: {chance:1-in-2} chance to gain {count:1} Aegis.',
+    description: 'On piece scored: {chance:1 / 2} chance to gain {count:1} Aegis.',
     visual: {
       icon: 'i-material-symbols-verified-user',
       bgClass: 'bg-np-sumi',

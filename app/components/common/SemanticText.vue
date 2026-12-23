@@ -19,7 +19,11 @@ const segments = computed(() => parseSemanticTooltip(props.text, props.highlight
 
 <template>
   <template v-for="(seg, idx) in segments" :key="idx">
-    <span v-if="seg.wave" :class="seg.className" class="inline-block whitespace-nowrap">
+    <span
+      v-if="seg.wave"
+      :class="[seg.className, seg.glow ? 'drop-shadow-[0_0_6px_rgba(192,132,252,0.85)] text-purple-300' : '']"
+      class="inline-block whitespace-nowrap"
+    >
       <span
         v-for="(ch, ci) in seg.text.split('')"
         :key="ci"

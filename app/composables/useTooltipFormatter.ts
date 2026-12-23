@@ -1,3 +1,4 @@
+import { isCharmActive } from '~/engine/effects'
 import { useRunStore } from '~/stores/useRunStore'
 import { getCombinedKeywordRegex, getKeywordColorClass } from './useTooltipKeywords'
 
@@ -8,10 +9,11 @@ export interface TooltipSegment {
   className: string
   tone: SemanticTone
   wave?: boolean
+  glow?: boolean
 }
 
 export interface ChanceModifierContext {
-  loadedDie: boolean
+  loadedDieCount: number
   weightedCoinPity: number
   hasWeightedCoin: boolean
   hasGuidingStar: boolean
@@ -33,13 +35,13 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
 const TOKEN_PATTERN = /\{(base|mult|coins|hp|dmg|chance|charge|count):([^}]+)\}/g
 const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
 
-function resolveChanceDisplay(
+export function resolveChanceDisplay(
   rawText: string,
   ctx: ChanceModifierContext | null,
   sourceHint?: string
 ): { text: string; modified: boolean } {
   const m = CHANCE_RATIO_PATTERN.exec(rawText.trim())
-  if (!m || !ctx) return { text: rawText, modified: false }
+  if (!m) return { text: rawText, modified: false }
 
   const baseNum = Number(m[1])
   const den = Number(m[2])
@@ -47,11 +49,15 @@ function resolveChanceDisplay(
     return { text: rawText, modified: false }
   }
 
+  if (!ctx) {
+    return { text: `${baseNum} / ${den}`, modified: false }
+  }
+
   const lower = (sourceHint ?? '').toLowerCase()
   const isHazard = ctx.isHazard ?? (lower.includes('shatter') || lower.includes('break') || lower.includes('hazard'))
 
   let effNum = baseNum
-  if (ctx.loadedDie) effNum *= 2
+  if (ctx.loadedDieCount > 0) effNum *= Math.pow(2, ctx.loadedDieCount)
   if (!isHazard && ctx.hasWeightedCoin && ctx.weightedCoinPity > 0) {
     effNum += ctx.weightedCoinPity
   }
@@ -60,13 +66,12 @@ function resolveChanceDisplay(
   const singleProb = Math.min(1, Math.max(0, effNum / den))
   const finalProb = (!isHazard && ctx.hasGuidingStar) ? (1 - Math.pow(1 - singleProb, 2)) : singleProb
   const modified = Math.abs(finalProb - baseProb) > 1e-6
-  if (!modified) return { text: rawText, modified: false }
 
   const cappedNum = Math.min(den, effNum)
-  const label = (!isHazard && ctx.hasGuidingStar && effNum < den)
-    ? `${cappedNum}-in-${den}★`
-    : `${cappedNum}-in-${den}`
-  return { text: label, modified: true }
+  const label = (!isHazard && ctx.hasGuidingStar && effNum < den && modified)
+    ? `${cappedNum} / ${den}★`
+    : `${modified ? cappedNum : baseNum} / ${den}`
+  return { text: label, modified }
 }
 
 function getActiveChanceContext(): ChanceModifierContext | null {
@@ -74,11 +79,11 @@ function getActiveChanceContext(): ChanceModifierContext | null {
     const runStore = useRunStore()
     const combat = runStore.run?.combat
     if (!combat) return null
-    const loadedDie = combat.charms.some(c => c.defId === 'loaded_die' && !combat.lockedCharmUids.includes(c.uid))
-    const hasWeightedCoin = combat.charms.some(c => c.defId === 'weighted_coin' && !combat.lockedCharmUids.includes(c.uid))
+    const loadedDieCount = combat.charms.filter(c => c.defId === 'loaded_die' && isCharmActive(combat, c.uid)).length
+    const hasWeightedCoin = combat.charms.some(c => c.defId === 'weighted_coin' && isCharmActive(combat, c.uid))
     const hasGuidingStar = Object.values(combat.beacons).some(b => b?.defId === 'guiding_star')
     return {
-      loadedDie,
+      loadedDieCount,
       hasWeightedCoin,
       weightedCoinPity: combat.weightedCoinPity ?? 0,
       hasGuidingStar
@@ -205,9 +210,12 @@ export function parseSemanticTooltip(
         const resolved = resolveChanceDisplay(rawText, ctx, input)
         segments.push({
           text: resolved.text,
-          className: TONE_CLASS_MAP.chance,
+          className: resolved.modified
+            ? `${TONE_CLASS_MAP.chance} text-purple-300 drop-shadow-[0_0_6px_rgba(192,132,252,0.85)]`
+            : TONE_CLASS_MAP.chance,
           tone,
-          wave: resolved.modified
+          wave: resolved.modified,
+          glow: resolved.modified
         })
       }
     } else if (typeof activeLevel === 'number' && pushLevelSplitSegments(segments, rawText, tone, activeLevel)) {

@@ -75,12 +75,15 @@ const displayedVolatileCount = computed(() =>
 )
 
 const lastPlacedUid = ref<string | null>(null)
+const isReorderingHand = ref(false)
 
 watch(
   () => handSlots.value.map(p => p?.uid ?? null),
   async (nextUids, prevUids = []) => {
-    if (props.mode !== 'combat') return
+    if (props.mode !== 'combat' || isReorderingHand.value) return
     await nextTick()
+    let addStagger = 0
+    let remStagger = 0
     for (let i = 0; i < nextUids.length; i++) {
       const nextUid = nextUids[i] ?? null
       const prevUid = prevUids[i] ?? null
@@ -90,17 +93,21 @@ watch(
       if (nextUid && nextUid !== prevUid) {
         animate(el, {
           opacity: [0, 1],
-          y: [-18, 0],
+          y: [-14, 0],
           duration: 240,
+          delay: addStagger * 45,
           ease: 'outCubic'
         })
+        addStagger += 1
       } else if (!nextUid && prevUid && prevUid !== lastPlacedUid.value) {
         animate(el, {
           opacity: [1, 0],
-          y: [0, 20],
+          y: [0, 16],
           duration: 220,
+          delay: remStagger * 45,
           ease: 'inCubic'
         })
+        remStagger += 1
       }
     }
     lastPlacedUid.value = null
@@ -110,13 +117,23 @@ watch(
 
 watch(() => playbackStore.handDiscardSeq, async () => {
   await nextTick()
-  handSlotRefs.value.forEach((el) => {
+  handSlotRefs.value.forEach((el, idx) => {
     if (!el) return
     animate(el, {
-      opacity: [0, 1],
-      y: [-22, 0],
-      duration: 280,
-      ease: 'outCubic'
+      opacity: [1, 0],
+      y: [0, 16],
+      duration: 160,
+      delay: idx * 40,
+      ease: 'inCubic',
+      onComplete: () => {
+        animate(el, {
+          opacity: [0, 1],
+          y: [-14, 0],
+          duration: 240,
+          delay: idx * 45,
+          ease: 'outCubic'
+        })
+      }
     })
   })
 })
@@ -229,11 +246,29 @@ function hitTestBoardCell(x: number, y: number): CellIndex | null {
   return null
 }
 
+function hitTestHandSlot(x: number, y: number): number | null {
+  const el = document.elementFromPoint(x, y)
+  const slotEl = el?.closest('[data-hand-slot]') as HTMLElement | null
+  if (!slotEl) return null
+  const raw = slotEl.dataset.handSlot
+  if (raw === undefined) return null
+  const num = Number(raw)
+  return Number.isInteger(num) ? num : null
+}
+
 function onGlobalPointerMove(ev: PointerEvent) {
   if (!interaction.draggingPiece.value) return
   interaction.updatePieceDrag(ev.clientX, ev.clientY)
   if (interaction.draggingPiece.value.active) {
-    if (interaction.draggingPiece.value.source === 'volatile') {
+    if (interaction.draggingPiece.value.source === 'hand') {
+      const targetSlot = hitTestHandSlot(ev.clientX, ev.clientY)
+      const fromSlot = handSlots.value.findIndex(p => p?.uid === interaction.draggingPiece.value?.uid)
+      if (targetSlot !== null && fromSlot >= 0 && targetSlot !== fromSlot) {
+        isReorderingHand.value = true
+        runStore.reorderHand(fromSlot, targetSlot)
+        nextTick(() => { isReorderingHand.value = false })
+      }
+    } else if (interaction.draggingPiece.value.source === 'volatile') {
       interaction.setHoveredSellZone(interaction.detectSellZoneAtPoint(ev.clientX, ev.clientY))
     }
     interaction.setHoveredCell(hitTestBoardCell(ev.clientX, ev.clientY))
@@ -452,6 +487,7 @@ onBeforeUnmount(() => {
       <div
         v-for="emptyIdx in Math.max(0, runStore.trayCap - volatileTray.length)"
         :key="`ev-${emptyIdx}`"
+        data-volatile-empty-slot
         class="h-14 w-14 rounded-full border-2 border-dashed border-orange-500/25 bg-slate-950/40 shrink-0"
       />
     </div>
@@ -471,6 +507,7 @@ onBeforeUnmount(() => {
           Run Info
         </UButton>
         <UButton
+          data-bag-button
           size="xs"
           color="neutral"
           variant="soft"
@@ -486,7 +523,8 @@ onBeforeUnmount(() => {
         <div
           v-for="(piece, slotIdx) in handSlots"
           :key="slotIdx"
-          class="relative h-14 w-14 xl:h-16 xl:w-16 flex items-center justify-center"
+          :data-hand-slot="slotIdx"
+          class="relative h-14 w-14 xl:h-16 xl:w-16 flex items-center justify-center transition-transform duration-150"
         >
           <div
             v-if="piece"
@@ -611,6 +649,7 @@ onBeforeUnmount(() => {
       <div
         v-for="emptyIdx in Math.max(0, runStore.effectiveConfig.trickCap - tricks.length)"
         :key="`et-${emptyIdx}`"
+        data-trick-slot
         class="h-14 w-11 rounded-md border-2 border-dashed border-slate-800 bg-slate-950/40 shrink-0"
       />
     </div>

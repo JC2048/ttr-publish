@@ -81,7 +81,7 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     title: 'Radiant',
     tag: 'Beacon Category',
     headerClass: 'text-np-imayoh',
-    description: 'Mult Beacons. Matching intersection forms a Radiant Focal Tile ({mult:×1.5 / ×2.0 / ×2.5 Mult}).'
+    description: 'Mult Beacons. Matching intersection forms a Radiant Focal Tile ({mult:×1.5 / ×1.75 / ×2.0 Mult}).'
   },
   {
     key: 'vanguard',
@@ -185,7 +185,7 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     title: 'Fragile',
     tag: 'Beacon Tag',
     headerClass: 'text-rose-300',
-    description: '{chance:1-in-5} hazardous chance to break whenever it scores or is triggered externally.'
+    description: '{chance:1 / 5} hazardous chance to break whenever it scores or is triggered externally.'
   },
   {
     key: 'overcharge',
@@ -193,7 +193,7 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     title: 'Overcharge',
     tag: 'Keyword',
     headerClass: 'text-np-fuji',
-    description: 'Charge stored above your base Max Charge cap (from Surge Conduit or Overload Fuse).'
+    description: 'Charge stored above your base Max Charge cap from Overcharge source.'
   },
   {
     key: 'once',

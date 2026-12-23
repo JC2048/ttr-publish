@@ -481,19 +481,6 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
 
   const config = getEffectiveConfig(run.difficultyTier)
 
-  if ((pack.packKind === 'charm' || pack.packKind === 'rare_charm') && run.charms.length >= config.charmCap) {
-    return { ok: false, error: 'Charm slots full' }
-  }
-  if ((pack.packKind === 'volatile' || pack.packKind === 'large_volatile') && run.volatileTray.length >= getVolatileTrayCap({ charms: run.charms }, config)) {
-    return { ok: false, error: 'Volatile Tray is full' }
-  }
-  if (
-    (pack.packKind === 'general_tricks' || pack.packKind === 'big_tricks' || pack.packKind === 'upgrade_tricks')
-    && run.tricks.length >= config.trickCap
-  ) {
-    return { ok: false, error: 'Trick slots full' }
-  }
-
   const options: PackOption[] = []
 
   if (pack.packKind === 'piece' || pack.packKind === 'large_piece') {
@@ -669,8 +656,6 @@ export function pickPackOption(
   } else if (opt.kind === 'tile') {
     if (typeof target?.cell !== 'number') {
       run.shop.pendingTileDefId = opt.defId
-      run.shop.openPack = null
-      run.phase = 'SHOP'
       return { ok: true }
     }
     const def = getTileDef(opt.defId)
@@ -753,7 +738,7 @@ export function pickPackOption(
 }
 
 export function installPendingTile(run: RunState, cell: CellIndex): { ok: boolean; error?: string } {
-  if (run.phase !== 'SHOP' || !run.shop?.pendingTileDefId) {
+  if ((run.phase !== 'SHOP' && run.phase !== 'PACK_OPEN') || !run.shop?.pendingTileDefId) {
     return { ok: false, error: 'No pending tile to install' }
   }
   const def = getTileDef(run.shop.pendingTileDefId)
@@ -764,6 +749,10 @@ export function installPendingTile(run: RunState, cell: CellIndex): { ok: boolea
     runtime: def.initRuntime ? def.initRuntime() : {}
   }
   run.shop.pendingTileDefId = null
+  if (run.shop.openPack) {
+    run.shop.openPack = null
+    run.phase = 'SHOP'
+  }
   return { ok: true }
 }
 
@@ -865,6 +854,7 @@ export function skipPack(run: RunState): { ok: boolean; error?: string } {
     return { ok: false, error: 'No pack open' }
   }
   run.shop.openPack = null
+  run.shop.pendingTileDefId = null
   run.phase = 'SHOP'
   const config = getEffectiveConfig(run.difficultyTier)
   for (const charm of run.charms) {

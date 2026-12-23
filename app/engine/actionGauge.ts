@@ -1,6 +1,7 @@
 import type { GameConfig } from './config'
 import { getBeaconLevel, getEffectiveBeaconLevel, getEffectiveBossRuleId, isCharmActive } from './effects'
 import { getBeaconDef, getCharmDef } from './factories'
+import { resolveCopySnapshots } from './scoringPipeline'
 import {
   LINE_ORDER,
   type ActionActor,
@@ -36,11 +37,19 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
     if (mods?.enemySpeed && (!isJammer || mods.enemySpeed > 0)) enemySpeed += mods.enemySpeed
   }
 
-  for (const charm of state.charms) {
+  const snapshots = resolveCopySnapshots(state)
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!
     if (!isCharmActive(state, charm.uid)) continue
     const mods = getCharmDef(charm.defId)?.getSpeedModifiers?.(state, charm)
     if (mods?.playerSpeed) playerSpeed += mods.playerSpeed
     if (mods?.enemySpeed && (!isJammer || mods.enemySpeed > 0)) enemySpeed += mods.enemySpeed
+    const copied = snapshots.charmCopies.get(i)
+    if (copied) {
+      const cMods = getCharmDef(copied.defId)?.getSpeedModifiers?.(state, copied)
+      if (cMods?.playerSpeed) playerSpeed += cMods.playerSpeed
+      if (cMods?.enemySpeed && (!isJammer || cMods.enemySpeed > 0)) enemySpeed += cMods.enemySpeed
+    }
   }
 
   let enemySlowPct = 0

@@ -90,6 +90,8 @@ export interface PieceInstance {
   baseValue: number
   bonusBase: number
   bonusMult: number
+  jadeMult?: number
+  wanderingBase?: number
   material?: MaterialId
   tempMaterial?: MaterialId
   engraving?: EngravingId
@@ -276,9 +278,10 @@ export interface CombatState {
   focalTriggeredCellsThisSession: CellIndex[]
   focalBatteryUsedThisSession: boolean
   crowningActiveThisSession: boolean
-  kaleidoscopePendingRotate: boolean
+  sessionFocalCache?: Partial<Record<CellIndex, FocalTileInfo | null>>
   momentumFlareDoubledThisSession?: boolean
   pillarPinUsedThisSession?: boolean
+  pillarPinUsedByUid?: string[]
   discardsRemaining: number
   solarDialLineId: string | null
   solarDialTurns: number
@@ -461,8 +464,8 @@ export type GameEvent =
   | { type: 'PIECE_MOVED'; from: CellIndex; to: CellIndex; pieceUid: string; reason: string }
   | { type: 'PIECE_MUTATED'; cell: CellIndex; pieceUid: string; label: string; material?: MaterialId; bonusBase?: number; bonusMult?: number }
   | { type: 'TRIGGER_BADGE'; source: string; label: string; cell?: CellIndex; value?: number; tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count' }
-  | { type: 'LINE_DETECTED'; lines: CompletedLine[]; forkMult: number }
-  | { type: 'LINE_SCORED'; line: CompletedLine; base: number; mult: number; forkMult: number; globalMult: number; followUp: number; totalDamage: number }
+  | { type: 'LINE_DETECTED'; lines: CompletedLine[]; forkMult: number; baseLineMult: number }
+  | { type: 'LINE_SCORED'; line: CompletedLine; lineCount: number; base: number; mult: number; forkMult: number; globalMult: number; followUp: number; totalDamage: number }
   | { type: 'ENEMY_DAMAGED'; amount: number; remainingHp: number; source: string; cell?: CellIndex }
   | { type: 'PLAYER_DAMAGED'; amount: number; remainingHp: number; source: string; blockedByAegis?: boolean }
   | { type: 'PLAYER_HEALED'; amount: number; remainingHp: number; source: string }
@@ -478,7 +481,8 @@ export type GameEvent =
   | { type: 'TURN_CHANGED'; turn: number; next: 'player' | 'enemy' }
   | { type: 'GAUGE_ADVANCED'; playerGauge: number; enemyGauge: number; nextActor: ActionActor; nextQueue: ActionActor[] }
   | { type: 'GAUGE_MODIFIED'; target: ActionActor; delta: number; value: number; source: string; cell?: CellIndex }
-  | { type: 'SCORE_STEP'; targetKind: 'piece' | 'tile' | 'beacon' | 'charm' | 'line'; cell?: CellIndex; lineId?: LineId; charmIndex?: number; source: string; label: string; tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'; currentBase: number; currentMult: number; delta?: number }
+  | { type: 'SCORE_STEP'; targetKind: 'piece' | 'tile' | 'beacon' | 'charm' | 'line'; cell?: CellIndex; popupCell?: CellIndex; beaconName?: string; lineId?: LineId; charmIndex?: number; source: string; label: string; tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'; currentBase: number; currentMult: number; delta?: number }
+  | { type: 'SCORE_LOG_COMMITTED'; sessionNode: ScoreLogNode }
   | { type: 'TRICK_USED'; defId: string; name: string }
   | { type: 'HAND_DISCARDED_ALL'; discardedUids: string[]; drawnUids: string[] }
   | { type: 'ITEM_SOLD'; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; name: string; payout: number }
@@ -491,6 +495,35 @@ export type GameEvent =
   | { type: 'ENEMY_CHILLED'; stacks: number; source: string; cell?: CellIndex }
   | { type: 'ENEMY_PIECE_DESTROYED'; cell: CellIndex; pieceUid: string; source: string }
   | { type: 'ROUND_ENDED'; winner: 'player' | 'enemy'; reason: string }
+
+export type ScoreLogCategory =
+  | 'session' | 'line' | 'group' | 'piece' | 'retrigger'
+  | 'tile' | 'copper_tile' | 'focal' | 'beacon_piece'
+  | 'beacon_line' | 'charm' | 'boss' | 'fork'
+
+export interface ScoreLogNode {
+  id: string
+  category: ScoreLogCategory
+  label: string
+  sourceId?: string
+  deltaBase?: number
+  deltaMult?: number
+  mulMult?: number
+  followUp?: number
+  sideEffects?: string[]
+  snapshotBase?: number
+  snapshotMult?: number
+  totalDamage?: number
+  defaultExpanded?: boolean
+  children?: ScoreLogNode[]
+}
+
+export function formatMult(mult: number): string {
+  if (!Number.isFinite(mult)) return '0'
+  if (Math.abs(mult) >= 100) return String(Math.round(mult))
+  if (Math.abs(mult) >= 10) return Number(mult.toFixed(1)).toString()
+  return Number(mult.toFixed(2)).toString()
+}
 
 export interface EngineActionResult {
   ok: boolean

@@ -17,6 +17,7 @@ import {
   buyAndOpenPack,
   buyShopOffer,
   cancelPendingBeacon,
+  generateShop,
   installPendingBeacon,
   installPendingTile,
   pickPackOption,
@@ -157,6 +158,14 @@ export const useRunStore = defineStore('run', () => {
       if (loaded.shop.pendingBeaconTag === undefined) loaded.shop.pendingBeaconTag = null
       if (!Array.isArray(loaded.shop.previewHand)) {
         loaded.shop.previewHand = loaded.permanentBag.slice(0, getEffectiveConfig(loaded.difficultyTier).handSize)
+      }
+    }
+    const cfg = getEffectiveConfig(loaded.difficultyTier)
+    if (loaded.phase === 'RUN_VICTORY' && !loaded.isEndless && loaded.round < cfg.totalRounds) {
+      loaded.phase = 'SHOP'
+      loaded.victoryRecorded = false
+      if (!loaded.shop) {
+        generateShop(loaded, false)
       }
     }
     return loaded
@@ -399,6 +408,16 @@ export const useRunStore = defineStore('run', () => {
     else checkpointIfStable()
   }
 
+  function reorderHand(fromIndex: number, toIndex: number) {
+    if (!run.value) return
+    const list = run.value.combat ? run.value.combat.hand : run.value.shop?.previewHand
+    if (!list) return
+    if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length || fromIndex === toIndex) return
+    const tmp = list[fromIndex]
+    list[fromIndex] = list[toIndex]!
+    list[toIndex] = tmp!
+  }
+
   function swapBeacons(fromLine: LineId, toLine: LineId) {
     if (!run.value) return
     const res = engineSwapBeacons(run.value, fromLine, toLine)
@@ -603,6 +622,7 @@ export const useRunStore = defineStore('run', () => {
     activateTrick,
     discardAllHandAction,
     reorderCharms,
+    reorderHand,
     swapBeacons,
     mergeBeacons,
     proceedFromRoundClear,

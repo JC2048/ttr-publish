@@ -65,8 +65,10 @@ export function createVolatilePiece(
  * Replacing a piece's Material resets any grown Material stat bonus (bonusMult = 0).
  */
 export function applyMaterialToPiece(piece: PieceInstance, newMaterial: MaterialId): void {
-  if (piece.material !== undefined) {
+  if (piece.material !== undefined && piece.material !== newMaterial) {
     piece.bonusMult = 0
+    piece.jadeMult = 0
+    piece.wanderingBase = 0
   }
   piece.material = newMaterial
 }

@@ -12,7 +12,7 @@ export const BOSS_RULES = [
     name: "Gatekeeper",
     bossClass: "minor",
     description:
-      "Center cell (4) is sealed until your first scored line clear.",
+      "Center cell is sealed until your first scored line clear.",
     visual: {
       icon: "i-material-symbols-lock",
       bgClass: "bg-np-kuwazome/85",
@@ -292,9 +292,8 @@ export const BOSS_RULES = [
     name: "The Eclipse",
     bossClass: "major",
     description:
-      "External retriggers (Beacons & Charms) are disabled; internal retriggers are capped at {count:1} total per scored line.",
-    disablesExternalRetriggers: true,
-    internalRetriggerCap: 1,
+      "Each retrigger reduces final line damage by {dmg:5%}.",
+    retriggerDamagePenaltyPct: 0.05,
     visual: {
       icon: "i-material-symbols-dark-mode",
       bgClass: "bg-np-kachi/95",

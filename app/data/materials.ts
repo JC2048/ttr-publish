@@ -42,7 +42,7 @@ export const MATERIALS = [
     name: "Glass",
     category: "Material · Mult / Hazard",
     description:
-      "{mult:×2 Mult} on score. {chance:1-in-3} chance to shatter permanently after scoring.",
+      "{mult:×2 Mult} on score. {chance:1 / 3} chance to shatter permanently after scoring.",
     visual: {
       icon: "i-material-symbols-diamond",
       bgClass: "bg-np-onando/45",
@@ -75,7 +75,7 @@ export const MATERIALS = [
           if (gm && gm > growthMult) growthMult = gm;
         }
         const gain = Number((0.5 * growthMult).toFixed(2));
-        ctx.piece.bonusMult = Number((ctx.piece.bonusMult + gain).toFixed(2));
+        ctx.piece.jadeMult = Number(((ctx.piece.jadeMult ?? 0) + gain).toFixed(2));
         ctx.events.push({
           type: "TRIGGER_BADGE",
           source: "Jade",
@@ -124,7 +124,7 @@ export const MATERIALS = [
     name: "Copper",
     category: "Material · Spatial",
     description:
-      "When scored, triggers all the Tile beneath every connected Copper piece.",
+      "When scored, triggers all the Tile beneath every connected Copper piece (cannot be retriggered).",
     triggersConnectedCopperTiles: true,
     visual: {
       icon: "i-material-symbols-cable",

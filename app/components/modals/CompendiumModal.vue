@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { animate } from 'animejs'
+import { computed, nextTick, ref } from 'vue'
 import type { AppIconKind } from '~/components/common/AppIcon.vue'
 import { BEACONS } from '~/data/beacons'
 import { BOSS_RULES } from '~/data/bosses'
@@ -9,7 +10,7 @@ import { MATERIALS } from '~/data/materials'
 import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
-import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import { getKeywordColorClass, resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
 import {
   CHARM_EFFECT_META,
   CHARM_EFFECT_ORDER,
@@ -22,7 +23,7 @@ import {
 } from '~/engine/types'
 import { useMetaStore, type CompendiumCategory } from '~/stores/useMetaStore'
 
-type TabId = 'pieces' | 'board' | 'charms' | 'tricks' | 'bosses'
+type TabId = 'pieces' | 'tiles' | 'beacons' | 'charms' | 'tricks' | 'bosses'
 type BeaconSortMode = 'category' | 'rarity' | 'price'
 type CharmSortMode = 'trigger' | 'effect' | 'rarity' | 'cost'
 
@@ -44,6 +45,12 @@ interface CompendiumInspectedEntry {
   masteryTier?: number
 }
 
+interface UnifiedSearchEntry extends CompendiumInspectedEntry {
+  compCategory: CompendiumCategory
+  id: string
+  tags: string[]
+}
+
 const open = defineModel<boolean>('open', { default: false })
 const metaStore = useMetaStore()
 
@@ -51,6 +58,25 @@ const activeTab = ref<TabId>('pieces')
 const hoveredEntry = ref<CompendiumInspectedEntry | null>(null)
 const beaconSortMode = ref<BeaconSortMode | null>(null)
 const charmSortMode = ref<CharmSortMode | null>(null)
+
+// Search state
+const searchMode = ref(false)
+const searchQuery = ref('')
+const activeTags = ref<string[]>([])
+const searchDescription = ref(false)
+const tabBarRef = ref<HTMLElement | null>(null)
+const searchBarRef = ref<HTMLElement | null>(null)
+const searchInputRef = ref<HTMLInputElement | null>(null)
+
+const SEARCHABLE_KEYWORDS: readonly string[] = [
+  'piece', 'material', 'engraving', 'volatile', 'tile', 'beacon', 'charm', 'trick', 'boss',
+  'common', 'uncommon', 'rare', 'cursed',
+  'radiant', 'vanguard', 'kinetic', 'fortune', 'voltaic', 'typeless',
+  'line', 'fork', 'place', 'enhancement', 'currency', 'tempo', 'combat', 'passive',
+  'base', 'mult', 'retrigger', 'action', 'survival', 'charge', 'utility',
+  'aegis', 'focal', 'wipe', 'fatigue', 'overcharge', 'fragile', 'anchoring', 'everlasting', 'rental',
+  'guiding star', 'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
+]
 
 function toggleBeaconSort(mode: BeaconSortMode) {
   beaconSortMode.value = beaconSortMode.value === mode ? null : mode
@@ -179,9 +205,14 @@ const tabs: readonly { id: TabId; label: string; summary: string }[] = [
     summary: 'Permanent X pieces drawn from your Bag each turn (Materials & Engravings), plus single-use Volatile pieces held in your Tray.'
   },
   {
-    id: 'board',
-    label: 'Tiles & Beacons',
-    summary: 'Tiles permanently upgrade individual board cells. Beacons mount on the 8 perimeter lines; matching-type intersections create Focal Tiles.'
+    id: 'tiles',
+    label: 'Tiles',
+    summary: 'Permanent board cell upgrades that trigger when pieces are placed or scored on them.'
+  },
+  {
+    id: 'beacons',
+    label: 'Beacons',
+    summary: 'Perimeter line amplifiers; matching-type intersections create Focal Tiles.'
   },
   {
     id: 'charms',
@@ -256,93 +287,497 @@ const volatileVariants = computed(() => [
 ])
 const minorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'minor'))
 const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major'))
+
+function extractDescKeywords(desc: string): string[] {
+  const lower = desc.toLowerCase()
+  const matched = new Set<string>(SEARCHABLE_KEYWORDS.filter(kw => lower.includes(kw)))
+  for (const card of resolveReferencedTooltips([desc])) {
+    matched.add(card.title.toLowerCase())
+  }
+  return Array.from(matched)
+}
+
+const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
+  const list: UnifiedSearchEntry[] = []
+
+  for (const m of stdMaterials.value) {
+    const unlocked = isUnlocked('materials', m.id)
+    list.push({
+      key: `materials:${m.id}`,
+      compCategory: 'materials',
+      id: m.id,
+      title: m.name,
+      category: 'Material',
+      description: m.description,
+      unlocked,
+      visual: m.visual,
+      iconKind: 'piece',
+      tags: ['piece', 'material', m.id.toLowerCase(), ...extractDescKeywords(m.description)]
+    })
+  }
+  for (const e of stdEngravings.value) {
+    const unlocked = isUnlocked('engravings', e.id)
+    list.push({
+      key: `engravings:${e.id}`,
+      compCategory: 'engravings',
+      id: e.id,
+      title: e.name,
+      category: 'Engraving',
+      description: e.description,
+      unlocked,
+      visual: e.visual,
+      iconKind: 'piece',
+      tags: ['piece', 'engraving', e.id.toLowerCase(), ...extractDescKeywords(e.description)]
+    })
+  }
+  for (const v of VOLATILES) {
+    const unlocked = isUnlocked('volatiles', v.id)
+    list.push({
+      key: `volatiles:${v.id}`,
+      compCategory: 'volatiles',
+      id: v.id,
+      title: v.name,
+      category: 'Volatile',
+      description: v.description,
+      unlocked,
+      visual: v.visual,
+      iconKind: 'volatile',
+      tags: ['piece', 'volatile', v.id.toLowerCase(), ...extractDescKeywords(v.description)]
+    })
+  }
+  for (const v of volatileVariants.value) {
+    const unlocked = isUnlocked('volatileVariants', v.id)
+    list.push({
+      key: `volatileVariants:${v.id}`,
+      compCategory: 'volatileVariants',
+      id: v.id,
+      title: v.name,
+      category: v.category,
+      description: v.description,
+      unlocked,
+      visual: v.visual,
+      iconKind: 'volatile',
+      tags: ['piece', 'volatile', v.slot, v.id.toLowerCase(), ...extractDescKeywords(v.description)]
+    })
+  }
+  for (const t of TILES) {
+    const unlocked = isUnlocked('tiles', t.id)
+    list.push({
+      key: `tiles:${t.id}`,
+      compCategory: 'tiles',
+      id: t.id,
+      title: t.name,
+      category: t.category,
+      description: t.description,
+      unlocked,
+      visual: t.visual,
+      iconKind: 'tile',
+      price: t.cost,
+      masteryTier: metaStore.meta.compendium.mastery.tiles[t.id],
+      tags: ['tile', t.rarity, t.category.toLowerCase(), ...extractDescKeywords(t.description)]
+    })
+  }
+  for (const b of BEACONS) {
+    const unlocked = isUnlocked('beacons', b.id)
+    list.push({
+      key: `beacons:${b.id}`,
+      compCategory: 'beacons',
+      id: b.id,
+      title: b.name,
+      category: b.category,
+      description: b.description,
+      unlocked,
+      visual: b.visual,
+      iconKind: 'beacon',
+      price: b.cost,
+      masteryTier: metaStore.meta.compendium.mastery.beacons[b.id],
+      tags: ['beacon', b.rarity, b.beaconCategory, b.category.toLowerCase(), ...extractDescKeywords(b.description)]
+    })
+  }
+  for (const c of CHARMS) {
+    const unlocked = isUnlocked('charms', c.id)
+    list.push({
+      key: `charms:${c.id}`,
+      compCategory: 'charms',
+      id: c.id,
+      title: c.name,
+      category: formatCharmCategory(c),
+      description: c.description,
+      unlocked,
+      visual: c.visual,
+      iconKind: 'charm',
+      price: c.cost,
+      masteryTier: metaStore.meta.compendium.mastery.charms[c.id],
+      tags: ['charm', c.rarity, c.trigger, c.effect, ...extractDescKeywords(c.description)]
+    })
+  }
+  for (const t of TRICKS) {
+    const unlocked = isUnlocked('tricks', t.id)
+    list.push({
+      key: `tricks:${t.id}`,
+      compCategory: 'tricks',
+      id: t.id,
+      title: t.name,
+      category: t.category,
+      description: t.description,
+      unlocked,
+      visual: t.visual,
+      iconKind: 'trick',
+      price: t.cost,
+      tags: ['trick', t.rarity, t.trickGroup, t.category.toLowerCase(), ...extractDescKeywords(t.description)]
+    })
+  }
+  for (const b of BOSS_RULES) {
+    const unlocked = isUnlocked('bosses', b.id)
+    list.push({
+      key: `bosses:${b.id}`,
+      compCategory: 'bosses',
+      id: b.id,
+      title: b.name,
+      category: b.bossClass === 'major' ? 'Major Boss' : 'Minor Boss',
+      description: b.description,
+      unlocked,
+      visual: b.visual,
+      iconKind: 'circle',
+      tags: ['boss', b.bossClass, ...extractDescKeywords(b.description)]
+    })
+  }
+  return list
+})
+
+const currentWord = computed(() => {
+  const parts = searchQuery.value.trim().split(/\s+/)
+  return (parts[parts.length - 1] ?? '').toLowerCase()
+})
+
+const keywordRecommendations = computed(() => {
+  const w = currentWord.value
+  if (!w) return []
+  return SEARCHABLE_KEYWORDS
+    .filter(kw => kw.includes(w) && !activeTags.value.includes(kw))
+    .slice(0, 6)
+})
+
+function acceptKeywordRecommendation(kw: string) {
+  if (!activeTags.value.includes(kw)) {
+    activeTags.value.push(kw)
+  }
+  const parts = searchQuery.value.trimEnd().split(/\s+/)
+  parts.pop()
+  searchQuery.value = parts.length > 0 ? `${parts.join(' ')} ` : ''
+  nextTick(() => searchInputRef.value?.focus())
+}
+
+const BEACON_CATEGORY_CHIP: Record<string, string> = {
+  radiant: 'border-np-imayoh/70 bg-np-kuwazome/70 text-np-imayoh',
+  vanguard: 'border-np-sora/70 bg-np-noshime/70 text-np-sora',
+  kinetic: 'border-np-rokusyoh/70 bg-np-onando/70 text-np-rokusyoh',
+  fortune: 'border-np-yamabuki/70 bg-np-kyara/70 text-np-yamabuki',
+  voltaic: 'border-np-fuji/70 bg-np-tetsukon/70 text-np-fuji'
+}
+
+const TONE_CHIP: Record<string, string> = {
+  base: 'border-sky-400/70 bg-sky-500/15 text-sky-400',
+  mult: 'border-rose-400/70 bg-rose-500/15 text-rose-400',
+  currency: 'border-amber-400/70 bg-amber-500/15 text-amber-400',
+  charge: 'border-purple-400/70 bg-purple-500/15 text-purple-400',
+  action: 'border-np-mizu/70 bg-np-mizu/15 text-np-mizu',
+  survival: 'border-np-byakuroku/70 bg-np-byakuroku/15 text-np-byakuroku',
+  retrigger: 'border-np-usugaki/70 bg-np-usugaki/15 text-np-usugaki'
+}
+
+const KEYWORD_CHIP: Record<string, string> = {
+  // Piece & tag types
+  volatile: 'border-np-usugaki border-dashed bg-np-kyara/50 text-np-usugaki',
+  aegis: 'border-np-mizu/70 bg-np-onando/60 text-np-mizu',
+  focal: 'border-np-yamabuki/70 bg-np-kyara/50 text-np-yamabuki',
+  wipe: 'border-orange-400/70 bg-orange-950/60 text-orange-300',
+  fatigue: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
+  overcharge: 'border-fuchsia-400/70 bg-np-tetsukon/70 text-fuchsia-300',
+  fragile: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
+  anchoring: 'border-slate-400/70 bg-slate-800/80 text-slate-200',
+  everlasting: 'border-cyan-400/70 bg-cyan-950/60 text-cyan-300',
+  rental: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
+  'guiding star': 'border-np-sora/70 bg-np-noshime/60 text-np-sora',
+  // Rarities & boss classes
+  common: 'border-slate-400/60 bg-slate-800/70 text-slate-200',
+  uncommon: 'border-emerald-400/70 bg-emerald-950/60 text-emerald-300',
+  rare: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
+  cursed: 'border-purple-400/70 bg-purple-950/60 text-purple-300',
+  minor: 'border-red-400/60 bg-red-950/50 text-red-300',
+  major: 'border-amber-400/70 bg-np-kachi/80 text-amber-300'
+}
+
+const MATERIAL_BY_ID = new Map(MATERIALS.map(m => [m.id.toLowerCase(), m]))
+
+function getTagChipClass(tag: string): string {
+  const key = tag.toLowerCase()
+  if (BEACON_CATEGORY_CHIP[key]) return BEACON_CATEGORY_CHIP[key]!
+  if (TONE_CHIP[key]) return TONE_CHIP[key]!
+  if (KEYWORD_CHIP[key]) return KEYWORD_CHIP[key]!
+  const mat = MATERIAL_BY_ID.get(key)
+  if (mat) {
+    return `${mat.visual.borderClass} ${mat.visual.bgClass} ${mat.visual.iconColorClass}`
+  }
+  if (key in CHARM_TRIGGER_META) {
+    const meta = CHARM_TRIGGER_META[key as CharmTrigger]
+    return `${meta.borderClass} ${meta.bgClass} text-white`
+  }
+  const kwColor = getKeywordColorClass(tag)
+  if (kwColor) return `border-current/60 bg-slate-900/90 ${kwColor}`
+  return 'border-white/40 bg-slate-800/80 text-white'
+}
+
+function removeTag(tag: string) {
+  activeTags.value = activeTags.value.filter(t => t !== tag)
+}
+
+function onSearchKeydown(ev: KeyboardEvent) {
+  if (ev.key === 'Tab' && keywordRecommendations.value.length > 0) {
+    ev.preventDefault()
+    acceptKeywordRecommendation(keywordRecommendations.value[0]!)
+  } else if (ev.key === 'Backspace' && searchQuery.value === '' && activeTags.value.length > 0) {
+    activeTags.value.pop()
+  }
+}
+
+const filteredSearchEntries = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  const tags = activeTags.value
+
+  return allUnifiedEntries.value.filter((entry) => {
+    for (const tag of tags) {
+      const hasTag = entry.tags.some(t => t.includes(tag)) || entry.title.toLowerCase().includes(tag)
+      if (!hasTag) return false
+    }
+    if (!q) return true
+    const nameMatch = entry.title.toLowerCase().includes(q)
+    const tagMatch = entry.tags.some(t => t.includes(q))
+    const descMatch = searchDescription.value && entry.description.toLowerCase().includes(q)
+    return nameMatch || tagMatch || descMatch
+  })
+})
+
+async function toggleSearchMode() {
+  if (!searchMode.value) {
+    if (tabBarRef.value) {
+      animate(tabBarRef.value, {
+        y: [0, -10],
+        opacity: [1, 0],
+        duration: 160,
+        ease: 'inCubic'
+      })
+    }
+    searchMode.value = true
+    await nextTick()
+    if (searchBarRef.value) {
+      animate(searchBarRef.value, {
+        y: [10, 0],
+        opacity: [0, 1],
+        duration: 200,
+        ease: 'outCubic'
+      })
+    }
+    searchInputRef.value?.focus()
+  } else {
+    if (searchBarRef.value) {
+      animate(searchBarRef.value, {
+        y: [0, 10],
+        opacity: [1, 0],
+        duration: 150,
+        ease: 'inCubic'
+      })
+    }
+    searchMode.value = false
+    searchQuery.value = ''
+    activeTags.value = []
+    await nextTick()
+    if (tabBarRef.value) {
+      animate(tabBarRef.value, {
+        y: [-10, 0],
+        opacity: [0, 1],
+        duration: 200,
+        ease: 'outCubic'
+      })
+    }
+  }
+}
 </script>
 
 <template>
-  <UModal v-model:open="open" title="Compendium" :ui="{ content: 'max-w-5xl' }">
+  <UModal v-model:open="open" :title="`Compendium · ${metaStore.compendiumCompletionPct}%`" :ui="{ content: 'max-w-5xl' }">
     <template #body>
-      <div class="flex flex-col gap-3">
-        <!-- Tabs -->
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <UButton
-            v-for="tab in tabs"
-            :key="tab.id"
-            size="xs"
-            class="cursor-pointer"
-            :color="activeTab === tab.id ? 'primary' : 'neutral'"
-            :variant="activeTab === tab.id ? 'solid' : 'soft'"
-            @click="switchTab(tab.id)"
-          >
-            {{ tab.label }}
-          </UButton>
-        </div>
-
-        <div class="flex items-stretch gap-4 h-[60vh] min-h-0">
-          <!-- Full-Height Reserved Left Description Space -->
-          <aside class="w-64 shrink-0 h-full flex flex-col gap-2 overflow-y-auto rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg">
-            <template v-if="hoveredEntry">
-              <div class="flex items-center gap-2.5">
-                <CommonAppIcon
-                  :kind="hoveredEntry.iconKind"
-                  size="sm"
-                  :visual="hoveredEntry.visual"
-                  :name="hoveredEntry.title"
-                  :description="hoveredEntry.description"
-                  :mastery-tier="hoveredEntry.masteryTier"
-                  suppress-floating-tooltip
-                />
-                <div class="min-w-0">
-                  <div class="font-bold text-sm text-slate-50 leading-tight truncate">
-                    {{ hoveredEntry.title }}
-                  </div>
-                  <div class="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    <span>{{ hoveredEntry.category }}</span>
-                    <span v-if="hoveredEntry.unlocked && hoveredEntry.price !== undefined" class="text-amber-400 font-black tabular-nums">
-                      ${{ hoveredEntry.price }}
-                    </span>
-                  </div>
+      <div class="flex items-stretch gap-4 h-[64vh] min-h-0">
+        <!-- Left Details Panel: Stretched to top of Compendium container -->
+        <aside class="w-64 shrink-0 h-full flex flex-col gap-2 overflow-y-auto rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg">
+          <template v-if="hoveredEntry">
+            <div class="flex items-center gap-2.5">
+              <CommonAppIcon
+                :kind="hoveredEntry.iconKind"
+                size="sm"
+                :visual="hoveredEntry.visual"
+                :name="hoveredEntry.title"
+                :description="hoveredEntry.description"
+                :mastery-tier="hoveredEntry.masteryTier"
+                suppress-floating-tooltip
+              />
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-slate-50 leading-tight truncate">
+                  {{ hoveredEntry.title }}
+                </div>
+                <div class="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span>{{ hoveredEntry.category }}</span>
+                  <span v-if="hoveredEntry.unlocked && hoveredEntry.price !== undefined" class="text-amber-400 font-black tabular-nums">
+                    ${{ hoveredEntry.price }}
+                  </span>
                 </div>
               </div>
+            </div>
 
-              <div class="mt-2 pt-2.5 border-t border-slate-800/80 text-xs leading-relaxed">
-                <CommonSemanticText :text="hoveredEntry.description" />
+            <div class="mt-2 pt-2.5 border-t border-slate-800/80 text-xs leading-relaxed">
+              <CommonSemanticText :text="hoveredEntry.description" :chance-context="null" />
+            </div>
+
+            <div v-if="referencedCards.length" class="mt-2 space-y-2">
+              <div
+                v-for="card in referencedCards"
+                :key="card.title"
+                class="rounded-lg border border-slate-800/90 bg-slate-900/75 p-2.5"
+              >
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-[11px]" :class="card.headerClass">{{ card.title }}</span>
+                  <span v-if="card.tag" class="rounded bg-slate-800 px-1 py-0 text-[9px] font-semibold uppercase text-slate-400">
+                    {{ card.tag }}
+                  </span>
+                </div>
+                <div class="mt-1 text-[11px] leading-snug text-slate-300">
+                  <CommonSemanticText :text="card.description" :chance-context="null" />
+                </div>
+              </div>
+            </div>
+          </template>
+          <div v-else class="flex flex-col items-start justify-start text-left gap-2">
+            <div class="text-[11px] font-black uppercase tracking-wider text-sky-400">
+              {{ searchMode ? 'Search All Entries' : activeTabMeta.label }}
+            </div>
+            <p class="text-xs leading-relaxed text-slate-300">
+              {{ searchMode ? 'Filter across all Pieces, Tiles, Beacons, Charms, Tricks, and Bosses by name, tag, or keyword.' : activeTabMeta.summary }}
+            </p>
+            <span class="mt-2 text-[10px] text-slate-500">
+              Hover an entry to inspect details.
+            </span>
+          </div>
+        </aside>
+
+        <!-- Right Column: Tab / Search Bar Row + Icon Display Grid -->
+        <div class="flex-1 min-w-0 flex flex-col gap-3 h-full min-h-0">
+          <!-- Top Right Row: Tabs (or Search Bar) + Search Toggle Switch -->
+          <div class="shrink-0 flex items-start justify-between gap-2 min-h-[34px]">
+            <div v-if="!searchMode" ref="tabBarRef" class="flex items-center gap-1.5 flex-wrap">
+              <UButton
+                v-for="tab in tabs"
+                :key="tab.id"
+                size="xs"
+                class="cursor-pointer"
+                :color="activeTab === tab.id ? 'primary' : 'neutral'"
+                :variant="activeTab === tab.id ? 'solid' : 'soft'"
+                @click="switchTab(tab.id)"
+              >
+                {{ tab.label }}
+              </UButton>
+            </div>
+
+            <div v-else ref="searchBarRef" class="flex-1 flex flex-col gap-1.5 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex-1 min-w-[200px] flex items-center flex-wrap gap-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2 py-1 focus-within:border-sky-400">
+                  <UIcon name="i-material-symbols-search" class="text-sm text-slate-400 shrink-0" />
+                  <span
+                    v-for="tag in activeTags"
+                    :key="tag"
+                    class="inline-flex items-center gap-1 rounded border px-1.5 py-0 text-[10px] font-bold"
+                    :class="getTagChipClass(tag)"
+                  >
+                    <span>{{ tag }}</span>
+                    <button type="button" class="hover:text-white cursor-pointer" @click="removeTag(tag)">×</button>
+                  </span>
+                  <input
+                    ref="searchInputRef"
+                    v-model="searchQuery"
+                    type="text"
+                    placeholder="Search name or keyword (Tab to tag)..."
+                    class="flex-1 min-w-[120px] bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+                    @keydown="onSearchKeydown"
+                  >
+                </div>
+
+                <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 cursor-pointer select-none shrink-0">
+                  <input v-model="searchDescription" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-sky-400">
+                  <span>Search description</span>
+                </label>
               </div>
 
-              <div v-if="referencedCards.length" class="mt-2 space-y-2">
-                <div
-                  v-for="card in referencedCards"
-                  :key="card.title"
-                  class="rounded-lg border border-slate-800/90 bg-slate-900/75 p-2.5"
+              <!-- Keyword Recommendations -->
+              <div v-if="keywordRecommendations.length > 0" class="flex items-center gap-1 flex-wrap">
+                <span class="text-[10px] text-slate-500 mr-0.5">Tab:</span>
+                <button
+                  v-for="(kw, idx) in keywordRecommendations"
+                  :key="kw"
+                  type="button"
+                  class="rounded border px-1.5 py-0 text-[10px] font-semibold cursor-pointer transition-colors"
+                  :class="[getTagChipClass(kw), idx === 0 ? 'ring-1 ring-white/50' : 'opacity-80 hover:opacity-100']"
+                  @click="acceptKeywordRecommendation(kw)"
                 >
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-bold text-[11px]" :class="card.headerClass">{{ card.title }}</span>
-                    <span v-if="card.tag" class="rounded bg-slate-800 px-1 py-0 text-[9px] font-semibold uppercase text-slate-400">
-                      {{ card.tag }}
-                    </span>
-                  </div>
-                  <div class="mt-1 text-[11px] leading-snug text-slate-300">
-                    <CommonSemanticText :text="card.description" />
-                  </div>
+                  {{ kw }}
+                </button>
+              </div>
+            </div>
+
+            <UButton
+              size="xs"
+              class="shrink-0 cursor-pointer"
+              :color="searchMode ? 'primary' : 'neutral'"
+              :variant="searchMode ? 'solid' : 'soft'"
+              :icon="searchMode ? 'i-material-symbols-close' : 'i-material-symbols-search'"
+              @click="toggleSearchMode"
+            >
+              Search
+            </UButton>
+          </div>
+
+          <!-- Scrollable Icon Display Grid -->
+          <div class="flex-1 min-h-0 overflow-y-auto pl-1.5 pr-1.5 py-1 space-y-4">
+            <!-- UNIFIED SEARCH RESULTS -->
+            <template v-if="searchMode">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Results ({{ filteredSearchEntries.length }})
+              </div>
+              <div v-if="filteredSearchEntries.length > 0" class="flex flex-wrap gap-2">
+                <div
+                  v-for="entry in filteredSearchEntries"
+                  :key="entry.key"
+                  class="rounded-lg p-0.5 cursor-pointer"
+                  @pointerenter="hoverEntry(entry.key, entry.title, entry.category, entry.description, entry.unlocked, entry.visual, entry.iconKind, entry.masteryTier, entry.price)"
+                  @pointerleave="clearHover"
+                >
+                  <CommonAppIcon
+                    :kind="entry.iconKind"
+                    size="sm"
+                    hover-scale
+                    :visual="entry.unlocked ? entry.visual : lockedVisual"
+                    :name="entry.unlocked ? entry.title : 'Undiscovered'"
+                    :description="entry.unlocked ? entry.description : 'Obtain, use, or encounter to unlock.'"
+                    :mastery-tier="entry.masteryTier"
+                    suppress-floating-tooltip
+                  />
                 </div>
+              </div>
+              <div v-else class="text-xs text-slate-500 italic py-4">
+                No matching entries found.
               </div>
             </template>
-            <div v-else class="flex flex-col items-start justify-start text-left gap-2">
-              <div class="text-[11px] font-black uppercase tracking-wider text-sky-400">
-                {{ activeTabMeta.label }}
-              </div>
-              <p class="text-xs leading-relaxed text-slate-300">
-                {{ activeTabMeta.summary }}
-              </p>
-              <span class="mt-2 text-[10px] text-slate-500">
-                Hover an entry to inspect details.
-              </span>
-            </div>
-          </aside>
 
-          <!-- Main Grid -->
-          <div class="flex-1 h-full overflow-y-auto pl-1.5 pr-1.5 py-1 space-y-4">
             <!-- PIECES -->
-            <template v-if="activeTab === 'pieces'">
+            <template v-else-if="activeTab === 'pieces'">
               <section>
                 <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
                   Materials ({{ stdMaterials.filter(m => isUnlocked('materials', m.id)).length }} / {{ stdMaterials.length }})
@@ -444,98 +879,97 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
               </section>
             </template>
 
-            <!-- TILES & BEACONS -->
-            <template v-else-if="activeTab === 'board'">
-              <section>
-                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Tiles ({{ TILES.filter(t => isUnlocked('tiles', t.id)).length }} / {{ TILES.length }})
-                </h3>
-                <div class="flex flex-wrap gap-2">
-                  <div
-                    v-for="t in TILES"
-                    :key="t.id"
-                    class="rounded-lg p-0.5 cursor-pointer"
-                    @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost)"
-                    @pointerleave="clearHover"
-                  >
-                    <CommonAppIcon
-                      kind="tile"
-                      size="sm"
-                      hover-scale
-                      :visual="isUnlocked('tiles', t.id) ? t.visual : lockedVisual"
-                      :name="isUnlocked('tiles', t.id) ? t.name : 'Undiscovered'"
-                      :description="isUnlocked('tiles', t.id) ? t.description : 'Obtain or use to unlock.'"
-                      :mastery-tier="metaStore.meta.compendium.mastery.tiles[t.id]"
-                      suppress-floating-tooltip
-                    />
-                  </div>
+            <!-- TILES -->
+            <section v-else-if="activeTab === 'tiles'">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Tiles ({{ TILES.filter(t => isUnlocked('tiles', t.id)).length }} / {{ TILES.length }})
+              </h3>
+              <div class="flex flex-wrap gap-2">
+                <div
+                  v-for="t in TILES"
+                  :key="t.id"
+                  class="rounded-lg p-0.5 cursor-pointer"
+                  @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost)"
+                  @pointerleave="clearHover"
+                >
+                  <CommonAppIcon
+                    kind="tile"
+                    size="sm"
+                    hover-scale
+                    :visual="isUnlocked('tiles', t.id) ? t.visual : lockedVisual"
+                    :name="isUnlocked('tiles', t.id) ? t.name : 'Undiscovered'"
+                    :description="isUnlocked('tiles', t.id) ? t.description : 'Obtain or use to unlock.'"
+                    :mastery-tier="metaStore.meta.compendium.mastery.tiles[t.id]"
+                    suppress-floating-tooltip
+                  />
                 </div>
-              </section>
+              </div>
+            </section>
 
-              <section>
-                <div class="flex items-center justify-between gap-2 mb-2">
-                  <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Beacons ({{ BEACONS.filter(b => isUnlocked('beacons', b.id)).length }} / {{ BEACONS.length }})
-                  </h3>
-                  <div class="flex items-center gap-1">
-                    <UButton
-                      size="xs"
-                      :color="beaconSortMode === 'category' ? 'primary' : 'neutral'"
-                      :variant="beaconSortMode === 'category' ? 'solid' : 'soft'"
-                      class="cursor-pointer"
-                      @click="toggleBeaconSort('category')"
-                    >
-                      Category
-                    </UButton>
-                    <UButton
-                      size="xs"
-                      :color="beaconSortMode === 'rarity' ? 'primary' : 'neutral'"
-                      :variant="beaconSortMode === 'rarity' ? 'solid' : 'soft'"
-                      class="cursor-pointer"
-                      @click="toggleBeaconSort('rarity')"
-                    >
-                      Rarity
-                    </UButton>
-                    <UButton
-                      size="xs"
-                      :color="beaconSortMode === 'price' ? 'primary' : 'neutral'"
-                      :variant="beaconSortMode === 'price' ? 'solid' : 'soft'"
-                      class="cursor-pointer"
-                      @click="toggleBeaconSort('price')"
-                    >
-                      Price
-                    </UButton>
-                  </div>
+            <!-- BEACONS -->
+            <section v-else-if="activeTab === 'beacons'">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Beacons ({{ BEACONS.filter(b => isUnlocked('beacons', b.id)).length }} / {{ BEACONS.length }})
+                </h3>
+                <div class="flex items-center gap-1">
+                  <UButton
+                    size="xs"
+                    :color="beaconSortMode === 'category' ? 'primary' : 'neutral'"
+                    :variant="beaconSortMode === 'category' ? 'solid' : 'soft'"
+                    class="cursor-pointer"
+                    @click="toggleBeaconSort('category')"
+                  >
+                    Category
+                  </UButton>
+                  <UButton
+                    size="xs"
+                    :color="beaconSortMode === 'rarity' ? 'primary' : 'neutral'"
+                    :variant="beaconSortMode === 'rarity' ? 'solid' : 'soft'"
+                    class="cursor-pointer"
+                    @click="toggleBeaconSort('rarity')"
+                  >
+                    Rarity
+                  </UButton>
+                  <UButton
+                    size="xs"
+                    :color="beaconSortMode === 'price' ? 'primary' : 'neutral'"
+                    :variant="beaconSortMode === 'price' ? 'solid' : 'soft'"
+                    class="cursor-pointer"
+                    @click="toggleBeaconSort('price')"
+                  >
+                    Price
+                  </UButton>
                 </div>
-                <div class="space-y-3">
-                  <div v-for="section in beaconSections" :key="section.key">
-                    <h4 v-if="section.label" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80 pb-1 mb-2">
-                      {{ section.label }}
-                    </h4>
-                    <div class="flex flex-wrap gap-2">
-                      <div
-                        v-for="b in section.items"
-                        :key="b.id"
-                        class="rounded-lg p-0.5 cursor-pointer"
-                        @pointerenter="hoverEntry(`beacons:${b.id}`, b.name, b.category, b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost)"
-                        @pointerleave="clearHover"
-                      >
-                        <CommonAppIcon
-                          kind="beacon"
-                          size="sm"
-                          hover-scale
-                          :visual="isUnlocked('beacons', b.id) ? b.visual : lockedVisual"
-                          :name="isUnlocked('beacons', b.id) ? b.name : 'Undiscovered'"
-                          :description="isUnlocked('beacons', b.id) ? b.description : 'Obtain or use to unlock.'"
-                          :mastery-tier="metaStore.meta.compendium.mastery.beacons[b.id]"
-                          suppress-floating-tooltip
-                        />
-                      </div>
+              </div>
+              <div class="space-y-3">
+                <div v-for="section in beaconSections" :key="section.key">
+                  <h4 v-if="section.label" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80 pb-1 mb-2">
+                    {{ section.label }} ({{ section.items.filter(b => isUnlocked('beacons', b.id)).length }} / {{ section.items.length }})
+                  </h4>
+                  <div class="flex flex-wrap gap-2">
+                    <div
+                      v-for="b in section.items"
+                      :key="b.id"
+                      class="rounded-lg p-0.5 cursor-pointer"
+                      @pointerenter="hoverEntry(`beacons:${b.id}`, b.name, b.category, b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost)"
+                      @pointerleave="clearHover"
+                    >
+                      <CommonAppIcon
+                        kind="beacon"
+                        size="sm"
+                        hover-scale
+                        :visual="isUnlocked('beacons', b.id) ? b.visual : lockedVisual"
+                        :name="isUnlocked('beacons', b.id) ? b.name : 'Undiscovered'"
+                        :description="isUnlocked('beacons', b.id) ? b.description : 'Obtain or use to unlock.'"
+                        :mastery-tier="metaStore.meta.compendium.mastery.beacons[b.id]"
+                        suppress-floating-tooltip
+                      />
                     </div>
                   </div>
                 </div>
-              </section>
-            </template>
+              </div>
+            </section>
 
             <!-- CHARMS -->
             <section v-else-if="activeTab === 'charms'">
@@ -585,7 +1019,7 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
               <div class="space-y-3">
                 <div v-for="section in charmSections" :key="section.key">
                   <h4 v-if="section.label" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80 pb-1 mb-2">
-                    {{ section.label }}
+                    {{ section.label }} ({{ section.items.filter(c => isUnlocked('charms', c.id)).length }} / {{ section.items.length }})
                   </h4>
                   <div class="flex flex-wrap gap-2">
                     <div

@@ -310,7 +310,36 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
       </div>
 
       <div
-        v-if="!pieceMeta && !tileMeta && effectiveTarget.kind === 'cell'"
+        v-if="effectiveTarget.kind === 'cell' && effectiveTarget.focal"
+        class="rounded-lg border px-2 py-1.5"
+        :class="{
+          'border-np-imayoh/60 bg-np-kuwazome/30': effectiveTarget.focal.category === 'radiant',
+          'border-np-sora/60 bg-np-noshime/30': effectiveTarget.focal.category === 'vanguard',
+          'border-np-rokusyoh/60 bg-np-onando/30': effectiveTarget.focal.category === 'kinetic',
+          'border-np-yamabuki/60 bg-np-kyara/30': effectiveTarget.focal.category === 'fortune'
+        }"
+      >
+        <div class="flex items-center justify-between text-[11px] font-bold">
+          <span class="capitalize text-slate-100">{{ effectiveTarget.focal.category }} Focal Tile</span>
+          <span class="text-[10px] text-slate-300">Lv {{ effectiveTarget.focal.level }}</span>
+        </div>
+        <div class="mt-0.5 text-[11px] leading-snug text-slate-200">
+          <CommonSemanticText
+            :text="
+              effectiveTarget.focal.category === 'radiant'
+                ? `Multiply line Mult by {mult:×${([1.5, 1.75, 2.0][effectiveTarget.focal.level - 1] ?? 1.5)}}.`
+                : effectiveTarget.focal.category === 'vanguard'
+                  ? `Add {base:+${([40, 80, 160][effectiveTarget.focal.level - 1] ?? 40)} Base} to line.`
+                  : effectiveTarget.focal.category === 'kinetic'
+                    ? `Advance action {count:${([30, 60, 100][effectiveTarget.focal.level - 1] ?? 30)}%} (once/scoring).`
+                    : `Gain {coins:+$${([1, 3, 6][effectiveTarget.focal.level - 1] ?? 1)}} (once/scoring).`
+            "
+          />
+        </div>
+      </div>
+
+      <div
+        v-if="!pieceMeta && !tileMeta && effectiveTarget.kind === 'cell' && !effectiveTarget.focal"
         class="text-xs text-slate-500 italic"
       >
         Empty Board Cell

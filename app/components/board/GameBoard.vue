@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { animate, createScope, spring, stagger } from "animejs";
+import { animateFlyClone } from "~/composables/useFlyAnimation";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { getItemGrowthBadges, getPieceGrowthBadges } from "~/composables/useGrowthBadges";
@@ -94,26 +95,26 @@ const activeBeacons = computed<Record<LineId, OwnedItemState | null>>(() => {
 const focalTiles = computed(() => computeAllFocalTiles(activeBeacons.value));
 
 const FOCAL_STYLES: Readonly<
-  Record<string, { label: string; badgeClass: string; borderColor: string }>
+  Record<string, { label: string; glowClass: string; borderColor: string }>
 > = {
   radiant: {
-    label: "R",
-    badgeClass: "bg-np-kuwazome/95 border-np-imayoh text-np-imayoh",
+    label: "Radiant",
+    glowClass: "border-np-imayoh/80 shadow-[inset_0_0_16px_rgba(232,121,150,0.55),0_0_12px_rgba(232,121,150,0.45)]",
     borderColor: "var(--color-np-imayoh)",
   },
   vanguard: {
-    label: "V",
-    badgeClass: "bg-np-noshime/95 border-np-sora text-np-sora",
+    label: "Vanguard",
+    glowClass: "border-np-sora/80 shadow-[inset_0_0_16px_rgba(105,176,172,0.55),0_0_12px_rgba(105,176,172,0.45)]",
     borderColor: "var(--color-np-sora)",
   },
   kinetic: {
-    label: "K",
-    badgeClass: "bg-np-onando/95 border-np-rokusyoh text-np-rokusyoh",
+    label: "Kinetic",
+    glowClass: "border-np-rokusyoh/80 shadow-[inset_0_0_16px_rgba(58,143,183,0.55),0_0_12px_rgba(58,143,183,0.45)]",
     borderColor: "var(--color-np-rokusyoh)",
   },
   fortune: {
-    label: "F",
-    badgeClass: "bg-np-kyara/95 border-np-yamabuki text-np-yamabuki",
+    label: "Fortune",
+    glowClass: "border-np-yamabuki/80 shadow-[inset_0_0_16px_rgba(255,177,27,0.55),0_0_12px_rgba(255,177,27,0.45)]",
     borderColor: "var(--color-np-yamabuki)",
   },
 };
@@ -426,6 +427,9 @@ function cellQuickCompareGlow(cell: CellIndex): boolean {
 
 function onCellClick(cell: CellIndex) {
   if (props.tileInstallMode) {
+    const srcEl = document.querySelector("[data-pack-opt-active-tile]") as HTMLElement | null;
+    const dstEl = document.querySelector(`[data-board-cell="${cell}"]`) as HTMLElement | null;
+    animateFlyClone(srcEl, dstEl, { endScale: 0.35 });
     runStore.shopInstallPendingTile(cell);
     return;
   }
@@ -480,6 +484,7 @@ function onCellEnter(cell: CellIndex) {
     grid.value[cell] ?? null,
     activeTiles.value[cell] ?? null,
     isCellBlocked(cell),
+    focalTiles.value[cell] ?? null,
   );
 }
 
@@ -1044,26 +1049,16 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <!-- Top-Right: Focal Tile Indicator (independent of installed Board Tile) -->
+          <!-- Focal Tile Glowing Aura (independent of installed Board Tile) -->
           <div
             v-if="focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]"
-            class="pointer-events-none absolute top-1 right-1 z-20 flex items-center gap-0.5 rounded border px-1 py-0 text-[9px] font-black leading-tight shadow"
+            class="pointer-events-none absolute inset-0 rounded-xl border-2 z-10 transition-all"
             :class="
               FOCAL_STYLES[
                 focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]!.category
-              ]?.badgeClass
+              ]?.glowClass
             "
-          >
-            <span
-              >{{
-                FOCAL_STYLES[
-                  focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]!.category
-                ]?.label
-              }}{{
-                focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]!.level
-              }}</span
-            >
-          </div>
+          />
 
           <!-- Tile Watermark (center when empty, bottom-right when occupied) -->
           <template v-if="getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)">

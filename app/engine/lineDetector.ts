@@ -1,6 +1,7 @@
 import type { GameConfig } from './config'
-import { getEffectiveMaterial, isCharmActive } from './effects'
-import { getCharmDef } from './factories'
+import { getEffectiveBossRuleId, getEffectiveMaterial, isCharmActive } from './effects'
+import { getBossRuleDef, getCharmDef } from './factories'
+import { resolveCopySnapshots } from './scoringPipeline'
 import {
   LINE_ORDER,
   STANDARD_LINES,
@@ -148,14 +149,22 @@ export function previewPlacementLines(
   )
   let forkBonusAdd = 0
   if (lines.length > 1) {
-    for (const charm of state.charms) {
+    const snapshots = resolveCopySnapshots(state)
+    for (let i = 0; i < state.charms.length; i++) {
+      const charm = state.charms[i]!
       if (!isCharmActive(state, charm.uid)) continue
       const def = getCharmDef(charm.defId)
       if (def?.forkBonusAdd) forkBonusAdd += def.forkBonusAdd
+      const copied = snapshots.charmCopies.get(i)
+      if (copied) {
+        const cDef = getCharmDef(copied.defId)
+        if (cDef?.forkBonusAdd) forkBonusAdd += cDef.forkBonusAdd
+      }
     }
   }
+  const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
   const forkMult = lines.length > 0
-    ? 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, lines.length - 1)
+    ? (bossDef?.suppressesForkBonus ? 1 : 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, lines.length - 1))
     : 1
   return { lines, forkMult }
 }

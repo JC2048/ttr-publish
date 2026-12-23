@@ -1,3 +1,4 @@
+import { isCharmActive } from './effects'
 import type { CombatState, RngState } from './types'
 
 /**
@@ -44,17 +45,17 @@ export function rollChance(
   } = {}
 ): boolean {
   if (denominator <= 0) return false
-  const hasLoadedDie = state.charms.some(c => c.defId === 'loaded_die' && !state.lockedCharmUids.includes(c.uid))
-  const hasWeightedCoin = state.charms.some(c => c.defId === 'weighted_coin' && !state.lockedCharmUids.includes(c.uid))
-  const hasRabbitsFoot = state.charms.some(c => c.defId === 'rabbits_foot' && !state.lockedCharmUids.includes(c.uid))
+  const loadedDieCount = state.charms.filter(c => c.defId === 'loaded_die' && isCharmActive(state, c.uid)).length
+  const weightedCoinCount = state.charms.filter(c => c.defId === 'weighted_coin' && isCharmActive(state, c.uid)).length
+  const rabbitsFootCount = state.charms.filter(c => c.defId === 'rabbits_foot' && isCharmActive(state, c.uid)).length
 
   let num = numerator
 
   // Loaded Die doubles ALL probability numerators (including hazards like Glass shatter).
-  if (hasLoadedDie) num *= 2
+  if (loadedDieCount > 0) num *= Math.pow(2, loadedDieCount)
 
   // Weighted Coin adds pity stacks ONLY to friendly (!isHazard) rolls.
-  if (!opts.isHazard && hasWeightedCoin) {
+  if (!opts.isHazard && weightedCoinCount > 0) {
     num += state.weightedCoinPity
   }
 
@@ -72,21 +73,27 @@ export function rollChance(
   }
   let success = rollFriendly()
 
-  // Rabbit's Foot (hidden): 25% chance to reroll failed Fated/Destined/Roulette rolls
-  // and take the better result, or 25% chance to prevent a Glass shatter roll.
-  if (hasRabbitsFoot) {
+  // Rabbit's Foot (hidden): 25% chance per copy to reroll failed Fated/Destined/Roulette rolls
+  // and take the better result, or 25% chance per copy to prevent a Glass shatter roll.
+  if (rabbitsFootCount > 0) {
     if (opts.rabbitsFootMode === 'positive_reroll' && !success) {
-      if (nextFloat(rngState) < 0.25) {
-        success = rollFriendly()
+      for (let i = 0; i < rabbitsFootCount; i++) {
+        if (nextFloat(rngState) < 0.25) {
+          success = rollFriendly()
+          if (success) break
+        }
       }
     } else if (opts.rabbitsFootMode === 'prevent_hazard' && success) {
-      if (nextFloat(rngState) < 0.25) {
-        success = false
+      for (let i = 0; i < rabbitsFootCount; i++) {
+        if (nextFloat(rngState) < 0.25) {
+          success = false
+          break
+        }
       }
     }
   }
 
-  if (!opts.isHazard && hasWeightedCoin) {
+  if (!opts.isHazard && weightedCoinCount > 0) {
     state.weightedCoinPity = success ? 0 : state.weightedCoinPity + 1
   }
 

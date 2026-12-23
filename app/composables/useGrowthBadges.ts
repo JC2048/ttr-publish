@@ -20,11 +20,13 @@ function formatXMult(multiplier: number): string {
 export function getPieceGrowthBadges(piece: PieceInstance | null | undefined): GrowthBadgeSegment[] {
   if (!piece) return []
   const badges: GrowthBadgeSegment[] = []
-  if (piece.bonusBase > 0) {
-    badges.push({ kind: 'base', label: formatGrowthNumber(piece.bonusBase) })
+  const totalBase = piece.bonusBase + (piece.wanderingBase ?? 0)
+  const totalMult = Number((piece.bonusMult + (piece.jadeMult ?? 0)).toFixed(2))
+  if (totalBase > 0) {
+    badges.push({ kind: 'base', label: formatGrowthNumber(totalBase) })
   }
-  if (piece.bonusMult > 0) {
-    badges.push({ kind: 'mult', label: formatGrowthNumber(piece.bonusMult) })
+  if (totalMult > 0) {
+    badges.push({ kind: 'mult', label: formatGrowthNumber(totalMult) })
   }
   return badges
 }

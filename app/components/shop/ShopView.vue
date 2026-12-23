@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { animate } from "animejs";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { animateFlyClone } from "~/composables/useFlyAnimation";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { useHoverInspector } from "~/composables/useHoverInspector";
 import {
@@ -91,19 +92,19 @@ onBeforeUnmount(() => {
   }
 });
 
-// Only show unsold items so remaining items re-center cleanly in each category
+// Keep sold items in place inside fixed-size slot wrappers so remaining items do not shift
 const charmAndBeaconOffers = computed(
   () =>
     shop.value?.itemOffers.filter(
-      (o) => (o.kind === "charm" || o.kind === "beacon") && !o.sold,
+      (o) => o.kind === "charm" || o.kind === "beacon",
     ) ?? [],
 );
 const activePackOffers = computed(
-  () => shop.value?.packOffers.filter((p) => !p.sold) ?? [],
+  () => shop.value?.packOffers ?? [],
 );
 const trickOffers = computed(
   () =>
-    shop.value?.itemOffers.filter((o) => o.kind === "trick" && !o.sold) ?? [],
+    shop.value?.itemOffers.filter((o) => o.kind === "trick") ?? [],
 );
 
 const pendingTileDef = computed(() =>
@@ -349,9 +350,19 @@ function canBuyOffer(offer: ShopItemOffer): boolean {
   return true;
 }
 
-function onBuyOffer(offer: ShopItemOffer) {
-  if (offer.sold) return;
-  if (offer.kind === "beacon" && !canPlaceBeaconOffer(offer)) return;
+function onBuyOffer(offer: ShopItemOffer, ev?: MouseEvent) {
+  if (!canBuyOffer(offer)) return;
+  const r = runStore.run;
+  const cfg = runStore.effectiveConfig;
+  if (offer.kind === "charm" && r && r.charms.length < cfg.charmCap) {
+    const srcEl = (ev?.currentTarget as HTMLElement | null) ?? null;
+    const dstEl = document.querySelector("[data-charm-slot]") as HTMLElement | null;
+    animateFlyClone(srcEl, dstEl);
+  } else if (offer.kind === "trick" && r && r.tricks.length < cfg.trickCap) {
+    const srcEl = (ev?.currentTarget as HTMLElement | null) ?? null;
+    const dstEl = document.querySelector("[data-trick-slot]") as HTMLElement | null;
+    animateFlyClone(srcEl, dstEl);
+  }
   runStore.shopBuyOffer(offer.uid);
 }
 
@@ -586,24 +597,33 @@ onMounted(() => {
               <div
                 v-for="offer in charmAndBeaconOffers"
                 :key="offer.uid"
-                data-shop-offer
-                class="transition-transform duration-150 ease-out hover:-translate-y-2"
-                @pointerenter="onOfferEnter(offer)"
-                @pointerleave="onOfferLeave"
-                @click="onBuyOffer(offer)"
+                class="w-16 h-16 flex items-center justify-center shrink-0"
               >
-                <CommonAppIcon
-                  :kind="offer.kind === 'beacon' ? 'beacon' : 'charm'"
-                  :visual="getOfferMeta(offer).visual"
-                  :name="getOfferMeta(offer).name"
-                  :category="getOfferMeta(offer).category"
-                  :description="getOfferMeta(offer).description"
-                  :item-tag="offer.charmTag ?? offer.beaconTag"
-                  :price="offer.price"
-                  :disabled="!canBuyOffer(offer)"
-                  :suppress-floating-tooltip="true"
-                  :hover-highlight="true"
-                  size="lg"
+                <div
+                  v-if="!offer.sold"
+                  data-shop-offer
+                  class="transition-transform duration-150 ease-out hover:-translate-y-2"
+                  @pointerenter="onOfferEnter(offer)"
+                  @pointerleave="onOfferLeave"
+                  @click="onBuyOffer(offer, $event)"
+                >
+                  <CommonAppIcon
+                    :kind="offer.kind === 'beacon' ? 'beacon' : 'charm'"
+                    :visual="getOfferMeta(offer).visual"
+                    :name="getOfferMeta(offer).name"
+                    :category="getOfferMeta(offer).category"
+                    :description="getOfferMeta(offer).description"
+                    :item-tag="offer.charmTag ?? offer.beaconTag"
+                    :price="offer.price"
+                    :disabled="!canBuyOffer(offer)"
+                    :suppress-floating-tooltip="true"
+                    :hover-highlight="true"
+                    size="lg"
+                  />
+                </div>
+                <div
+                  v-else
+                  class="h-14 w-14 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
                 />
               </div>
             </div>
@@ -626,22 +646,31 @@ onMounted(() => {
                 <div
                   v-for="pack in activePackOffers"
                   :key="pack.uid"
-                  class="transition-transform duration-150 ease-out hover:-translate-y-2"
-                  @pointerenter="onPackEnter(pack.packKind)"
-                  @pointerleave="onPackLeave"
-                  @click="runStore.shopOpenPack(pack.uid)"
+                  class="w-16 h-16 flex items-center justify-center shrink-0"
                 >
-                  <CommonAppIcon
-                    kind="pack"
-                    :visual="packVisual(pack.packKind).visual"
-                    :name="packVisual(pack.packKind).name"
-                    category="Booster Pack"
-                    :description="packVisual(pack.packKind).desc"
-                    :price="pack.price"
-                    :disabled="(runStore.run?.coins ?? 0) < pack.price"
-                    :suppress-floating-tooltip="true"
-                    :hover-highlight="true"
-                    size="lg"
+                  <div
+                    v-if="!pack.sold"
+                    class="transition-transform duration-150 ease-out hover:-translate-y-2"
+                    @pointerenter="onPackEnter(pack.packKind)"
+                    @pointerleave="onPackLeave"
+                    @click="runStore.shopOpenPack(pack.uid)"
+                  >
+                    <CommonAppIcon
+                      kind="pack"
+                      :visual="packVisual(pack.packKind).visual"
+                      :name="packVisual(pack.packKind).name"
+                      category="Booster Pack"
+                      :description="packVisual(pack.packKind).desc"
+                      :price="pack.price"
+                      :disabled="(runStore.run?.coins ?? 0) < pack.price"
+                      :suppress-floating-tooltip="true"
+                      :hover-highlight="true"
+                      size="lg"
+                    />
+                  </div>
+                  <div
+                    v-else
+                    class="h-14 w-14 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
                   />
                 </div>
               </div>
@@ -661,24 +690,33 @@ onMounted(() => {
                 <div
                   v-for="offer in trickOffers"
                   :key="offer.uid"
-                  class="flex items-center justify-center transition-transform duration-150 ease-out hover:-translate-y-2"
-                  @pointerenter="onOfferEnter(offer)"
-                  @pointerleave="onOfferLeave"
-                  @click="onBuyOffer(offer)"
+                  class="w-16 h-16 flex items-center justify-center shrink-0"
                 >
-                  <CommonAppIcon
-                    kind="trick"
-                    :visual="getOfferMeta(offer).visual"
-                    :name="getOfferMeta(offer).name"
-                    :category="getOfferMeta(offer).category"
-                    :description="getOfferMeta(offer).description"
-                    :sections="getOfferMeta(offer).sections"
-                    :price="offer.price"
-                    :disabled="(runStore.run?.coins ?? 0) < offer.price"
-                    :plain-rect="getOfferMeta(offer).isMaterialImbue"
-                    :suppress-floating-tooltip="true"
-                    :hover-highlight="true"
-                    size="lg"
+                  <div
+                    v-if="!offer.sold"
+                    class="flex items-center justify-center transition-transform duration-150 ease-out hover:-translate-y-2"
+                    @pointerenter="onOfferEnter(offer)"
+                    @pointerleave="onOfferLeave"
+                    @click="onBuyOffer(offer, $event)"
+                  >
+                    <CommonAppIcon
+                      kind="trick"
+                      :visual="getOfferMeta(offer).visual"
+                      :name="getOfferMeta(offer).name"
+                      :category="getOfferMeta(offer).category"
+                      :description="getOfferMeta(offer).description"
+                      :sections="getOfferMeta(offer).sections"
+                      :price="offer.price"
+                      :disabled="(runStore.run?.coins ?? 0) < offer.price"
+                      :plain-rect="getOfferMeta(offer).isMaterialImbue"
+                      :suppress-floating-tooltip="true"
+                      :hover-highlight="true"
+                      size="lg"
+                    />
+                  </div>
+                  <div
+                    v-else
+                    class="h-14 w-14 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
                   />
                 </div>
               </div>

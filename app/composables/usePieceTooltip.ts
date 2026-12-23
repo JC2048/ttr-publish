@@ -83,7 +83,9 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
 
   const parts = [vol?.name, eng?.name, mat?.name].filter(Boolean)
   const descParts = [vol?.description, eng?.description, mat?.description].filter(Boolean)
-  const totalBase = piece.baseValue + piece.bonusBase
+  const totalBase = piece.baseValue + piece.bonusBase + (piece.wanderingBase ?? 0)
+  const totalBonusBase = piece.bonusBase + (piece.wanderingBase ?? 0)
+  const totalBonusMult = Number((piece.bonusMult + (piece.jadeMult ?? 0)).toFixed(2))
 
   const sections: TooltipSection[] = []
 
@@ -126,10 +128,10 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
       headerClass: 'text-slate-100',
       description: `Standard mark ({base:+${totalBase} Base}).`
     })
-  } else if (piece.bonusBase > 0 || piece.bonusMult > 0) {
+  } else if (totalBonusBase > 0 || totalBonusMult > 0) {
     const bonuses: string[] = []
-    if (piece.bonusBase > 0) bonuses.push(`{base:+${piece.bonusBase} Base}`)
-    if (piece.bonusMult > 0) bonuses.push(`{mult:+${piece.bonusMult} Mult}`)
+    if (totalBonusBase > 0) bonuses.push(`{base:+${totalBonusBase} Base}`)
+    if (totalBonusMult > 0) bonuses.push(`{mult:+${totalBonusMult} Mult}`)
     sections.push({
       title: 'Grown Bonus',
       headerClass: 'text-emerald-300',
@@ -144,14 +146,14 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
       ? descParts.join(' · ')
       : `Standard mark ({base:+${totalBase} Base}).`,
     sections,
-    liveValue: piece.bonusMult > 0 ? `+${piece.bonusMult}×` : (piece.bonusBase > 0 ? `+${piece.bonusBase}` : undefined),
+    liveValue: totalBonusMult > 0 ? `+${totalBonusMult}×` : (totalBonusBase > 0 ? `+${totalBonusBase}` : undefined),
     visual: {
       icon: eng?.visual.icon ?? vol?.visual.icon ?? 'i-material-symbols-close',
       bgClass: mat?.visual.bgClass ?? 'bg-slate-800',
       borderClass: piece.isVolatile ? 'border-orange-400 border-dashed' : (mat?.visual.borderClass ?? 'border-slate-300'),
       // Engraving symbols use their own distinct color independently of Material color.
       iconColorClass: eng?.visual.iconColorClass ?? vol?.visual.iconColorClass ?? mat?.visual.iconColorClass ?? 'text-slate-50',
-      badgeColorClass: piece.bonusMult > 0 ? 'text-rose-500' : (piece.bonusBase > 0 ? 'text-sky-400' : 'text-slate-100')
+      badgeColorClass: totalBonusMult > 0 ? 'text-rose-500' : (totalBonusBase > 0 ? 'text-sky-400' : 'text-slate-100')
     }
   }
 }

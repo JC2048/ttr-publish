@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { animate, createScope, spring, utils } from 'animejs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { formatMult } from '~/engine/types'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 
 const playbackStore = usePlaybackStore()
@@ -11,7 +12,7 @@ const totalBoxRef = ref<HTMLElement | null>(null)
 let scope: ReturnType<typeof createScope> | null = null
 
 const displayBase = ref(0)
-const displayMult = ref(1)
+const displayMult = ref(2)
 const displayTotal = ref(0)
 
 const tally = computed(() => playbackStore.tally)
@@ -70,35 +71,35 @@ onBeforeUnmount(() => {
   >
     <div
       ref="baseBoxRef"
-      class="flex items-baseline gap-1 rounded-lg border border-sky-500/60 bg-sky-950/70 px-3 py-1"
+      class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/60 bg-sky-950/70 px-3 py-1.5 leading-none"
     >
-      <span class="text-base font-extrabold text-sky-400 tabular-nums">{{ displayBase }}</span>
-      <span class="text-[10px] font-bold uppercase text-sky-300/80">Base</span>
+      <span class="text-base font-extrabold text-sky-400 tabular-nums leading-none">{{ displayBase }}</span>
+      <span class="text-[10px] font-bold uppercase text-sky-300/80 leading-none">Base</span>
     </div>
 
-    <span class="text-sm font-bold text-slate-500">×</span>
+    <span class="inline-flex items-center text-sm font-bold text-slate-500 leading-none">×</span>
 
     <div
       ref="multBoxRef"
-      class="flex items-baseline gap-1 rounded-lg border border-rose-500/60 bg-rose-950/70 px-3 py-1"
+      class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/60 bg-rose-950/70 px-3 py-1.5 leading-none"
     >
-      <span class="text-base font-extrabold text-rose-500 tabular-nums">{{ displayMult }}</span>
-      <span class="text-[10px] font-bold uppercase text-rose-300/80">Mult</span>
+      <span class="text-base font-extrabold text-rose-500 tabular-nums leading-none">{{ formatMult(displayMult) }}</span>
+      <span class="text-[10px] font-bold uppercase text-rose-300/80 leading-none">Mult</span>
     </div>
 
     <template v-if="tally.forkMult > 1">
-      <span class="text-sm font-bold text-slate-500">×</span>
-      <div class="flex items-baseline gap-1 rounded-lg border border-rose-400/60 bg-rose-900/50 px-2.5 py-1">
-        <span class="text-sm font-extrabold text-rose-300 tabular-nums">{{ tally.forkMult }}</span>
-        <span class="text-[10px] font-bold uppercase text-rose-200/80">Fork</span>
+      <span class="inline-flex items-center text-sm font-bold text-slate-500 leading-none">×</span>
+      <div class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-400/60 bg-rose-900/50 px-2.5 py-1.5 leading-none">
+        <span class="text-sm font-extrabold text-rose-300 tabular-nums leading-none">{{ formatMult(tally.forkMult) }}</span>
+        <span class="text-[10px] font-bold uppercase text-rose-200/80 leading-none">Fork</span>
       </div>
     </template>
 
-    <span class="text-sm font-bold text-slate-500">=</span>
+    <span class="inline-flex items-center text-sm font-bold text-slate-500 leading-none">=</span>
 
     <div
       ref="totalBoxRef"
-      class="rounded-lg border border-slate-600 bg-slate-900 px-3 py-1 text-lg font-black text-slate-50 tabular-nums min-w-[60px] text-center"
+      class="inline-flex items-center justify-center rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-lg font-black text-slate-50 tabular-nums min-w-[60px] text-center leading-none"
     >
       {{ displayTotal }}
     </div>

@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { animate, createTimeline, utils } from 'animejs'
 import { ref } from 'vue'
-import type { ActionActor, CellIndex, GameEvent, LastLineBreakdown, LineId, PieceInstance } from '~/engine/types'
+import { formatMult, type ActionActor, type CellIndex, type GameEvent, type LastLineBreakdown, type LineId, type PieceInstance, type ScoreLogNode } from '~/engine/types'
+import { getPieceUpgrade } from '~/engine/factories'
 import { useSoundEffects } from '~/composables/useSoundEffects'
 import { useMetaStore } from './useMetaStore'
 
@@ -115,6 +116,7 @@ export const usePlaybackStore = defineStore('playback', () => {
 
   const nextQueuePreview = ref<ActionActor[]>(['player', 'player', 'enemy'])
   const lastScoreReceipt = ref<ScoreReceiptItem[]>([])
+  const scoreLogSessions = ref<ScoreLogNode[]>([])
 
   const tally = ref<TallyState>({
     visible: false,
@@ -305,6 +307,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     lastLineSummary.value = null
     activePopTarget.value = null
     lastScoreReceipt.value = []
+    scoreLogSessions.value = []
     tally.value = {
       visible: false,
       base: 0,
@@ -438,14 +441,14 @@ export const usePlaybackStore = defineStore('playback', () => {
         tally.value = {
           visible: true,
           base: 0,
-          mult: 1,
+          mult: ev.baseLineMult ?? 2,
           forkMult: ev.forkMult,
           total: 0,
           lastPunch: null,
           punchSeq: tally.value.punchSeq + 1
         }
         if (ev.forkMult > 1) {
-          pushLog(`FORK! ${ev.lines.length} lines (×${ev.forkMult})`, 'text-rose-400 font-bold')
+          pushLog(`FORK! ${ev.lines.length} lines (×${formatMult(ev.forkMult)})`, 'text-rose-400 font-bold')
         }
         break
 
@@ -458,10 +461,18 @@ export const usePlaybackStore = defineStore('playback', () => {
           lineId: ev.lineId,
           charmIndex: ev.charmIndex
         }
-        const cls = `${toneToClass(ev.tone)} font-extrabold`
+        const isCrowning = ev.label === '[Crowning!]'
+        const crowningColor = isCrowning ? (getPieceUpgrade('crowning')?.visual.iconColorClass ?? 'text-np-yamabuki') : ''
+        const cls = isCrowning ? `${crowningColor} font-extrabold` : `${toneToClass(ev.tone)} font-extrabold`
+        const popupCell = ev.targetKind === 'beacon' && ev.popupCell !== undefined
+          ? ev.popupCell
+          : (ev.cell ?? 'global')
+        const popupText = ev.targetKind === 'beacon' && ev.popupCell !== undefined && ev.beaconName
+          ? `${ev.beaconName}: ${ev.label}`
+          : ev.label
         pushPopup(
-          ev.cell ?? 'global',
-          ev.label,
+          popupCell,
+          popupText,
           cls,
           { lineId: ev.lineId, charmIndex: ev.charmIndex }
         )
@@ -469,7 +480,7 @@ export const usePlaybackStore = defineStore('playback', () => {
           id: nextId++,
           source: ev.source,
           label: ev.label,
-          className: toneToClass(ev.tone)
+          className: isCrowning ? crowningColor : toneToClass(ev.tone)
         })
         const nextTotal = Math.floor(ev.currentBase * ev.currentMult * tally.value.forkMult)
         tally.value = {
@@ -496,7 +507,7 @@ export const usePlaybackStore = defineStore('playback', () => {
         }
         lastLineSummary.value = {
           lineLabel: ev.line.isTorus ? 'TORUS WRAP' : ev.line.id,
-          lineCount: ev.forkMult > 1 ? Math.round((ev.forkMult - 1) / 0.5) + 1 : 1,
+          lineCount: ev.lineCount,
           base: ev.base,
           mult: ev.mult,
           forkMult: ev.forkMult,
@@ -506,22 +517,29 @@ export const usePlaybackStore = defineStore('playback', () => {
           cells: [...ev.line.cells]
         }
         pushLog(
-          `${ev.line.id}: ${ev.base} × ${ev.mult}${ev.forkMult > 1 ? ` × ${ev.forkMult}` : ''} = ${ev.totalDamage}`,
+          `${ev.line.id}: ${ev.base} × ${formatMult(ev.mult)}${ev.forkMult > 1 ? ` × ${formatMult(ev.forkMult)}` : ''} = ${ev.totalDamage}`,
           'text-sky-300 font-semibold'
         )
         break
 
+      case 'SCORE_LOG_COMMITTED':
+        scoreLogSessions.value.unshift(ev.sessionNode)
+        if (scoreLogSessions.value.length > 15) {
+          scoreLogSessions.value.pop()
+        }
+        break
+
       case 'TRIGGER_BADGE': {
         const tgt = resolveTriggerTarget(ev)
-        // Live update grown stats on pieces (Jade +2 Mult, Wandering +15 Base)
+        // Live update grown stats on pieces (Jade +Mult -> jadeMult, Wandering +Base -> wanderingBase)
         if (ev.cell !== undefined && displayGrid.value && ev.value && ev.label.startsWith('Grew ')) {
           const next = displayGrid.value.slice()
           const targetPiece = next[ev.cell]
           if (targetPiece) {
             const updated: PieceInstance = {
               ...targetPiece,
-              bonusBase: ev.tone === 'base' ? targetPiece.bonusBase + ev.value : targetPiece.bonusBase,
-              bonusMult: ev.tone === 'mult' ? targetPiece.bonusMult + ev.value : targetPiece.bonusMult
+              wanderingBase: ev.tone === 'base' ? (targetPiece.wanderingBase ?? 0) + ev.value : targetPiece.wanderingBase,
+              jadeMult: ev.tone === 'mult' ? (targetPiece.jadeMult ?? 0) + ev.value : targetPiece.jadeMult
             }
             next[ev.cell] = updated
             activePieceLookup[updated.uid] = updated
@@ -791,7 +809,7 @@ export const usePlaybackStore = defineStore('playback', () => {
         const isTriggerBadgeDuplicate =
           ev.type === 'TRIGGER_BADGE'
           && !ev.label.startsWith('Grew ')
-          && (ev.label.includes('Base') || ev.label.includes('Mult') || ev.label.includes('Dmg') || ev.label === 'Echo!' || ev.label === 'Resonate!')
+          && (ev.label.includes('Base') || ev.label.includes('Mult') || ev.label.includes('Dmg') || ev.label === 'Echo!' || ev.label === 'Resonate!' || ev.label === 'Amplify!' || ev.label === '[Crowning!]')
         if (isTriggerBadgeDuplicate) continue
 
         if (needsJumpBeat(ev)) {
@@ -885,6 +903,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     handDiscardSeq,
     nextQueuePreview,
     lastScoreReceipt,
+    scoreLogSessions,
     tally,
     enqueue,
     skipCurrentPlayback,

@@ -30,6 +30,8 @@ export interface HookBaseCtx {
   config: GameConfig
   rngState: RngState
   events: GameEvent[]
+  isPrismCopy?: boolean
+  actorUid?: string
 }
 
 export interface ScorePieceCtx extends HookBaseCtx {
@@ -237,7 +239,7 @@ export interface CharmDef {
   onFocalTriggered?: (ctx: ScoreLineCtx, focal: FocalTileInfo, charmItem: OwnedItemState) => void
   onChargeSpent?: (ctx: HookBaseCtx, amount: number, duringScoring: boolean, charmItem: OwnedItemState) => void
   onFullChargeReached?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState }) => void
-  onPlayerDamaged?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState; damageTaken: number }) => void
+  onPlayerDamaged?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState; damageTaken: number; actorUid?: string; isPrismCopy?: boolean }) => void
   onActionAdvance?: (ctx: HookBaseCtx, charmItem: OwnedItemState) => void
   onFortuneBeaconCoins?: (ctx: HookBaseCtx, coinsGained: number, charmItem: OwnedItemState) => void
   getExternalRetriggerCount?: (line: CompletedLine, cell: CellIndex, pieceIndexInLine: number, item: OwnedItemState, state: CombatState) => number
@@ -294,6 +296,7 @@ export interface BossRuleDef {
   disablesFirstEngraving?: boolean
   disablesExternalRetriggers?: boolean
   internalRetriggerCap?: number
+  retriggerDamagePenaltyPct?: number
   rotatesBoardOnClear?: boolean
   speedGainPerClear?: number
   sovereignHpThresholdPct?: number

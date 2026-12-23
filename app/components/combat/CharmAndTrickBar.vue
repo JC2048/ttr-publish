@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { getCharmDynamicValueSuffix, isCharmGlowing } from '~/composables/useCharmLiveInfo'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { getItemGrowthBadges } from '~/composables/useGrowthBadges'
 import { POLYGON_POINTS } from '~/composables/usePolygonShape'
@@ -31,15 +32,26 @@ const fallbackVisual: VisualToken = {
 
 function getCharmMeta(item: OwnedItemState) {
   const def = getCharmDef(item.defId)
+  const baseDesc = def?.description ?? ''
+  const liveSuffix = getCharmDynamicValueSuffix(
+    item,
+    runStore.run,
+    runStore.run?.combat ?? null,
+    runStore.effectiveConfig
+  )
   return {
     name: def?.name ?? item.defId,
     category: def ? formatCharmCategory(def) : 'Charm',
-    description: def?.description ?? '',
+    description: liveSuffix ? `${baseDesc}\n${liveSuffix}` : baseDesc,
     visual: def?.visual ?? fallbackVisual,
     liveValue: def?.getLiveBadge?.(item),
     growthBadges: getItemGrowthBadges(item),
     sellValue: getSellValueForCharm(item, runStore.effectiveConfig)
   }
+}
+
+function charmIsGlowing(idx: number): boolean {
+  return isCharmGlowing(idx, runStore.run?.combat ?? null, runStore.run ?? null)
 }
 
 function charmPopSeq(idx: number): number {
@@ -126,6 +138,7 @@ function sellActiveCharm() {
       >
         <CommonAppIcon
           kind="charm"
+          :class="charmIsGlowing(idx) ? 'rounded-xl ring-2 ring-amber-300/75 shadow-[0_0_12px_rgba(251,191,36,0.55)] animate-pulse' : ''"
           :visual="getCharmMeta(item).visual"
           :name="getCharmMeta(item).name"
           :category="getCharmMeta(item).category"
@@ -152,6 +165,7 @@ function sellActiveCharm() {
       <div
         v-for="emptyIdx in Math.max(0, runStore.effectiveConfig.charmCap - charms.length)"
         :key="`ec-${emptyIdx}`"
+        data-charm-slot
         class="relative h-11 w-11 shrink-0"
       >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="h-full w-full overflow-visible" aria-hidden="true">

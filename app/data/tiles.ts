@@ -85,7 +85,7 @@ export const TILES = [
     id: 'mint_tile',
     name: 'Mint Tile',
     category: 'Tile · Currency',
-    description: '{coins:+2 Coins} when you place a piece here (max {count:1}/round).',
+    description: 'Once: On piece played here: Gain {coins:+2 Coins}. (Reset: Round)',
     rarity: 'common',
     cost: 4,
     visual: {
@@ -132,7 +132,7 @@ export const TILES = [
     id: 'aegis_tile',
     name: 'Aegis Tile',
     category: 'Tile · Survival',
-    description: 'Grants {count:1} Aegis when a line scores through here (once/round).',
+    description: 'Once: On piece scored here: Gain {count:1} Aegis. (Reset: Round)',
     rarity: 'uncommon',
     cost: 5,
     visual: {
@@ -168,7 +168,7 @@ export const TILES = [
     id: 'conveyor_tile',
     name: 'Conveyor Tile',
     category: 'Tile · Spatial',
-    description: 'On place, if the cell to the right is empty, slides X there with {base:+8 Base} (max {count:1} slide/turn).',
+    description: 'Once: On piece played here: If the cell to the right is empty, slide X there with {base:+8 Base}. (Reset: Turn)',
     rarity: 'common',
     cost: 4,
     visual: {
@@ -205,7 +205,7 @@ export const TILES = [
     id: 'fabricator_tile',
     name: 'Fabricator Tile',
     category: 'Tile · Bag/Gen',
-    description: 'First time this cell scores each round, generate {count:1} random Volatile piece in Tray.',
+    description: 'Once: On line cleared through here: Generate {count:1} random Volatile piece in Tray. (Reset: Round)',
     rarity: 'uncommon',
     cost: 5,
     visual: {
@@ -226,7 +226,7 @@ export const TILES = [
     id: 'roulette_tile',
     name: 'Roulette Tile',
     category: 'Tile · Probability',
-    description: 'On score, {chance:1-in-2} chance for {mult:×2.2 Mult}; otherwise {mult:×0.75 Mult}.',
+    description: 'On score, {chance:1 / 2} chance for {mult:×2.2 Mult}; otherwise {mult:×0.75 Mult}.',
     rarity: 'uncommon',
     cost: 5,
     visual: {
@@ -236,7 +236,7 @@ export const TILES = [
       iconColorClass: 'text-np-fuji'
     },
     onScorePiece(ctx) {
-      const won = rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, rabbitsFootMode: 'positive_reroll' })
+      const won = rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })
       if (won) {
         ctx.mulMult(2.2, 'Roulette Win')
       } else {
@@ -261,7 +261,7 @@ export const TILES = [
     id: 'tempo_tile',
     name: 'Tempo Tile',
     category: 'Tile · Tempo',
-    description: 'On piece played here: Advance action {count:15%} (max {count:1}/turn).',
+    description: 'Once: On piece played here: Advance action {count:15%}. (Reset: Turn)',
     rarity: 'uncommon',
     cost: 5,
     visual: {

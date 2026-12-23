@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { computed } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { BEACONS } from '~/data/beacons'
 import { BOSS_RULES } from '~/data/bosses'
@@ -314,8 +315,42 @@ export const useMetaStore = defineStore('meta', () => {
     }
   }
 
+  const compendiumCompletionPct = computed(() => {
+    const u = meta.value.compendium.unlocked
+    const stdMatIds = new Set(MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id))
+    const stdEngIds = new Set(ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id))
+    const volIds = new Set(VOLATILES.map(v => v.id))
+    const volVarIds = new Set([
+      ...MATERIALS.filter(m => getPieceUpgrade(m.id)?.volatileOnly).map(m => m.id),
+      ...ENGRAVINGS.filter(e => getPieceUpgrade(e.id)?.volatileOnly).map(e => e.id)
+    ])
+    const tileIds = new Set(TILES.map(t => t.id))
+    const beaconIds = new Set(BEACONS.map(b => b.id))
+    const charmIds = new Set(CHARMS.map(c => c.id))
+    const trickIds = new Set(TRICKS.map(t => t.id))
+    const bossIds = new Set(BOSS_RULES.map(b => b.id))
+
+    const totalCount =
+      stdMatIds.size + stdEngIds.size + volIds.size + volVarIds.size
+      + tileIds.size + beaconIds.size + charmIds.size + trickIds.size + bossIds.size
+
+    const unlockedCount =
+      u.materials.filter(id => stdMatIds.has(id as never)).length
+      + u.engravings.filter(id => stdEngIds.has(id as never)).length
+      + u.volatiles.filter(id => volIds.has(id as never)).length
+      + u.volatileVariants.filter(id => volVarIds.has(id as never)).length
+      + u.tiles.filter(id => tileIds.has(id as never)).length
+      + u.beacons.filter(id => beaconIds.has(id as never)).length
+      + u.charms.filter(id => charmIds.has(id as never)).length
+      + u.tricks.filter(id => trickIds.has(id as never)).length
+      + u.bosses.filter(id => bossIds.has(id as never)).length
+
+    return Math.round((unlockedCount / Math.max(1, totalCount)) * 100)
+  })
+
   return {
     meta,
+    compendiumCompletionPct,
     setPlaybackSpeed,
     setGridKeyLayout,
     cyclePlaybackSpeed,

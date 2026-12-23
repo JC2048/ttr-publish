@@ -21,6 +21,7 @@ import {
   getEffectiveBossRuleId,
   getEffectiveMaterial,
   getGuidingStarRollsForCell,
+  hasActiveCharm,
   isBeaconMaxed,
   isChargeGainingBeacon,
   isCharmActive,
@@ -50,12 +51,26 @@ import {
   type CombatState,
   type CompletedLine,
   type EngineActionResult,
+  type EngravingId,
   type GameEvent,
   type LineId,
   type PieceInstance,
   type RunState,
+  type ScoreLogNode,
   type TrickTargetPayload
 } from './types'
+
+const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
+  'blazing',
+  'wandering',
+  'jagged',
+  'resonant',
+  'fated',
+  'swift',
+  'chilling',
+  'empowering',
+  'crowning'
+] as const
 
 export interface RoundSpec {
   round: number
@@ -359,7 +374,8 @@ export function initCombat(run: RunState): EngineActionResult {
     focalTriggeredCellsThisSession: [],
     focalBatteryUsedThisSession: false,
     crowningActiveThisSession: false,
-    kaleidoscopePendingRotate: false,
+    sessionFocalCache: {},
+    pillarPinUsedByUid: [],
     discardsRemaining: getDiscardCap({ charms: run.charms }, config),
     solarDialLineId: null,
     solarDialTurns: 0,
@@ -420,10 +436,16 @@ export function initCombat(run: RunState): EngineActionResult {
   const effectiveBossAtStart = getBossRuleDef(getEffectiveBossRuleId(state))
   effectiveBossAtStart?.onCombatStart?.(baseCtx)
 
-  // Charm combat start hooks (e.g., Pocket Watch, Volatile Foundry, Aegis Generator)
-  for (const charm of state.charms) {
+  // Charm combat start hooks (e.g., Pocket Watch, Volatile Foundry, Aegis Generator) + Blueprint Prism
+  const startSnapshots = resolveCopySnapshots(state)
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!
     if (!isCharmActive(state, charm.uid)) continue
-    getCharmDef(charm.defId)?.onCombatStart?.(baseCtx, charm)
+    getCharmDef(charm.defId)?.onCombatStart?.({ ...baseCtx, isPrismCopy: false, actorUid: charm.uid }, charm)
+    const copied = startSnapshots.charmCopies.get(i)
+    if (copied) {
+      getCharmDef(copied.defId)?.onCombatStart?.({ ...baseCtx, isPrismCopy: true, actorUid: charm.uid }, copied)
+    }
   }
 
   // Draw initial hand
@@ -534,9 +556,15 @@ function applyPlayerDamage(
   const notifyDamaged = (damageTaken: number) => {
     if (damageTaken <= 0) return
     const cfg = getEffectiveConfig(state.difficultyTier)
-    for (const charm of state.charms) {
+    const dmgSnapshots = resolveCopySnapshots(state)
+    for (let i = 0; i < state.charms.length; i++) {
+      const charm = state.charms[i]!
       if (!isCharmActive(state, charm.uid)) continue
-      getCharmDef(charm.defId)?.onPlayerDamaged?.({ state, config: cfg, events, item: charm, damageTaken })
+      getCharmDef(charm.defId)?.onPlayerDamaged?.({ state, config: cfg, events, item: charm, damageTaken, actorUid: charm.uid, isPrismCopy: false })
+      const copied = dmgSnapshots.charmCopies.get(i)
+      if (copied) {
+        getCharmDef(copied.defId)?.onPlayerDamaged?.({ state, config: cfg, events, item: copied, damageTaken, actorUid: charm.uid, isPrismCopy: true })
+      }
     }
   }
 
@@ -669,13 +697,22 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
     bDef.onBoardWipe({ ...baseCtx, wipeNumber, playerDamageTaken: actualPlayerDmg }, lineId, beacon, effLvl)
   }
 
-  // Fire onBoardWipe Charms (e.g., Phoenix Ash)
-  for (const charm of state.charms) {
+  // Fire onBoardWipe Charms (e.g., Phoenix Ash) + Blueprint Prism
+  const wipeSnapshots = resolveCopySnapshots(state)
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!
     if (!isCharmActive(state, charm.uid)) continue
     getCharmDef(charm.defId)?.onBoardWipe?.(
-      { ...baseCtx, wipeNumber, playerDamageTaken: actualPlayerDmg },
+      { ...baseCtx, wipeNumber, playerDamageTaken: actualPlayerDmg, isPrismCopy: false, actorUid: charm.uid },
       charm
     )
+    const copied = wipeSnapshots.charmCopies.get(i)
+    if (copied) {
+      getCharmDef(copied.defId)?.onBoardWipe?.(
+        { ...baseCtx, wipeNumber, playerDamageTaken: actualPlayerDmg, isPrismCopy: true, actorUid: charm.uid },
+        copied
+      )
+    }
   }
 
   // LETHAL PRIORITY: Check playerHp <= 0 FIRST — even if enemyHp <= 0 simultaneously!
@@ -816,9 +853,15 @@ export function placePlayerPiece(
     bDef.onPiecePlaced(finalPlacedCtx, lineId, beacon, effLvl)
   }
 
-  for (const charm of state.charms) {
+  const placedSnapshots = resolveCopySnapshots(state)
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!
     if (!isCharmActive(state, charm.uid)) continue
-    getCharmDef(charm.defId)?.onPiecePlaced?.(finalPlacedCtx, charm)
+    getCharmDef(charm.defId)?.onPiecePlaced?.({ ...finalPlacedCtx, isPrismCopy: false, actorUid: charm.uid }, charm)
+    const copied = placedSnapshots.charmCopies.get(i)
+    if (copied) {
+      getCharmDef(copied.defId)?.onPiecePlaced?.({ ...finalPlacedCtx, isPrismCopy: true, actorUid: charm.uid }, copied)
+    }
   }
   const skipsTurn = Boolean(getPieceUpgrade(piece.volatileTrait)?.skipsTurnConsumption)
   const triggersShatter = Boolean(getPieceUpgrade(piece.volatileTrait)?.triggersShatterLineOnPlace)
@@ -894,16 +937,22 @@ export function placePlayerPiece(
       getPieceUpgrade(clearedPiece.volatileTrait)?.onPieceCleared?.({ ...baseCtx, cell, piece: clearedPiece, reason: 'score' })
 
       if (clearedPiece.isVolatile) {
-        for (const charm of state.charms) {
+        const clearSnapshots = resolveCopySnapshots(state)
+        for (let i = 0; i < state.charms.length; i++) {
+          const charm = state.charms[i]!
           if (!isCharmActive(state, charm.uid)) continue
-          getCharmDef(charm.defId)?.onVolatileScoredClear?.({ ...baseCtx, cell, piece: clearedPiece, reason: 'score' }, charm)
+          getCharmDef(charm.defId)?.onVolatileScoredClear?.({ ...baseCtx, cell, piece: clearedPiece, reason: 'score', isPrismCopy: false, actorUid: charm.uid }, charm)
+          const copied = clearSnapshots.charmCopies.get(i)
+          if (copied) {
+            getCharmDef(copied.defId)?.onVolatileScoredClear?.({ ...baseCtx, cell, piece: clearedPiece, reason: 'score', isPrismCopy: true, actorUid: charm.uid }, copied)
+          }
         }
         continue
       }
 
       if (clearedPiece.isAnchor) continue
 
-      // Glass shatter check (respecting Annealing Tile, Fiberglass cannotShatter, and minBagFloor = 5)
+      // Glass shatter check (respecting Annealing Tile, Fiberglass cannotShatter, and minBagFloor = 8)
       let shattered = false
       const effMat = getEffectiveMaterial(clearedPiece)
       const tileItem = state.tiles[cell]
@@ -1006,7 +1055,312 @@ export function placePlayerPiece(
   }
 
   let rewindRequested = false
-  let shatterLethalLineId: string | null = null
+
+  const resolveScoringSession = (
+    linesToScore: CompletedLine[],
+    opts: { isShatter: boolean; includeEnemyOs: boolean; labelSuffix?: string }
+  ): boolean => {
+    state.gaugeAdvanceUsedThisScore = 0
+    state.instantAdvanceUsedThisSession = false
+    state.extraTurnsFromAdvanceThisSession = 0
+    state.focalTriggeredCellsThisSession = []
+    state.focalBatteryUsedThisSession = false
+    state.crowningActiveThisSession = false
+    state.pillarPinUsedThisSession = false
+    state.pillarPinUsedByUid = []
+    state.sessionFocalCache = {}
+    state.momentumFlareDoubledThisSession = false
+    state.scoringSessions += 1
+    for (const lineId of LINE_ORDER) {
+      const b = state.beacons[lineId]
+      if (b && (b.defId === 'anvil_beacon' || b.defId === 'siphon_flare')) {
+        b.runtime.usedSinceScore = false
+      }
+    }
+
+    const snapshots = resolveCopySnapshots(state)
+    const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
+    let forkBonusAdd = 0
+    if (linesToScore.length > 1) {
+      state.forksThisRound += 1
+      for (let i = 0; i < state.charms.length; i++) {
+        const c = state.charms[i]!
+        if (!isCharmActive(state, c.uid)) continue
+        const cd = getCharmDef(c.defId)
+        if (cd?.forkBonusAdd) forkBonusAdd += cd.forkBonusAdd
+        const copied = snapshots.charmCopies.get(i)
+        if (copied) {
+          const ccd = getCharmDef(copied.defId)
+          if (ccd?.forkBonusAdd) forkBonusAdd += ccd.forkBonusAdd
+        }
+      }
+    }
+    const forkMult = bossDef?.suppressesForkBonus
+      ? 1
+      : 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, linesToScore.length - 1)
+    events.push({
+      type: 'LINE_DETECTED',
+      lines: linesToScore,
+      forkMult,
+      baseLineMult: config.baseLineMult ?? 2
+    })
+
+    const scoredLines: CompletedLine[] = []
+    const lineResults = []
+    if (linesToScore.length > 1) {
+      run.forksTriggered += 1
+    }
+    const orderedCompletedLines = [...linesToScore].sort((a, b) => {
+      const aCharge = a.beaconLineId ? isChargeGainingBeacon(state.beacons[a.beaconLineId]) : false
+      const bCharge = b.beaconLineId ? isChargeGainingBeacon(state.beacons[b.beaconLineId]) : false
+      return Number(bCharge) - Number(aCharge)
+    })
+    for (const line of orderedCompletedLines) {
+      const result = scoreCompletedLine({
+        run,
+        state,
+        config,
+        rngState: run.rngState,
+        events,
+        line,
+        lineCount: linesToScore.length,
+        snapshots
+      })
+      scoredLines.push(line)
+      lineResults.push(result)
+      state.lastScoredLineId = line.id
+      state.scoredLineCountsThisRound[line.id] = (state.scoredLineCountsThisRound[line.id] ?? 0) + 1
+      recordSolarDialLineScored(line.id)
+    }
+
+    const effectiveForkMult = lineResults[0]?.forkMult ?? forkMult
+    const sumLineDamage = lineResults.reduce(
+      (acc, r) => acc + (r.base * r.mult * r.globalMult),
+      0
+    )
+    const sumFollowUp = lineResults.reduce((acc, r) => acc + r.followUp, 0)
+    const combinedAfterFork = sumLineDamage * effectiveForkMult
+
+    let sessionBaseAdd = 0
+    let sessionMulMult = 1
+    let sessionFollowUp = 0
+    const totalEngravingTriggers = lineResults.reduce((acc, r) => acc + r.engravingTriggersCount, 0)
+    const scoredCellsSet = new Set<CellIndex>()
+    for (const r of lineResults) {
+      for (const c of r.scoredCells) scoredCellsSet.add(c)
+    }
+    const scoredCells = Array.from(scoredCellsSet)
+
+    const sessionCtxBase: Omit<ScoreSessionCtx, 'isPrismCopy' | 'actorUid'> = {
+      ...makeBaseCtx(run, state, events),
+      lines: scoredLines,
+      lineCount: linesToScore.length,
+      scoredCells,
+      engravingTriggersCount: totalEngravingTriggers,
+      addBase: (amt) => { sessionBaseAdd += amt },
+      addMult: () => {},
+      mulMult: (fac) => { sessionMulMult *= fac },
+      addFollowUp: (amt) => { sessionFollowUp += amt },
+      healPlayer: (amt, src) => {
+        if (amt <= 0) return
+        const prev = state.playerHp
+        state.playerHp = Math.min(state.playerMaxHp, state.playerHp + amt)
+        const gained = state.playerHp - prev
+        if (gained > 0) {
+          events.push({ type: 'PLAYER_HEALED', amount: gained, remainingHp: state.playerHp, source: src })
+        }
+      },
+      gainAegis: (amt, src) => {
+        if (amt <= 0) return
+        const maxStacks = config.aegisMaxStacks ?? 2
+        const before = state.aegisStacks
+        state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amt)
+        const gained = state.aegisStacks - before
+        if (gained > 0) {
+          events.push({ type: 'AEGIS_GAINED', total: state.aegisStacks, source: src })
+        }
+      }
+    }
+
+    for (let i = 0; i < state.charms.length; i++) {
+      const charm = state.charms[i]!
+      if (!isCharmActive(state, charm.uid)) continue
+      const cDef = getCharmDef(charm.defId)
+      cDef?.onScoringSession?.({ ...sessionCtxBase, isPrismCopy: false, actorUid: charm.uid }, charm)
+      const copied = snapshots.charmCopies.get(i)
+      if (copied) {
+        getCharmDef(copied.defId)?.onScoringSession?.({ ...sessionCtxBase, isPrismCopy: true, actorUid: charm.uid }, copied)
+      }
+    }
+
+    const combinedTotalDamage = Math.max(
+      0,
+      Math.floor((combinedAfterFork + sessionBaseAdd) * sessionMulMult) + sumFollowUp + sessionFollowUp
+    )
+
+    // Per-session Gilding: once per gilding piece in scoredCells against combinedTotalDamage
+    const primaryLine = linesToScore[0]!
+    const primaryResult = lineResults[0]!
+    for (const cell of scoredCells) {
+      const p = state.grid[cell]
+      if (!p || p.owner !== 'player') continue
+      const volDef = getPieceUpgrade(p.volatileTrait)
+      if (volDef?.onLineScoreFinal) {
+        volDef.onLineScoreFinal(
+          {
+            ...makeBaseCtx(run, state, events),
+            line: primaryLine,
+            lineCount: linesToScore.length,
+            pieces: scoredCells.map(c => ({ cell: c, piece: state.grid[c]! })).filter(e => e.piece),
+            addBase: () => {},
+            addMult: () => {},
+            mulMult: () => {},
+            addFollowUp: () => {},
+            healPlayer: () => {},
+            gainAegis: () => {}
+          },
+          combinedTotalDamage,
+          cell,
+          p
+        )
+      }
+    }
+
+    // Per-session Fragile Beacon Tally
+    const fragileCounts: Partial<Record<LineId, number>> = {}
+    for (const r of lineResults) {
+      for (const bLineId of r.triggeredBeaconLines) {
+        fragileCounts[bLineId] = (fragileCounts[bLineId] ?? 0) + 1
+      }
+    }
+    for (const bLineId of LINE_ORDER) {
+      const count = fragileCounts[bLineId] ?? 0
+      if (count <= 0) continue
+      const bItem = state.beacons[bLineId]
+      if (!bItem || bItem.beaconTag !== 'fragile') continue
+      for (let k = 0; k < count; k++) {
+        if (rollChance(1, 5, state, run.rngState, { isHazard: true })) {
+          state.beacons[bLineId] = null
+          events.push({ type: 'BEACON_BROKEN', lineId: bLineId, defId: bItem.defId, reason: 'Fragile Beacon shattered!' })
+          break
+        }
+      }
+    }
+
+    // Assemble & commit recursive ScoreLogNode for this session
+    const sessionChildren: ScoreLogNode[] = lineResults.map(r => r.logNode)
+    if (linesToScore.length > 1) {
+      sessionChildren.push({
+        id: `session-${state.scoringSessions}-fork`,
+        category: 'fork',
+        label: `Fork Bonus (${linesToScore.length} lines)`,
+        mulMult: effectiveForkMult
+      })
+    }
+    if (sessionBaseAdd !== 0 || sessionMulMult !== 1 || sessionFollowUp !== 0) {
+      sessionChildren.push({
+        id: `session-${state.scoringSessions}-effects`,
+        category: 'group',
+        label: 'Session Effects',
+        ...(sessionBaseAdd !== 0 ? { deltaBase: sessionBaseAdd } : {}),
+        ...(sessionMulMult !== 1 ? { mulMult: sessionMulMult } : {}),
+        ...(sessionFollowUp !== 0 ? { followUp: sessionFollowUp } : {}),
+        defaultExpanded: false
+      })
+    }
+    events.push({
+      type: 'SCORE_LOG_COMMITTED',
+      sessionNode: {
+        id: `session-${state.scoringSessions}`,
+        category: 'session',
+        label: opts.isShatter
+          ? `Shatter (${primaryLine.id})`
+          : (linesToScore.length > 1 ? `Fork (${linesToScore.length} lines)` : `Line ${primaryLine.id}`),
+        totalDamage: combinedTotalDamage,
+        defaultExpanded: true,
+        children: sessionChildren
+      }
+    })
+
+    state.enemyHp -= combinedTotalDamage
+    run.totalDamageDealt += combinedTotalDamage
+    run.totalLinesScored += linesToScore.length
+    state.bestSingleHit = Math.max(state.bestSingleHit, combinedTotalDamage)
+    if (linesToScore.length > 1) {
+      run.biggestFork = Math.max(run.biggestFork, combinedTotalDamage)
+    }
+
+    state.lastLine = {
+      lineLabel: opts.labelSuffix
+        ? `${primaryLine.id} ${opts.labelSuffix}`
+        : (linesToScore.length > 1
+          ? `FORK (${linesToScore.map(l => l.isTorus ? 'TORUS' : l.id).join('+')})`
+          : (primaryLine.isTorus ? 'TORUS WRAP' : primaryLine.id)),
+      lineCount: linesToScore.length,
+      base: lineResults.reduce((acc, r) => acc + r.base, 0),
+      mult: lineResults.reduce((acc, r) => acc + r.mult, 0),
+      forkMult: effectiveForkMult,
+      globalMult: primaryResult.globalMult * sessionMulMult,
+      followUp: sumFollowUp + sessionFollowUp,
+      totalDamage: combinedTotalDamage,
+      cells: scoredCells
+    }
+
+    events.push({
+      type: 'ENEMY_DAMAGED',
+      amount: combinedTotalDamage,
+      remainingHp: Math.max(0, state.enemyHp),
+      source: linesToScore.length > 1 ? 'FORK' : primaryLine.id
+    })
+
+    if (state.bossRule === 'sovereign' && combinedTotalDamage >= Math.ceil(state.enemyMaxHp * 0.4)) {
+      const unlockable = state.charms.filter(c => !state.lockedCharmUids.includes(c.uid))
+      if (unlockable.length > 0 && !tryNegateBossSealCrackLock(run, state, config, events, 'Charm Lock')) {
+        const picked = pickRandom(unlockable, run.rngState)
+        if (picked) {
+          state.lockedCharmUids.push(picked.uid)
+          events.push({ type: 'BOSS_EVENT', bossRule: 'sovereign', message: 'Locked 1 Charm until Wipe' })
+        }
+      }
+    }
+
+    const lethalLineId = state.enemyHp <= 0 ? (linesToScore.length > 1 ? 'FORK' : primaryLine.id) : null
+    run.mostCoinsHeld = Math.max(run.mostCoinsHeld, state.coins)
+
+    // Rotate Runic Tablet & Kaleidoscope once per scoring session
+    if (state.runicTabletEngraving && hasActiveCharm(state, 'runic_tablet')) {
+      const current = state.runicTabletEngraving
+      const others = ALL_STANDARD_ENGRAVINGS.filter(e => e !== current)
+      const next = pickRandom(others, run.rngState) ?? others[0]!
+      state.runicTabletEngraving = next
+      for (const c of state.charms) {
+        if (c.defId === 'runic_tablet') {
+          c.runtime.activeEngraving = next
+        }
+      }
+    }
+    for (const charm of state.charms) {
+      if (charm.defId !== 'kaleidoscope') continue
+      const cur = typeof charm.runtime.targetCategory === 'string' ? charm.runtime.targetCategory : 'radiant'
+      const pool = NON_VOLTAIC_BEACON_CATEGORIES.filter(cat => cat !== cur)
+      const next = pickRandom(pool, run.rngState) ?? pool[0]!
+      charm.runtime.targetCategory = next
+    }
+
+    const didRewind = cleanupLineRecords(scoredLines, opts.includeEnemyOs)
+    if (didRewind) rewindRequested = true
+
+    if (lethalLineId || state.enemyHp <= 0) {
+      finishCombatVictory(
+        run,
+        state,
+        events,
+        lethalLineId ? `Cleared ${lethalLineId}` : 'Finished by follow-up damage'
+      )
+      return true
+    }
+    return false
+  }
 
   // Shattering Volatile: immediately pick 1 random line through placedCellFinal, score X's, wipe ALL 3 cells (incl O's)
   if (triggersShatter && state.grid[placedCellFinal]?.uid === piece.uid) {
@@ -1020,60 +1374,12 @@ export function placePlayerPiece(
         isDiagonal: chosenLineId === 'D0' || chosenLineId === 'D1'
       }
       events.push({ type: 'SHATTER_LINE_TRIGGERED', lineId: chosenLineId, cell: placedCellFinal })
-      state.gaugeAdvanceUsedThisScore = 0
-      const shatterSnaps = resolveCopySnapshots(state)
-      events.push({ type: 'LINE_DETECTED', lines: [chosenLine], forkMult: 1 })
-      const sRes = scoreCompletedLine({
-        run,
-        state,
-        config,
-        rngState: run.rngState,
-        events,
-        line: chosenLine,
-        lineCount: 1,
-        snapshots: shatterSnaps
+      const ended = resolveScoringSession([chosenLine], {
+        isShatter: true,
+        includeEnemyOs: true,
+        labelSuffix: '(Shatter)'
       })
-      state.enemyHp -= sRes.totalDamage
-      run.totalDamageDealt += sRes.totalDamage
-      run.totalLinesScored += 1
-      state.bestSingleHit = Math.max(state.bestSingleHit, sRes.totalDamage)
-      state.lastScoredLineId = chosenLine.id
-      state.scoredLineCountsThisRound[chosenLine.id] = (state.scoredLineCountsThisRound[chosenLine.id] ?? 0) + 1
-      recordSolarDialLineScored(chosenLine.id)
-      state.lastLine = {
-        lineLabel: `${chosenLine.id} (Shatter)`,
-        lineCount: 1,
-        base: sRes.base,
-        mult: sRes.mult,
-        forkMult: sRes.forkMult,
-        globalMult: sRes.globalMult,
-        followUp: sRes.followUp,
-        totalDamage: sRes.totalDamage,
-        cells: [...chosenLine.cells]
-      }
-      events.push({
-        type: 'ENEMY_DAMAGED',
-        amount: sRes.totalDamage,
-        remainingHp: Math.max(0, state.enemyHp),
-        source: chosenLine.id
-      })
-      if (state.bossRule === 'sovereign' && sRes.totalDamage >= Math.ceil(state.enemyMaxHp * 0.4)) {
-        const unlockable = state.charms.filter(c => !state.lockedCharmUids.includes(c.uid))
-        if (unlockable.length > 0 && !tryNegateBossSealCrackLock(run, state, config, events, 'Charm Lock')) {
-          const picked = pickRandom(unlockable, run.rngState)
-          if (picked) {
-            state.lockedCharmUids.push(picked.uid)
-            events.push({ type: 'BOSS_EVENT', bossRule: 'sovereign', message: 'Locked 1 Charm until Wipe' })
-          }
-        }
-      }
-      if (state.enemyHp <= 0) shatterLethalLineId = chosenLine.id
-      const didRewind = cleanupLineRecords([chosenLine], true)
-      if (didRewind) rewindRequested = true
-      if (shatterLethalLineId || state.enemyHp <= 0) {
-        finishCombatVictory(run, state, events, shatterLethalLineId ? `Cleared ${shatterLethalLineId}` : 'Finished by Shattering')
-        return { ok: true, events }
-      }
+      if (ended) return { ok: true, events }
     }
   }
 
@@ -1122,203 +1428,11 @@ export function placePlayerPiece(
     return { ok: true, events }
   }
 
-  // Stage 3: Snapshot copy targets BEFORE scoring & reset per-session flags
-  state.gaugeAdvanceUsedThisScore = 0
-  state.instantAdvanceUsedThisSession = false
-  state.extraTurnsFromAdvanceThisSession = 0
-  state.focalTriggeredCellsThisSession = []
-  state.focalBatteryUsedThisSession = false
-  state.crowningActiveThisSession = false
-  state.kaleidoscopePendingRotate = false
-  state.momentumFlareDoubledThisSession = false
-  state.pillarPinUsedThisSession = false
-  state.scoringSessions += 1
-  // Reset "once until player scores" flags on any player line trigger
-  for (const lineId of LINE_ORDER) {
-    const b = state.beacons[lineId]
-    if (b && (b.defId === 'anvil_beacon' || b.defId === 'siphon_flare')) {
-      b.runtime.usedSinceScore = false
-    }
-  }
-  const snapshots = resolveCopySnapshots(state)
-  let forkBonusAdd = 0
-  if (completedLines.length > 1) {
-    state.forksThisRound += 1
-    for (const c of state.charms) {
-      if (!isCharmActive(state, c.uid)) continue
-      const cd = getCharmDef(c.defId)
-      if (cd?.forkBonusAdd) forkBonusAdd += cd.forkBonusAdd
-    }
-  }
-  const forkMult = 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, completedLines.length - 1)
-  events.push({ type: 'LINE_DETECTED', lines: completedLines, forkMult })
-
-  // Stage 4: Evaluate each completed line, then combine Fork into a single hit
-  const scoredLines: CompletedLine[] = []
-  const lineResults = []
-  if (completedLines.length > 1) {
-    run.forksTriggered += 1
-  }
-  // Prioritize lines watched by charge-gaining beacons first (stable sort preserves line order within groups)
-  const orderedCompletedLines = [...completedLines].sort((a, b) => {
-    const aCharge = a.beaconLineId ? isChargeGainingBeacon(state.beacons[a.beaconLineId]) : false
-    const bCharge = b.beaconLineId ? isChargeGainingBeacon(state.beacons[b.beaconLineId]) : false
-    return Number(bCharge) - Number(aCharge)
+  const ended = resolveScoringSession(completedLines, {
+    isShatter: false,
+    includeEnemyOs: false
   })
-  for (const line of orderedCompletedLines) {
-    const result = scoreCompletedLine({
-      run,
-      state,
-      config,
-      rngState: run.rngState,
-      events,
-      line,
-      lineCount: completedLines.length,
-      snapshots
-    })
-    scoredLines.push(line)
-    lineResults.push(result)
-    state.lastScoredLineId = line.id
-    state.scoredLineCountsThisRound[line.id] = (state.scoredLineCountsThisRound[line.id] ?? 0) + 1
-    recordSolarDialLineScored(line.id)
-  }
-
-  const effectiveForkMult = lineResults[0]?.forkMult ?? forkMult
-  const sumLineDamage = lineResults.reduce(
-    (acc, r) => acc + Math.floor(r.base * r.mult * r.globalMult),
-    0
-  )
-  const sumFollowUp = lineResults.reduce((acc, r) => acc + r.followUp, 0)
-  const combinedAfterFork = Math.floor(sumLineDamage * effectiveForkMult)
-
-  let sessionBaseAdd = 0
-  let sessionAddMult = 0
-  let sessionMulMult = 1
-  let sessionFollowUp = 0
-  const totalEngravingTriggers = lineResults.reduce((acc, r) => acc + r.engravingTriggersCount, 0)
-  const scoredCellsSet = new Set<CellIndex>()
-  for (const r of lineResults) {
-    for (const c of r.scoredCells) scoredCellsSet.add(c)
-  }
-  const scoredCells = Array.from(scoredCellsSet)
-
-  const sessionCtx: ScoreSessionCtx = {
-    ...makeBaseCtx(run, state, events),
-    lines: scoredLines,
-    lineCount: completedLines.length,
-    scoredCells,
-    engravingTriggersCount: totalEngravingTriggers,
-    addBase: (amt) => { sessionBaseAdd += amt },
-    addMult: (amt) => { sessionAddMult += amt },
-    mulMult: (fac) => { sessionMulMult *= fac },
-    addFollowUp: (amt) => { sessionFollowUp += amt },
-    healPlayer: (amt, src) => {
-      if (amt <= 0) return
-      const prev = state.playerHp
-      state.playerHp = Math.min(state.playerMaxHp, state.playerHp + amt)
-      const gained = state.playerHp - prev
-      if (gained > 0) {
-        events.push({ type: 'PLAYER_HEALED', amount: gained, remainingHp: state.playerHp, source: src })
-      }
-    },
-    gainAegis: (amt, src) => {
-      if (amt <= 0) return
-      const maxStacks = config.aegisMaxStacks ?? 2
-      const before = state.aegisStacks
-      state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amt)
-      const gained = state.aegisStacks - before
-      if (gained > 0) {
-        events.push({ type: 'AEGIS_GAINED', total: state.aegisStacks, source: src })
-      }
-    }
-  }
-
-  for (let i = 0; i < state.charms.length; i++) {
-    const charm = state.charms[i]!
-    if (!isCharmActive(state, charm.uid)) continue
-    const cDef = getCharmDef(charm.defId)
-    cDef?.onScoringSession?.(sessionCtx, charm)
-    const copied = snapshots.charmCopies.get(i)
-    if (copied) {
-      getCharmDef(copied.defId)?.onScoringSession?.(sessionCtx, copied)
-    }
-  }
-
-  const combinedTotalDamage = Math.max(
-    0,
-    Math.floor((combinedAfterFork + sessionBaseAdd) * (1 + sessionAddMult) * sessionMulMult) + sumFollowUp + sessionFollowUp
-  )
-
-  state.enemyHp -= combinedTotalDamage
-  run.totalDamageDealt += combinedTotalDamage
-  run.totalLinesScored += completedLines.length
-  state.bestSingleHit = Math.max(state.bestSingleHit, combinedTotalDamage)
-  if (completedLines.length > 1) {
-    run.biggestFork = Math.max(run.biggestFork, combinedTotalDamage)
-  }
-
-  const primaryLine = completedLines[0]!
-  const primaryResult = lineResults[0]!
-  state.lastLine = {
-    lineLabel: completedLines.length > 1
-      ? `FORK (${completedLines.map(l => l.isTorus ? 'TORUS' : l.id).join('+')})`
-      : (primaryLine.isTorus ? 'TORUS WRAP' : primaryLine.id),
-    lineCount: completedLines.length,
-    base: lineResults.reduce((acc, r) => acc + r.base, 0),
-    mult: Number((lineResults.reduce((acc, r) => acc + r.mult, 0) + sessionAddMult).toFixed(2)),
-    forkMult: effectiveForkMult,
-    globalMult: Number((primaryResult.globalMult * sessionMulMult).toFixed(2)),
-    followUp: sumFollowUp + sessionFollowUp,
-    totalDamage: combinedTotalDamage,
-    cells: scoredCells
-  }
-
-  events.push({
-    type: 'ENEMY_DAMAGED',
-    amount: combinedTotalDamage,
-    remainingHp: Math.max(0, state.enemyHp),
-    source: completedLines.length > 1 ? 'FORK' : primaryLine.id
-  })
-
-  // Sovereign boss rule: single hit >= 40% of Boss Max HP locks 1 random unlocked Charm until Wipe
-  if (state.bossRule === 'sovereign' && combinedTotalDamage >= Math.ceil(state.enemyMaxHp * 0.4)) {
-    const unlockable = state.charms.filter(c => !state.lockedCharmUids.includes(c.uid))
-    if (unlockable.length > 0 && !tryNegateBossSealCrackLock(run, state, config, events, 'Charm Lock')) {
-      const picked = pickRandom(unlockable, run.rngState)
-      if (picked) {
-        state.lockedCharmUids.push(picked.uid)
-        events.push({ type: 'BOSS_EVENT', bossRule: 'sovereign', message: 'Locked 1 Charm until Wipe' })
-      }
-    }
-  }
-
-  const lethalLineId = state.enemyHp <= 0 ? (completedLines.length > 1 ? 'FORK' : primaryLine.id) : null
-  run.mostCoinsHeld = Math.max(run.mostCoinsHeld, state.coins)
-
-  // Rotate Kaleidoscope target category to another random non-Voltaic category after every scoring session.
-  for (const charm of state.charms) {
-    if (charm.defId !== 'kaleidoscope') continue
-    const cur = typeof charm.runtime.targetCategory === 'string' ? charm.runtime.targetCategory : 'radiant'
-    const pool = NON_VOLTAIC_BEACON_CATEGORIES.filter(cat => cat !== cur)
-    const next = pickRandom(pool, run.rngState) ?? pool[0]!
-    charm.runtime.targetCategory = next
-  }
-  state.kaleidoscopePendingRotate = false
-
-  // Stage 5: Post-Clear Cleanup (runs even on lethal clears so Splintering, Foundry, Glass, etc. fire)
-  const didRewind = cleanupLineRecords(scoredLines, false)
-  if (didRewind) rewindRequested = true
-
-  // Check lethal (line damage or follow-up damage like Jagged) AFTER all Stage 5 post-clear hooks
-  if (lethalLineId || state.enemyHp <= 0) {
-    finishCombatVictory(
-      run,
-      state,
-      events,
-      lethalLineId ? `Cleared ${lethalLineId}` : 'Finished by follow-up damage'
-    )
-    return { ok: true, events }
-  }
+  if (ended) return { ok: true, events }
 
   if (rewindRequested) {
     applyBoardRewind()
@@ -1550,6 +1664,13 @@ export function useTrick(
   state.tricks.splice(idx, 1)
   run.tricksPlayed += 1
   events.push({ type: 'TRICK_USED', defId: def.id, name: def.name })
+
+  // Auto-draw into any vacated Hand slots (e.g., Flash Paper destroying a Hand piece)
+  for (let i = 0; i < state.hand.length; i++) {
+    if (state.hand[i] === null) {
+      drawOnePiece(state, run, events, i)
+    }
+  }
 
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue

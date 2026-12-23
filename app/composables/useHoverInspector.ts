@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import type { BeaconTag, CellIndex, CharmTag, LineId, OwnedItemState, PieceInstance } from '~/engine/types'
+import type { BeaconTag, CellIndex, CharmTag, FocalTileInfo, LineId, OwnedItemState, PieceInstance } from '~/engine/types'
 import type { TooltipSection } from './usePieceTooltip'
 import type { GrowthBadgeSegment } from './useGrowthBadges'
 
@@ -10,6 +10,7 @@ export type InspectedTarget =
       piece: PieceInstance | null
       tile: OwnedItemState | null
       locked?: boolean
+      focal?: FocalTileInfo | null
     }
   | {
       kind: 'beacon'
@@ -33,8 +34,8 @@ export type InspectedTarget =
 const inspected = ref<InspectedTarget | null>(null)
 
 export function useHoverInspector() {
-  function inspectCell(cell: CellIndex, piece: PieceInstance | null, tile: OwnedItemState | null, locked = false) {
-    inspected.value = { kind: 'cell', cell, piece, tile, locked }
+  function inspectCell(cell: CellIndex, piece: PieceInstance | null, tile: OwnedItemState | null, locked = false, focal: FocalTileInfo | null = null) {
+    inspected.value = { kind: 'cell', cell, piece, tile, locked, focal }
   }
 
   function inspectBeacon(lineId: LineId, beacon: OwnedItemState | null) {

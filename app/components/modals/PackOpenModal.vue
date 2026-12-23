@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { animate } from 'animejs'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
+import { animateFlyClone, animateTargetJump } from '~/composables/useFlyAnimation'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
 import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
@@ -13,7 +13,8 @@ const props = defineProps<{
 
 const runStore = useRunStore()
 const openPack = computed(() => runStore.run?.shop?.openPack ?? null)
-const pickedOptionUid = ref<string | null>(null)
+const pendingTileDefId = computed(() => runStore.run?.shop?.pendingTileDefId ?? null)
+const isAnySectionFull = computed(() => Boolean(openPack.value?.options.some(o => isOptionSlotFull(o))))
 
 function isOptionSlotFull(opt: PackOption): boolean {
   const r = runStore.run
@@ -105,23 +106,32 @@ function optionMeta(opt: PackOption): {
   }
 }
 
-function onSelectOption(opt: PackOption) {
-  if (pickedOptionUid.value || isOptionSlotFull(opt)) return
-  pickedOptionUid.value = opt.uid
-  const el = document.querySelector(`[data-pack-opt-uid="${opt.uid}"]`)
-  if (el) {
-    animate(el, {
-      opacity: [0.35, 1],
-      scale: [0.88, 1.18, 1],
-      duration: 460,
-      ease: 'outQuart'
-    })
-  }
-  // +500ms hold after the pick/upgrade animation completes before closing modal (V4 1.C)
-  setTimeout(() => {
+function onSelectOption(opt: PackOption, ev: MouseEvent) {
+  if (isOptionSlotFull(opt)) return
+  if (opt.kind === 'tile') {
     runStore.shopPickPackOption(opt.uid)
-    pickedOptionUid.value = null
-  }, 960)
+    return
+  }
+
+  const srcEl = (ev.currentTarget as HTMLElement | null) ?? null
+  if (opt.kind === 'new_permanent_piece') {
+    const bagBtn = document.querySelector('[data-bag-button]') as HTMLElement | null
+    animateFlyClone(srcEl, bagBtn, {
+      endScale: 0,
+      onArrive: () => animateTargetJump(bagBtn)
+    })
+  } else if (opt.kind === 'charm') {
+    const slot = document.querySelector('[data-charm-slot]') as HTMLElement | null
+    animateFlyClone(srcEl, slot)
+  } else if (opt.kind === 'trick') {
+    const slot = document.querySelector('[data-trick-slot]') as HTMLElement | null
+    animateFlyClone(srcEl, slot)
+  } else if (opt.kind === 'volatile_piece') {
+    const slot = document.querySelector('[data-volatile-empty-slot]') as HTMLElement | null
+    animateFlyClone(srcEl, slot)
+  }
+
+  runStore.shopPickPackOption(opt.uid)
 }
 </script>
 
@@ -142,11 +152,14 @@ function onSelectOption(opt: PackOption) {
           <div class="text-[10px] font-bold uppercase tracking-wider text-sky-400 capitalize truncate">
             {{ openPack.packKind.replace(/_/g, ' ') }} Pack · Choose 1
           </div>
+          <div v-if="isAnySectionFull" class="text-[10px] font-semibold text-rose-400">
+            Section full — sell an item or Skip
+          </div>
           <h2 v-if="!props.anchored" class="text-xl font-black text-slate-50">
             Choose 1 Option
           </h2>
         </div>
-        <UButton size="xs" color="neutral" variant="soft" :disabled="Boolean(pickedOptionUid)" @click="runStore.shopSkipPack()">
+        <UButton size="xs" color="neutral" variant="soft" @click="runStore.shopSkipPack()">
           Skip
         </UButton>
       </div>
@@ -160,19 +173,20 @@ function onSelectOption(opt: PackOption) {
           v-for="opt in openPack.options"
           :key="opt.uid"
           :data-pack-opt-uid="opt.uid"
-          class="relative flex flex-col items-center gap-1 transition-opacity"
+          :data-pack-opt-active-tile="opt.kind === 'tile' && pendingTileDefId === opt.defId ? 'true' : undefined"
+          class="relative flex flex-col items-center gap-1 transition-all rounded-xl p-1"
           :class="[
-            pickedOptionUid && pickedOptionUid !== opt.uid ? 'opacity-30' : '',
+            opt.kind === 'tile' && pendingTileDefId === opt.defId ? 'ring-2 ring-amber-400 bg-amber-500/15 scale-105' : '',
             isOptionSlotFull(opt) ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
           ]"
-          @click="onSelectOption(opt)"
+          @click="onSelectOption(opt, $event)"
         >
           <CommonAppIcon
             :kind="optionMeta(opt).iconKind"
             :visual="optionMeta(opt).visual"
             :name="optionMeta(opt).name"
             :category="optionMeta(opt).category"
-            :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Slots full)` : optionMeta(opt).description"
+            :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Section full — sell an item or Skip)` : optionMeta(opt).description"
             :sections="optionMeta(opt).sections"
             :volatile="opt.kind === 'volatile_piece'"
             :plain-rect="optionMeta(opt).plainRect"
@@ -185,10 +199,6 @@ function onSelectOption(opt: PackOption) {
             :class="props.anchored ? 'text-[10px] max-w-[78px]' : 'text-xs max-w-[120px]'"
           >{{ opt.label }}</span>
           <span v-if="isOptionSlotFull(opt)" class="text-[9px] font-bold uppercase text-rose-400">Full</span>
-          <div
-            v-if="pickedOptionUid === opt.uid"
-            class="ttr-transform-flash pointer-events-none absolute -inset-2 rounded-2xl bg-gradient-to-tr from-sky-400/35 via-amber-200/50 to-white/40"
-          />
         </div>
       </div>
     </div>

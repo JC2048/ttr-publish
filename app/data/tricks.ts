@@ -424,7 +424,7 @@ const UTILITY_TRICKS = [
     id: 'tonic_vial',
     name: 'Tonic Vial',
     category: 'Trick · Survival',
-    description: 'Recover {hp:+1 HP}.',
+    description: 'Heal {hp:+1 HP}.',
     rarity: 'common',
     cost: 3,
     trickGroup: 'utility',
