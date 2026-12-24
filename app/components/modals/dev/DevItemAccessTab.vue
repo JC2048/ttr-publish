@@ -283,8 +283,12 @@ function grantTrick(defId: string) {
             <CommonAppIcon
               kind="charm"
               size="sm"
+              hover-scale
               :visual="c.visual"
+              :name="c.name"
+              :description="c.description"
               :item-tag="selectedCharmTag === 'none' ? undefined : selectedCharmTag"
+              suppress-floating-tooltip
             />
           </button>
         </div>
@@ -304,8 +308,12 @@ function grantTrick(defId: string) {
             <CommonAppIcon
               kind="beacon"
               size="sm"
+              hover-scale
               :visual="b.visual"
+              :name="b.name"
+              :description="b.description"
               :item-tag="selectedBeaconTag === 'none' ? undefined : selectedBeaconTag"
+              suppress-floating-tooltip
             />
           </button>
         </div>
@@ -325,7 +333,11 @@ function grantTrick(defId: string) {
             <CommonAppIcon
               kind="trick"
               size="sm"
+              hover-scale
               :visual="t.visual"
+              :name="t.name"
+              :description="t.description"
+              suppress-floating-tooltip
             />
           </button>
         </div>
