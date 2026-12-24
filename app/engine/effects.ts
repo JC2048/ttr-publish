@@ -1,5 +1,6 @@
 import type { SetDefinition } from '../data/sets'
 import type { GameConfig } from './config'
+import { getDevCheats } from './devCheats'
 import { getBeaconDef, getBossRuleDef, getCharmDef, getTileDef, pieceUpgradeRegistry, type BeaconDef, type TrickDef } from './factories'
 import { pickRandom, rollChance } from './rng'
 import type {
@@ -151,15 +152,18 @@ export function getSellValueForTrick(def: TrickDef | undefined): number {
 }
 
 export function canSellCharm(item: OwnedItemState): boolean {
+  if (getDevCheats().disableEverlasting) return true
   return item.charmTag !== 'everlasting'
 }
 
 export function canDestroyCharm(item: OwnedItemState): boolean {
+  if (getDevCheats().disableEverlasting) return true
   return item.charmTag !== 'everlasting'
 }
 
 export function canSellOrMoveBeacon(item: OwnedItemState): boolean {
-  return item.beaconTag !== 'anchoring'
+  if (getDevCheats().unlockBeaconLockingInCombat) return true
+  return item.beaconTag !== 'anchoring' && !item.locked
 }
 
 export function getSellValueForCharm(item: OwnedItemState, config: GameConfig): number {
@@ -232,6 +236,7 @@ export function rollFragileBeaconBreak(
   rngState: RngState,
   events: GameEvent[]
 ): boolean {
+  if (getDevCheats().disableBeaconShattering) return false
   const bItem = state.beacons[lineId]
   if (!bItem || bItem.beaconTag !== 'fragile') return false
   if (rollChance(1, 5, state, rngState, { isHazard: true })) {

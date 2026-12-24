@@ -202,6 +202,7 @@ export interface CharmDef {
   cost: number
   copyable: boolean
   blacklistedForCopy?: boolean
+  allowDuplicates?: boolean
   enablesTorus?: boolean
   enablesBentPrism?: boolean
   enablesDoubleAgent?: boolean

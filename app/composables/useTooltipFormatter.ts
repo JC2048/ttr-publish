@@ -54,7 +54,14 @@ export function resolveChanceDisplay(
   }
 
   const lower = (sourceHint ?? '').toLowerCase()
-  const isHazard = ctx.isHazard ?? (lower.includes('shatter') || lower.includes('break') || lower.includes('hazard'))
+  const isHazard = ctx.isHazard ?? (
+    lower.includes('hazardous')
+    || lower.includes('chance to shatter')
+    || lower.includes('chance to break')
+    || lower.includes('chance to burn up')
+    || lower.includes('hazard')
+    || (!lower.includes('chance to ') && !lower.includes('chance for ') && (lower.includes('shatter') || lower.includes('break')))
+  )
 
   let effNum = baseNum
   if (ctx.loadedDieCount > 0) effNum *= Math.pow(2, ctx.loadedDieCount)
@@ -67,7 +74,7 @@ export function resolveChanceDisplay(
   const finalProb = (!isHazard && ctx.hasGuidingStar) ? (1 - Math.pow(1 - singleProb, 2)) : singleProb
   const modified = Math.abs(finalProb - baseProb) > 1e-6
 
-  const cappedNum = Math.min(den, effNum)
+  const cappedNum = Math.min(den, Math.max(0, effNum))
   const label = (!isHazard && ctx.hasGuidingStar && effNum < den && modified)
     ? `${cappedNum} / ${den}★`
     : `${modified ? cappedNum : baseNum} / ${den}`
@@ -77,15 +84,27 @@ export function resolveChanceDisplay(
 function getActiveChanceContext(): ChanceModifierContext | null {
   try {
     const runStore = useRunStore()
-    const combat = runStore.run?.combat
-    if (!combat) return null
-    const loadedDieCount = combat.charms.filter(c => c.defId === 'loaded_die' && isCharmActive(combat, c.uid)).length
-    const hasWeightedCoin = combat.charms.some(c => c.defId === 'weighted_coin' && isCharmActive(combat, c.uid))
-    const hasGuidingStar = Object.values(combat.beacons).some(b => b?.defId === 'guiding_star')
+    const run = runStore.run
+    if (!run) return null
+    const combat = run.combat
+    if (combat) {
+      const loadedDieCount = combat.charms.filter(c => c.defId === 'loaded_die' && isCharmActive(combat, c.uid)).length
+      const hasWeightedCoin = combat.charms.some(c => c.defId === 'weighted_coin' && isCharmActive(combat, c.uid))
+      const hasGuidingStar = Object.values(combat.beacons).some(b => b?.defId === 'guiding_star')
+      return {
+        loadedDieCount,
+        hasWeightedCoin,
+        weightedCoinPity: combat.weightedCoinPity ?? 0,
+        hasGuidingStar
+      }
+    }
+    const loadedDieCount = run.charms.filter(c => c.defId === 'loaded_die' && !c.locked).length
+    const hasWeightedCoin = run.charms.some(c => c.defId === 'weighted_coin' && !c.locked)
+    const hasGuidingStar = Object.values(run.beacons).some(b => b?.defId === 'guiding_star')
     return {
       loadedDieCount,
       hasWeightedCoin,
-      weightedCoinPity: combat.weightedCoinPity ?? 0,
+      weightedCoinPity: 0,
       hasGuidingStar
     }
   } catch {
@@ -204,10 +223,14 @@ export function parseSemanticTooltip(
     const tone = match[1] as SemanticTone
     const rawText = match[2] ?? ''
     if (tone === 'chance') {
-      if (typeof activeLevel === 'number' && pushLevelSplitSegments(segments, rawText, tone, activeLevel)) {
+      const isRatio = CHANCE_RATIO_PATTERN.test(rawText.trim())
+      const isFixed = isRatio && /\bfixed\s+$/.test(input.slice(0, match.index).toLowerCase())
+      if (!isRatio && typeof activeLevel === 'number' && pushLevelSplitSegments(segments, rawText, tone, activeLevel)) {
         // Rendered with active level step highlighted
       } else {
-        const resolved = resolveChanceDisplay(rawText, ctx, input)
+        const resolved = isFixed
+          ? resolveChanceDisplay(rawText, null, input)
+          : resolveChanceDisplay(rawText, ctx, input)
         segments.push({
           text: resolved.text,
           className: resolved.modified

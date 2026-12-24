@@ -147,6 +147,14 @@ export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: Mater
       description: `Permanent stats: ${bonuses.join(' · ')}.`
     })
   }
+  if (piece.isVanishing) {
+    sections.push({
+      title: 'Vanishing',
+      tag: 'Keyword',
+      headerClass: 'text-np-usugaki',
+      description: 'Permanently removed on clear, Wipe, or round end instead of returning to your Discard Pile.'
+    })
+  }
 
   return {
     name: parts.length > 0 ? parts.join(' ') : 'Plain X',

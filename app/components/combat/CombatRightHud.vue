@@ -39,8 +39,8 @@ const chargeBaseCap = computed(() => combat.value ? getBaseChargeCap(combat.valu
 const chargeMaxCap = computed(() => combat.value ? getMaxChargeCap(combat.value, runStore.effectiveConfig) : chargeBaseCap.value)
 const chargePercent = computed(() => Math.max(0, Math.min(100, (chargeValue.value / Math.max(1, chargeBaseCap.value)) * 100)))
 const isOvercharged = computed(() => chargeValue.value > chargeBaseCap.value)
-const next3 = computed(() =>
-  combat.value ? predictNextActors(combat.value, 3) : (['player', 'player', 'enemy'] as const)
+const next5 = computed(() =>
+  combat.value ? predictNextActors(combat.value, 5) : (['player', 'player', 'enemy', 'player', 'player'] as const)
 )
 
 interface StatusBadge {
@@ -357,18 +357,17 @@ onBeforeUnmount(() => {
     <!-- Action Order Queue -->
     <div class="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-1.5 text-[10px] font-bold">
       <span class="text-slate-500 tracking-wider mr-0.5">NEXT</span>
-      <template v-for="(actor, idx) in next3" :key="idx">
-        <span
-          :ref="(el) => { if (idx === 0) firstBadgeRef = (el as HTMLElement | null) }"
-          class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black"
-          :class="actor === 'player'
-            ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-            : 'bg-red-500/20 border-red-500 text-red-300'"
-        >
-          {{ actor === 'player' ? 'P' : 'E' }}
-        </span>
-        <span v-if="idx < next3.length - 1" class="text-slate-600">→</span>
-      </template>
+      <span
+        v-for="(actor, idx) in next5"
+        :key="idx"
+        :ref="(el) => { if (idx === 0) firstBadgeRef = (el as HTMLElement | null) }"
+        class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black"
+        :class="actor === 'player'
+          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+          : 'bg-red-500/20 border-red-500 text-red-300'"
+      >
+        {{ actor === 'player' ? 'P' : 'E' }}
+      </span>
     </div>
 
     <!-- Last Score Receipt & Skip (when playing) -->

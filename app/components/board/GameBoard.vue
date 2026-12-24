@@ -20,6 +20,7 @@ import {
 } from "~/composables/usePolygonShape";
 import {
   areBeaconTagsMergeCompatible,
+  canSellOrMoveBeacon,
   computeAllFocalTiles,
   getBeaconLevel,
   getBeaconStepsToNextLevel,
@@ -627,7 +628,7 @@ const activeSellBeaconLine = computed<LineId | null>(() => {
   const line = interaction.draggingBeaconLine.value ?? selectedBeaconLine.value;
   if (!line) return null;
   const b = activeBeacons.value[line];
-  if (!b || b.locked || b.beaconTag === "anchoring") return null;
+  if (!b || !canSellOrMoveBeacon(b)) return null;
   return line;
 });
 
@@ -650,8 +651,7 @@ function onBeaconClick(lineId: LineId) {
   if (
     !b ||
     !runStore.canSellBeacons ||
-    b.locked ||
-    b.beaconTag === "anchoring"
+    !canSellOrMoveBeacon(b)
   ) {
     selectedBeaconLine.value = null;
     return;
@@ -662,7 +662,7 @@ function onBeaconClick(lineId: LineId) {
 
 function canDragBeacon(lineId: LineId): boolean {
   const b = activeBeacons.value[lineId];
-  if (!b || b.locked || b.beaconTag === "anchoring") return false;
+  if (!b || !canSellOrMoveBeacon(b)) return false;
   return runStore.canSwapBeacons || runStore.canSellBeacons;
 }
 
@@ -1256,7 +1256,7 @@ onBeforeUnmount(() => {
             v-if="grid[rIdx * 3 + cIdx - 1]"
             class="placed-piece-wrap relative z-10"
             :class="[
-              grid[rIdx * 3 + cIdx - 1]!.isVanishing ? 'opacity-50' : '',
+              grid[rIdx * 3 + cIdx - 1]!.isVanishing ? 'opacity-35' : '',
               getMirrorGlowClass((rIdx * 3 + cIdx - 1) as CellIndex),
             ]"
           >

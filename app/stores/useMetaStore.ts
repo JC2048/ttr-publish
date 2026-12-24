@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { BEACONS } from '~/data/beacons'
 import { BOSS_RULES } from '~/data/bosses'
@@ -10,6 +10,7 @@ import { SET_ORDER } from '~/data/sets'
 import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
+import { syncDevCheats } from '~/engine/devCheats'
 import { getPieceUpgrade } from '~/engine/factories'
 import { LINE_ORDER, type GridKeyLayout, type RunState, type SetId } from '~/engine/types'
 
@@ -78,6 +79,9 @@ export interface TestingFlags {
   unlockAllCompendiumEntries: boolean
   unlockAllDifficultyTiers: boolean
   unlockAllSetsForPlaytest: boolean
+  unlockBeaconLockingInCombat: boolean
+  disableBeaconShattering: boolean
+  disableEverlasting: boolean
 }
 
 type LegacyMetaSaveData = MetaSaveData & {
@@ -157,7 +161,10 @@ function createDefaultTestingFlags(): TestingFlags {
   return {
     unlockAllCompendiumEntries: false,
     unlockAllDifficultyTiers: false,
-    unlockAllSetsForPlaytest: false
+    unlockAllSetsForPlaytest: false,
+    unlockBeaconLockingInCombat: false,
+    disableBeaconShattering: false,
+    disableEverlasting: false
   }
 }
 
@@ -265,6 +272,13 @@ export const useMetaStore = defineStore('meta', () => {
     mergeDefaults: true
   })
 
+  // Ensure localStorage key "ttr_dev_mode" exists with default "0"
+  if (typeof window !== 'undefined' && window.localStorage.getItem('ttr_dev_mode') === null) {
+    window.localStorage.setItem('ttr_dev_mode', '0')
+  }
+  const devModeRaw = useStorage<string>('ttr_dev_mode', '0')
+  const devModeEnabled = computed(() => devModeRaw.value === '1')
+
   // One-time lightweight migration from legacy ttr_meta_v1 if present
   if (typeof window !== 'undefined') {
     const legacyRaw = window.localStorage.getItem('ttr_meta_v1')
@@ -307,6 +321,42 @@ export const useMetaStore = defineStore('meta', () => {
   if (typeof testing.value.unlockAllSetsForPlaytest !== 'boolean') {
     testing.value.unlockAllSetsForPlaytest = false
   }
+  if (typeof testing.value.unlockBeaconLockingInCombat !== 'boolean') {
+    testing.value.unlockBeaconLockingInCombat = false
+  }
+  if (typeof testing.value.disableBeaconShattering !== 'boolean') {
+    testing.value.disableBeaconShattering = false
+  }
+  if (typeof testing.value.disableEverlasting !== 'boolean') {
+    testing.value.disableEverlasting = false
+  }
+
+  const effectiveUnlockAllCompendium = computed(() =>
+    devModeEnabled.value && testing.value.unlockAllCompendiumEntries
+  )
+  const effectiveUnlockAllDifficultyTiers = computed(() =>
+    devModeEnabled.value && testing.value.unlockAllDifficultyTiers
+  )
+  const effectiveUnlockAllSets = computed(() =>
+    devModeEnabled.value && testing.value.unlockAllSetsForPlaytest
+  )
+  const effectiveUnlockBeaconLockingInCombat = computed(() =>
+    devModeEnabled.value && testing.value.unlockBeaconLockingInCombat
+  )
+  const effectiveDisableBeaconShattering = computed(() =>
+    devModeEnabled.value && testing.value.disableBeaconShattering
+  )
+  const effectiveDisableEverlasting = computed(() =>
+    devModeEnabled.value && testing.value.disableEverlasting
+  )
+
+  watch(
+    [devModeEnabled, testing],
+    () => {
+      syncDevCheats(devModeEnabled.value, testing.value)
+    },
+    { deep: true, immediate: true }
+  )
 
   function touchSaveUpdatedAt() {
     meta.value.lastUpdatedAt = new Date().toISOString()
@@ -346,14 +396,26 @@ export const useMetaStore = defineStore('meta', () => {
     testing.value.unlockAllCompendiumEntries = enabled
   }
 
+  function setUnlockBeaconLockingInCombat(enabled: boolean) {
+    testing.value.unlockBeaconLockingInCombat = enabled
+  }
+
+  function setDisableBeaconShattering(enabled: boolean) {
+    testing.value.disableBeaconShattering = enabled
+  }
+
+  function setDisableEverlasting(enabled: boolean) {
+    testing.value.disableEverlasting = enabled
+  }
+
   function isTierUnlocked(tier: number, setId: SetId = 'standard'): boolean {
-    if (testing.value.unlockAllDifficultyTiers) return true
+    if (effectiveUnlockAllDifficultyTiers.value) return true
     if (tier <= 6) return tier <= meta.value.highestUnlockedTier
     return (meta.value.setHighestTierCleared[setId] ?? -1) >= tier - 1
   }
 
   function isSetUnlocked(setId: SetId): boolean {
-    if (testing.value.unlockAllSetsForPlaytest) return true
+    if (effectiveUnlockAllSets.value) return true
     return meta.value.unlockedSets.includes(setId)
   }
 
@@ -363,7 +425,7 @@ export const useMetaStore = defineStore('meta', () => {
   }
 
   function isCompendiumEntryUnlocked(category: CompendiumCategory, id: string): boolean {
-    if (testing.value.unlockAllCompendiumEntries) return true
+    if (effectiveUnlockAllCompendium.value) return true
     const list = meta.value.compendium.unlocked[category]
     return Array.isArray(list) && list.includes(id)
   }
@@ -504,6 +566,14 @@ export const useMetaStore = defineStore('meta', () => {
   return {
     meta,
     testing,
+    devModeRaw,
+    devModeEnabled,
+    effectiveUnlockAllCompendium,
+    effectiveUnlockAllDifficultyTiers,
+    effectiveUnlockAllSets,
+    effectiveUnlockBeaconLockingInCombat,
+    effectiveDisableBeaconShattering,
+    effectiveDisableEverlasting,
     compendiumCompletionPct,
     setPlaybackSpeed,
     setGridKeyLayout,
@@ -512,6 +582,9 @@ export const useMetaStore = defineStore('meta', () => {
     setUnlockAllDifficultyTiers,
     setUnlockAllSetsForPlaytest,
     setUnlockAllCompendiumEntries,
+    setUnlockBeaconLockingInCombat,
+    setDisableBeaconShattering,
+    setDisableEverlasting,
     isTierUnlocked,
     isSetUnlocked,
     getSetHighestTierCleared,

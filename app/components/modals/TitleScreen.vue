@@ -11,6 +11,7 @@ import { useRunStore } from '~/stores/useRunStore'
 
 const emit = defineEmits<{
   (e: 'open-options'): void
+  (e: 'open-cheat-panel'): void
 }>()
 
 const runStore = useRunStore()
@@ -397,7 +398,7 @@ const otherStatRows = computed(() => {
 })
 
 const unlockedTierCount = computed(() => {
-  if (metaStore.testing.unlockAllDifficultyTiers) return DIFFICULTY_TIERS.length
+  if (metaStore.effectiveUnlockAllDifficultyTiers) return DIFFICULTY_TIERS.length
   let count = 0
   for (const t of DIFFICULTY_TIERS) {
     if (metaStore.isTierUnlocked(t.tier, runStore.selectedSetId)) count += 1
@@ -570,6 +571,10 @@ onBeforeUnmount(() => {
           >
             Compendium
           </UButton>
+          <ModalsDevModeBadgeMenu
+            size="md"
+            @open-cheat-panel="emit('open-cheat-panel')"
+          />
           <UButton
             size="md"
             color="secondary"
@@ -614,7 +619,7 @@ onBeforeUnmount(() => {
                 Difficulty (Cumulative)
               </span>
               <span class="text-xs font-bold text-np-yamabuki tabular-nums">
-                {{ metaStore.testing.unlockAllDifficultyTiers ? 'All 13 (Playtest)' : `${unlockedTierCount} / 13 Unlocked` }}
+                {{ metaStore.effectiveUnlockAllDifficultyTiers ? 'All 13 (Playtest)' : `${unlockedTierCount} / 13 Unlocked` }}
               </span>
             </div>
 

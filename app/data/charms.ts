@@ -231,6 +231,7 @@ export const CHARMS = [
     cost: 6,
     copyable: false,
     blacklistedForCopy: true,
+    allowDuplicates: true,
     visual: {
       icon: "i-material-symbols-casino",
     },

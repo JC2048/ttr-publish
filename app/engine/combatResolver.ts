@@ -1,4 +1,5 @@
 import { advanceToNextActor, getEffectiveSpeeds, predictNextActors } from './actionGauge'
+import { getDevCheats } from './devCheats'
 import {
   BASE_ROUND_HP,
   ROUND_AI_DEPTH,
@@ -1951,40 +1952,52 @@ export function reorderCharms(run: RunState, fromIndex: number, toIndex: number)
 }
 
 /**
- * Swap Beacons STRICTLY in SHOP or ROUND_PREP (locked during COMBAT).
+ * Swap Beacons STRICTLY in SHOP or ROUND_PREP (locked during COMBAT unless dev cheat unlocks it).
  */
 export function swapBeacons(run: RunState, fromLine: LineId, toLine: LineId): EngineActionResult {
-  if (run.phase !== 'SHOP' && run.phase !== 'ROUND_PREP') {
+  const unlockCombat = getDevCheats().unlockBeaconLockingInCombat
+  const inCombat = run.phase === 'COMBAT' && Boolean(run.combat)
+  if (run.phase !== 'SHOP' && run.phase !== 'ROUND_PREP' && !(unlockCombat && inCombat)) {
     return { ok: false, error: 'Beacons are locked during combat', events: [] }
   }
   if (fromLine === toLine) return { ok: true, events: [] }
-  const a = run.beacons[fromLine]
-  const b = run.beacons[toLine]
-  if (a?.beaconTag === 'anchoring' || b?.beaconTag === 'anchoring') {
-    return { ok: false, error: 'Anchoring Beacon cannot be moved', events: [] }
+  const activeBeacons = inCombat ? run.combat!.beacons : run.beacons
+  const a = activeBeacons[fromLine]
+  const b = activeBeacons[toLine]
+  if (!unlockCombat) {
+    if (a?.beaconTag === 'anchoring' || b?.beaconTag === 'anchoring') {
+      return { ok: false, error: 'Anchoring Beacon cannot be moved', events: [] }
+    }
+    if (a?.locked || b?.locked) {
+      return { ok: false, error: 'Locked beacon cannot be moved', events: [] }
+    }
   }
-  if (a?.locked || b?.locked) {
-    return { ok: false, error: 'Locked beacon cannot be moved', events: [] }
+  activeBeacons[fromLine] = b
+  activeBeacons[toLine] = a
+  if (inCombat) {
+    run.beacons[fromLine] = b
+    run.beacons[toLine] = a
   }
-  run.beacons[fromLine] = b
-  run.beacons[toLine] = a
   return { ok: true, events: [] }
 }
 
 /**
  * Merge a dragged Beacon into another matching non-max Beacon on the board.
- * Strictly in SHOP or ROUND_PREP (locked during COMBAT).
+ * Strictly in SHOP or ROUND_PREP (locked during COMBAT unless dev cheat unlocks it).
  * Contributes all copies invested in the source Beacon and inherits compatible tags.
  */
 export function mergeBeacons(run: RunState, fromLine: LineId, toLine: LineId): EngineActionResult {
-  if (run.phase !== 'SHOP' && run.phase !== 'ROUND_PREP') {
+  const unlockCombat = getDevCheats().unlockBeaconLockingInCombat
+  const inCombat = run.phase === 'COMBAT' && Boolean(run.combat)
+  if (run.phase !== 'SHOP' && run.phase !== 'ROUND_PREP' && !(unlockCombat && inCombat)) {
     return { ok: false, error: 'Beacons are locked during combat', events: [] }
   }
   if (fromLine === toLine) return { ok: false, error: 'Cannot merge a Beacon into itself', events: [] }
-  const src = run.beacons[fromLine]
-  const dst = run.beacons[toLine]
+  const activeBeacons = inCombat ? run.combat!.beacons : run.beacons
+  const src = activeBeacons[fromLine]
+  const dst = activeBeacons[toLine]
   if (!src || !dst) return { ok: false, error: 'Both Beacon slots must be occupied', events: [] }
-  if (src.beaconTag === 'anchoring' || src.locked) {
+  if (!unlockCombat && (src.beaconTag === 'anchoring' || src.locked)) {
     return { ok: false, error: 'Anchoring Beacon cannot be moved', events: [] }
   }
   if (src.defId !== dst.defId) {
@@ -2015,7 +2028,11 @@ export function mergeBeacons(run: RunState, fromLine: LineId, toLine: LineId): E
       dst.runtime[key] = Math.max(sVal, dVal)
     }
   }
-  run.beacons[fromLine] = null
+  activeBeacons[fromLine] = null
+  if (inCombat) {
+    run.beacons[fromLine] = null
+    run.beacons[toLine] = dst
+  }
   return { ok: true, events: [] }
 }
 

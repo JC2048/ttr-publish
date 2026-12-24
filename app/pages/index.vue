@@ -21,6 +21,7 @@ const { digitToCell } = useGridKeyMap()
 const bagOpen = ref(false)
 const runInfoOpen = ref(false)
 const optionsOpen = ref(false)
+const cheatPanelOpen = ref(false)
 const enemyHpBarRef = ref<HTMLElement | null>(null)
 const coinsBoxRef = ref<HTMLElement | null>(null)
 const combatFadeWrapRef = ref<HTMLElement | null>(null)
@@ -114,7 +115,8 @@ function onKeyDown(ev: KeyboardEvent) {
   if (!run) return
 
   if (ev.key === 'Escape') {
-    if (optionsOpen.value) optionsOpen.value = false
+    if (cheatPanelOpen.value) cheatPanelOpen.value = false
+    else if (optionsOpen.value) optionsOpen.value = false
     else if (runInfoOpen.value) runInfoOpen.value = false
     else if (bagOpen.value) bagOpen.value = false
     else {
@@ -124,7 +126,7 @@ function onKeyDown(ev: KeyboardEvent) {
     return
   }
 
-  if (optionsOpen.value || runInfoOpen.value || bagOpen.value) return
+  if (cheatPanelOpen.value || optionsOpen.value || runInfoOpen.value || bagOpen.value) return
 
   if (ev.key === ' ') {
     if (run.phase === 'ROUND_PREP') {
@@ -214,15 +216,21 @@ onBeforeUnmount(() => {
         <span :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'font-bold text-red-400' : 'text-slate-100'">{{ statusPhaseLabel }}</span>
       </div>
 
-      <UButton
-        size="xs"
-        color="neutral"
-        variant="soft"
-        icon="i-material-symbols-settings"
-        class="pointer-events-auto ttr-bloom-btn ttr-bloom-neutral"
-        aria-label="Options"
-        @click="optionsOpen = true"
-      />
+      <div class="pointer-events-auto flex items-center gap-2">
+        <ModalsDevModeBadgeMenu
+          size="xs"
+          @open-cheat-panel="cheatPanelOpen = true"
+        />
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="soft"
+          icon="i-material-symbols-settings"
+          class="ttr-bloom-btn ttr-bloom-neutral"
+          aria-label="Options"
+          @click="optionsOpen = true"
+        />
+      </div>
     </div>
 
     <Transition name="ttr-screen" mode="out-in">
@@ -230,6 +238,7 @@ onBeforeUnmount(() => {
       <div v-if="activeScreenKey === 'title'" key="title" class="h-full w-full flex flex-col min-h-0">
         <ModalsTitleScreen
           @open-options="optionsOpen = true"
+          @open-cheat-panel="cheatPanelOpen = true"
         />
       </div>
 
@@ -350,6 +359,7 @@ onBeforeUnmount(() => {
     <ModalsBagDrawer v-model:open="bagOpen" />
     <ModalsRunInfoModal v-model:open="runInfoOpen" />
     <ModalsOptionsModal v-model:open="optionsOpen" />
+    <ModalsDevCheatPanelModal v-model:open="cheatPanelOpen" />
     </div>
   </div>
 </template>

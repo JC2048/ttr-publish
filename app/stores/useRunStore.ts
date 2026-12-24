@@ -4,15 +4,26 @@ import { useLocalStorage } from '@vueuse/core'
 import '~/data'
 import {
   discardAllHand as engineDiscardAllHand,
+  finishCombatDefeat,
+  finishCombatVictory,
   placePlayerPiece,
   reorderCharms as engineReorderCharms,
   resolveAiTurn,
+  resolveBoardWipe,
   mergeBeacons as engineMergeBeacons,
   swapBeacons as engineSwapBeacons,
   useTrick as engineUseTrick
 } from '~/engine/combatResolver'
 import { getEffectiveConfig } from '~/engine/config'
-import { calculateWipePreview, getVolatileTrayCap } from '~/engine/effects'
+import {
+  addBeaconUpgradeStep,
+  calculateWipePreview,
+  createPieceInstance,
+  createUid,
+  createVolatilePiece,
+  getVolatileTrayCap,
+  isBeaconMaxed
+} from '~/engine/effects'
 import {
   buyAndOpenPack,
   buyShopOffer,
@@ -36,16 +47,23 @@ import {
   isStableCheckpointPhase,
   startEndlessFromVictory
 } from '~/engine/stateMachine'
-import { getBeaconDef, getCharmDef } from '~/engine/factories'
+import { getBeaconDef, getCharmDef, getTrickDef } from '~/engine/factories'
 import {
   LINE_ORDER,
+  type BeaconTag,
   type CellIndex,
+  type CharmTag,
   type CombatState,
+  type EngravingId,
+  type GameEvent,
   type LineId,
+  type MaterialId,
+  type OwnedItemState,
   type PieceInstance,
   type RunState,
   type SetId,
   type TrickTargetPayload,
+  type VolatileId,
   type WipePreview
 } from '~/engine/types'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
@@ -97,7 +115,15 @@ export const useRunStore = defineStore('run', () => {
   })
 
   const canSwapBeacons = computed(() => {
-    return run.value?.phase === 'SHOP' || run.value?.phase === 'ROUND_PREP'
+    if (run.value?.phase === 'SHOP' || run.value?.phase === 'ROUND_PREP') return true
+    if (
+      metaStore.effectiveUnlockBeaconLockingInCombat
+      && run.value?.phase === 'COMBAT'
+      && run.value?.combat?.subPhase === 'PLAYER_INPUT'
+    ) {
+      return true
+    }
+    return false
   })
 
   const canSellBeacons = computed(() => {
@@ -652,6 +678,391 @@ export const useRunStore = defineStore('run', () => {
     else checkpointIfStable()
   }
 
+  // ── Dev Mode Cheat Actions ──────────────────────────────────────────────────
+
+  interface DevActionResult {
+    ok: boolean
+    message: string
+  }
+
+  interface DevPieceConfig {
+    isVolatile: boolean
+    baseValue: number
+    bonusBase: number
+    bonusMult: number
+    jadeMult: number
+    wanderingBase: number
+    material?: MaterialId
+    engraving?: EngravingId
+    volatileTrait?: VolatileId
+    isAnchor?: boolean
+    isVanishing?: boolean
+  }
+
+  function requireDevRun(): { ok: true; run: RunState } | { ok: false; message: string } {
+    if (!metaStore.devModeEnabled) return { ok: false, message: 'Dev mode is disabled' }
+    if (!run.value) return { ok: false, message: 'No active run' }
+    return { ok: true, run: run.value }
+  }
+
+  function devInsertExtraTurn(count = 1): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const n = Math.max(1, Math.floor(count))
+    combat.queuedPlayerTurns += n
+    return { ok: true, message: `Queued +${n} extra turn${n > 1 ? 's' : ''} (total: ${combat.queuedPlayerTurns})` }
+  }
+
+  function devSetPlayerBaseSpeed(speed: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.max(10, Math.round(speed))
+    combat.playerBaseSpeed = val
+    return { ok: true, message: `Player base speed set to ${val}` }
+  }
+
+  function devSetEnemyBaseSpeed(speed: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.max(1, Math.round(speed))
+    combat.enemyBaseSpeed = val
+    return { ok: true, message: `Boss base speed set to ${val}` }
+  }
+
+  function devDealDamageToBoss(amount: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const dmg = Math.max(1, Math.round(amount))
+    combat.enemyHp = Math.max(0, combat.enemyHp - dmg)
+    playbackStore.displayedEnemyHp = combat.enemyHp
+    if (combat.enemyHp <= 0) {
+      const events: GameEvent[] = []
+      finishCombatVictory(check.run, combat, events, 'Dev cheat lethal damage')
+      checkpointIfStable()
+      return { ok: true, message: `Dealt ${dmg} damage — Boss defeated!` }
+    }
+    return { ok: true, message: `Dealt ${dmg} damage to Boss (${combat.enemyHp} HP left)` }
+  }
+
+  function devDealDamageToPlayer(amount: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const dmg = Math.max(1, Math.round(amount))
+    const combat = check.run.combat
+    if (check.run.phase === 'COMBAT' && combat) {
+      combat.playerHp = Math.max(0, combat.playerHp - dmg)
+      check.run.playerHp = combat.playerHp
+      playbackStore.displayPlayerHp = combat.playerHp
+      if (combat.playerHp <= 0) {
+        const events: GameEvent[] = []
+        finishCombatDefeat(check.run, combat, events, 'Dev cheat lethal damage')
+        checkpointIfStable()
+        return { ok: true, message: `Dealt ${dmg} damage — Player defeated` }
+      }
+      return { ok: true, message: `Dealt ${dmg} damage to Player (${combat.playerHp} HP left)` }
+    }
+    check.run.playerHp = Math.max(1, check.run.playerHp - dmg)
+    checkpointIfStable()
+    return { ok: true, message: `Dealt ${dmg} damage to Player (${check.run.playerHp} HP left)` }
+  }
+
+  function devSetCoins(amount: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const val = Math.round(amount)
+    check.run.coins = val
+    if (check.run.combat) check.run.combat.coins = val
+    playbackStore.displayCoins = val
+    checkpointIfStable()
+    return { ok: true, message: `Coins set to $${val}` }
+  }
+
+  function devAddCoins(delta: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const current = check.run.combat ? check.run.combat.coins : check.run.coins
+    return devSetCoins(current + Math.round(delta))
+  }
+
+  function devSetPlayerHp(hp: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const maxHp = check.run.combat?.playerMaxHp ?? check.run.playerMaxHp
+    const val = Math.max(1, Math.min(maxHp, Math.round(hp)))
+    check.run.playerHp = val
+    if (check.run.combat) {
+      check.run.combat.playerHp = val
+      playbackStore.displayPlayerHp = val
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Player HP set to ${val}/${maxHp}` }
+  }
+
+  function devSetAegis(stacks: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.max(0, Math.round(stacks))
+    combat.aegisStacks = val
+    playbackStore.displayAegis = val
+    return { ok: true, message: `Aegis set to ${val}` }
+  }
+
+  function devSetCharge(charge: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.max(0, Math.round(charge))
+    combat.charge = val
+    return { ok: true, message: `Charge set to ${val}` }
+  }
+
+  function devSkipToRoundClear(): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    combat.enemyHp = 0
+    playbackStore.displayedEnemyHp = 0
+    const events: GameEvent[] = []
+    finishCombatVictory(check.run, combat, events, 'Dev skip to round clear')
+    checkpointIfStable()
+    return { ok: true, message: `Cleared Round ${check.run.round}` }
+  }
+
+  function devSkipToShop(): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    if (check.run.phase === 'SHOP') return { ok: true, message: 'Already in Shop' }
+    if (check.run.phase === 'COMBAT' && check.run.combat) {
+      check.run.combat.enemyHp = 0
+      playbackStore.displayedEnemyHp = 0
+      const events: GameEvent[] = []
+      finishCombatVictory(check.run, check.run.combat, events, 'Dev skip to shop')
+    }
+    if (check.run.phase === 'ROUND_CLEAR') {
+      const res = completeRoundClear(check.run)
+      if (!res.ok) return { ok: false, message: res.error ?? 'Failed to enter shop' }
+      checkpointIfStable()
+      return { ok: true, message: `Entered Shop (R${check.run.round})` }
+    }
+    if (check.run.phase === 'ROUND_PREP') {
+      check.run.shop = generateShop(check.run)
+      check.run.phase = 'SHOP'
+      checkpointIfStable()
+      return { ok: true, message: `Entered Shop (R${check.run.round})` }
+    }
+    return { ok: false, message: `Cannot skip to shop from ${check.run.phase}` }
+  }
+
+  function devClearBoard(): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    for (let i = 0; i < 9; i++) {
+      const p = combat.grid[i]
+      if (p && p.owner === 'player' && !p.isVolatile && !p.isVanishing) {
+        combat.discardPile.push(p)
+      }
+      combat.grid[i] = null
+    }
+    return { ok: true, message: 'Cleared all pieces from the board' }
+  }
+
+  async function devTriggerBoardWipe(): Promise<DevActionResult> {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const res = resolveBoardWipe(check.run, 'player')
+    if (!res.ok) return { ok: false, message: res.error ?? 'Board wipe failed' }
+    playbackStore.displayedEnemyHp = combat.enemyHp
+    if (res.events.length > 0) {
+      await playbackStore.enqueue(res.events)
+    }
+    checkpointIfStable()
+    return { ok: true, message: 'Triggered Board Wipe' }
+  }
+
+  function devGrantCharm(defId: string, opts?: { charmTag?: CharmTag }): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const def = getCharmDef(defId)
+    if (!def) return { ok: false, message: `Unknown charm: ${defId}` }
+    const cfg = getEffectiveConfig(check.run.difficultyTier, check.run.setId)
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const list = inCombat ? check.run.combat!.charms : check.run.charms
+    if (list.length >= cfg.charmCap) {
+      return { ok: false, message: `Charm slots full (${list.length}/${cfg.charmCap})` }
+    }
+    const item: OwnedItemState = {
+      uid: createUid(check.run, 'chm'),
+      defId: def.id,
+      ...(opts?.charmTag ? { charmTag: opts.charmTag } : {}),
+      runtime: {}
+    }
+    list.push(item)
+    if (inCombat) check.run.charms = [...list]
+    checkpointIfStable()
+    return { ok: true, message: `Granted Charm: ${def.name}` }
+  }
+
+  function devGrantTrick(defId: string): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const def = getTrickDef(defId)
+    if (!def) return { ok: false, message: `Unknown trick: ${defId}` }
+    const cfg = getEffectiveConfig(check.run.difficultyTier, check.run.setId)
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const list = inCombat ? check.run.combat!.tricks : check.run.tricks
+    if (list.length >= cfg.trickCap) {
+      return { ok: false, message: `Trick slots full (${list.length}/${cfg.trickCap})` }
+    }
+    const item: OwnedItemState = {
+      uid: createUid(check.run, 'trk'),
+      defId: def.id,
+      runtime: {}
+    }
+    list.push(item)
+    if (inCombat) check.run.tricks = [...list]
+    checkpointIfStable()
+    return { ok: true, message: `Granted Trick: ${def.name}` }
+  }
+
+  function devGrantBeacon(
+    defId: string,
+    opts?: { beaconTag?: BeaconTag; level?: number; targetLine?: LineId | 'auto' }
+  ): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const def = getBeaconDef(defId)
+    if (!def) return { ok: false, message: `Unknown beacon: ${defId}` }
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const activeBeacons = inCombat ? check.run.combat!.beacons : check.run.beacons
+
+    let lineId: LineId | null = null
+    if (!opts?.targetLine || opts.targetLine === 'auto') {
+      lineId = LINE_ORDER.find(l => !activeBeacons[l]) ?? null
+      if (!lineId) return { ok: false, message: 'All 8 Beacon lines are occupied' }
+    } else {
+      lineId = opts.targetLine
+      const existing = activeBeacons[lineId]
+      if (existing) {
+        if (existing.defId === def.id && !isBeaconMaxed(existing, def)) {
+          addBeaconUpgradeStep(existing, def)
+          if (inCombat) check.run.beacons[lineId] = existing
+          checkpointIfStable()
+          return { ok: true, message: `Upgraded ${def.name} on ${lineId} (Lv ${existing.level ?? 1})` }
+        }
+        return { ok: false, message: `Line ${lineId} is already occupied` }
+      }
+    }
+
+    const level = Math.max(1, Math.min(3, Math.round(opts?.level ?? 1)))
+    const item: OwnedItemState = {
+      uid: createUid(check.run, 'bcn'),
+      defId: def.id,
+      level,
+      upgradeProgress: 0,
+      ...(opts?.beaconTag ? { beaconTag: opts.beaconTag } : {}),
+      runtime: {}
+    }
+    activeBeacons[lineId] = item
+    if (inCombat) check.run.beacons[lineId] = item
+    checkpointIfStable()
+    return { ok: true, message: `Installed ${def.name} (Lv ${level}) on ${lineId}` }
+  }
+
+  function applyPieceConfig(target: PieceInstance, cfg: DevPieceConfig): void {
+    target.baseValue = Math.max(0, Math.round(cfg.baseValue))
+    target.bonusBase = Math.round(cfg.bonusBase)
+    target.bonusMult = Number(cfg.bonusMult.toFixed(2))
+    target.jadeMult = cfg.jadeMult > 0 ? Number(cfg.jadeMult.toFixed(2)) : 0
+    target.wanderingBase = cfg.wanderingBase > 0 ? Math.round(cfg.wanderingBase) : 0
+    target.material = cfg.material || undefined
+    target.engraving = cfg.engraving || undefined
+    target.volatileTrait = cfg.isVolatile ? (cfg.volatileTrait || undefined) : undefined
+    target.isVolatile = cfg.isVolatile ? true : undefined
+    target.isAnchor = cfg.isAnchor ? true : undefined
+    target.isVanishing = cfg.isVanishing ? true : undefined
+  }
+
+  function devAddPieceToBag(cfg: DevPieceConfig): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const piece = createPieceInstance({
+      uid: createUid(check.run, 'piece'),
+      owner: 'player',
+      baseValue: Math.max(0, Math.round(cfg.baseValue)),
+      material: cfg.material,
+      engraving: cfg.engraving,
+      isAnchor: cfg.isAnchor
+    })
+    applyPieceConfig(piece, { ...cfg, isVolatile: false })
+    check.run.permanentBag.push(piece)
+    if (check.run.phase === 'COMBAT' && check.run.combat) {
+      check.run.combat.drawPile.push(JSON.parse(JSON.stringify(piece)) as PieceInstance)
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Added piece (Base ${piece.baseValue}) to Bag` }
+  }
+
+  function devAddVolatileToTray(cfg: DevPieceConfig): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    if (!cfg.volatileTrait) {
+      return { ok: false, message: 'Select a Volatile trait first' }
+    }
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const tray = inCombat ? check.run.combat!.volatileTray : check.run.volatileTray
+    const cap = trayCap.value
+    if (tray.length >= cap) {
+      return { ok: false, message: `Volatile Tray full (${tray.length}/${cap})` }
+    }
+    const piece = createPieceInstance({
+      uid: createUid(check.run, 'vpiece'),
+      owner: 'player',
+      baseValue: Math.max(0, Math.round(cfg.baseValue)),
+      isVolatile: true,
+      material: cfg.material,
+      engraving: cfg.engraving,
+      volatileTrait: cfg.volatileTrait
+    })
+    applyPieceConfig(piece, { ...cfg, isVolatile: true })
+    tray.push(piece)
+    if (inCombat) {
+      check.run.volatileTray = [...tray]
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Added Volatile (${cfg.volatileTrait}) to Tray` }
+  }
+
+  function devUpdateHandPiece(handIndex: number, cfg: DevPieceConfig): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const piece = combat.hand[handIndex]
+    if (!piece) return { ok: false, message: `Hand slot ${handIndex + 1} is empty` }
+    applyPieceConfig(piece, { ...cfg, isVolatile: false })
+    const bagPiece = check.run.permanentBag.find(p => p.uid === piece.uid)
+    if (bagPiece) {
+      applyPieceConfig(bagPiece, { ...cfg, isVolatile: false })
+    }
+    return { ok: true, message: `Updated Hand Slot #${handIndex + 1}` }
+  }
+
   return {
     run,
     savedRun,
@@ -693,6 +1104,26 @@ export const useRunStore = defineStore('run', () => {
     shopSell,
     sellBeaconAt,
     shopNextRound,
-    continueEndless
+    continueEndless,
+    devInsertExtraTurn,
+    devSetPlayerBaseSpeed,
+    devSetEnemyBaseSpeed,
+    devDealDamageToBoss,
+    devDealDamageToPlayer,
+    devSetCoins,
+    devAddCoins,
+    devSetPlayerHp,
+    devSetAegis,
+    devSetCharge,
+    devSkipToRoundClear,
+    devSkipToShop,
+    devClearBoard,
+    devTriggerBoardWipe,
+    devGrantCharm,
+    devGrantTrick,
+    devGrantBeacon,
+    devAddPieceToBag,
+    devAddVolatileToTray,
+    devUpdateHandPiece
   }
 })

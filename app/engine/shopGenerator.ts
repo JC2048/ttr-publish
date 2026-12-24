@@ -1,5 +1,6 @@
 import { getSetDef } from '../data/sets'
 import { getEffectiveConfig, type GameConfig } from './config'
+import { getDevCheats } from './devCheats'
 import {
   addBeaconUpgradeStep,
   areBeaconTagsMergeCompatible,
@@ -56,14 +57,15 @@ import {
  * V5 Rule 6A: Single-roll mutually exclusive difficulty tag distribution (25% per active tag).
  */
 export function rollCharmTag(run: RunState, config: GameConfig): CharmTag | undefined {
-  if (!config.everlastingEnabled && !config.rentalEnabled) return undefined
+  const everlastingEnabled = config.everlastingEnabled && !getDevCheats().disableEverlasting
+  if (!everlastingEnabled && !config.rentalEnabled) return undefined
   const r = nextFloat(run.rngState)
-  if (config.everlastingEnabled && config.rentalEnabled) {
+  if (everlastingEnabled && config.rentalEnabled) {
     if (r < 0.25) return 'everlasting'
     if (r < 0.5) return 'rental'
     return undefined
   }
-  if (config.everlastingEnabled && r < 0.25) return 'everlasting'
+  if (everlastingEnabled && r < 0.25) return 'everlasting'
   if (config.rentalEnabled && r < 0.25) return 'rental'
   return undefined
 }
@@ -184,7 +186,7 @@ function pickOfferForKind(
     const ownedIds = new Set(run.charms.map(c => c.defId))
     const setExcluded = new Set(getSetDef(run.setId).excludedCharmIds ?? [])
     const all = Array.from(charmRegistry.values()).filter(d =>
-      !ownedIds.has(d.id)
+      (!ownedIds.has(d.id) || Boolean(d.allowDuplicates))
       && !excludedCharmIds?.has(d.id)
       && !setExcluded.has(d.id)
     )
@@ -581,7 +583,7 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     const ownedIds = new Set(run.charms.map(c => c.defId))
     const setExcluded = new Set(getSetDef(run.setId).excludedCharmIds ?? [])
     const unowned = Array.from(charmRegistry.values()).filter(d =>
-      !ownedIds.has(d.id)
+      (!ownedIds.has(d.id) || Boolean(d.allowDuplicates))
       && !setExcluded.has(d.id)
     )
     if (unowned.length === 0) {

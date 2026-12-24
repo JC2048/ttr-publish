@@ -21,8 +21,8 @@ const enemyGauge = computed(() => Math.round(playbackStore.displayEnemyGauge ?? 
 const speeds = computed(() =>
   combat.value ? getEffectiveSpeeds(combat.value) : { playerSpeed: 100, enemySpeed: 50 }
 )
-const next3 = computed(() =>
-  combat.value ? predictNextActors(combat.value, 3) : (['player', 'player', 'enemy'] as const)
+const next5 = computed(() =>
+  combat.value ? predictNextActors(combat.value, 5) : (['player', 'player', 'enemy', 'player', 'player'] as const)
 )
 
 function animateBars() {
@@ -124,21 +124,20 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Compact NEXT 3 Queue Pill -->
+    <!-- Compact NEXT 5 Queue Pill -->
     <div class="shrink-0 flex items-center gap-1.5 rounded-full bg-slate-900 border border-slate-800 px-3 py-1 text-[10px] font-bold">
       <span class="text-slate-500 tracking-wider mr-0.5">NEXT</span>
-      <template v-for="(actor, idx) in next3" :key="idx">
-        <span
-          :ref="(el) => { if (idx === 0) firstBadgeRef = (el as HTMLElement | null) }"
-          class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black"
-          :class="actor === 'player'
-            ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-            : 'bg-red-500/20 border-red-500 text-red-300'"
-        >
-          {{ actor === 'player' ? 'P' : 'E' }}
-        </span>
-        <span v-if="idx < next3.length - 1" class="text-slate-600">→</span>
-      </template>
+      <span
+        v-for="(actor, idx) in next5"
+        :key="idx"
+        :ref="(el) => { if (idx === 0) firstBadgeRef = (el as HTMLElement | null) }"
+        class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black"
+        :class="actor === 'player'
+          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+          : 'bg-red-500/20 border-red-500 text-red-300'"
+      >
+        {{ actor === 'player' ? 'P' : 'E' }}
+      </span>
     </div>
   </div>
 </template>

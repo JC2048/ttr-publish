@@ -2,7 +2,7 @@ import { tryNegateBossSealCrackLock } from "../engine/effects";
 import { defineBossRule } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
 
-// 12 Minor Bosses (non-multiples of 6) + 6 Major Bosses (multiples of 6).
+// 12 Minor Bosses (non-multiples of 12) + 6 Major Bosses (multiples of 12).
 export const BOSS_RULES = [
   // =========================================================================
   // MINOR BOSSES (12)
@@ -125,7 +125,8 @@ export const BOSS_RULES = [
     id: "censor",
     name: "Censor",
     bossClass: "minor",
-    description: "You can only trigger {count:1} line per piece placement and cannot fork.",
+    description:
+      "You can only trigger {count:1} line per piece placement and cannot fork.",
     suppressesForkBonus: true,
     visual: {
       icon: "i-material-symbols-block",
@@ -203,7 +204,7 @@ export const BOSS_RULES = [
   }),
 
   // =========================================================================
-  // MAJOR BOSSES (6 — Multiples of 6: R6, R12, R18, ...)
+  // MAJOR BOSSES (6 — Multiples of 12: R12, R24, R36, ...)
   // =========================================================================
   defineBossRule({
     id: "fracture",

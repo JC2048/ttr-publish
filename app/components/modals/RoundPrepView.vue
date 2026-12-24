@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { getRoundSpec } from '~/engine/combatResolver'
 import { getBossRuleDef } from '~/engine/factories'
-import { useTooltipFormatter } from '~/composables/useTooltipFormatter'
 import { useRunStore } from '~/stores/useRunStore'
 
 const emit = defineEmits<{
@@ -11,7 +10,6 @@ const emit = defineEmits<{
 }>()
 
 const runStore = useRunStore()
-const { parseSemanticTooltip } = useTooltipFormatter()
 
 const round = computed(() => runStore.run?.round ?? 1)
 const spec = computed(() => getRoundSpec(round.value))
@@ -38,11 +36,7 @@ const bossDef = computed(() => getBossRuleDef(runStore.run?.bossSchedule[round.v
           v-if="bossDef"
           class="mt-2 inline-block rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-1 text-xs text-red-200 max-w-md"
         >
-          <span
-            v-for="(seg, idx) in parseSemanticTooltip(bossDef.description)"
-            :key="idx"
-            :class="seg.className"
-          >{{ seg.text }}</span>
+          <CommonSemanticText :text="bossDef.description" />
         </div>
       </div>
 

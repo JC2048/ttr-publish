@@ -178,9 +178,15 @@ export const BEACONS = [
     onScoreLine(ctx, item, level) {
       const m =
         typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      const allMat = ctx.pieces.every((p) => Boolean(getEffectiveMaterial(p.piece)));
+      const allMat = ctx.pieces.every((p) =>
+        Boolean(getEffectiveMaterial(p.piece)),
+      );
       const allEng = ctx.pieces.every((p) => Boolean(p.piece.engraving));
-      if (!ctx.state.fatigueActive && ctx.pieces.length === 3 && (allMat || allEng)) {
+      if (
+        !ctx.state.fatigueActive &&
+        ctx.pieces.length === 3 &&
+        (allMat || allEng)
+      ) {
         const gain = pickLevelValue([1, 1.5, 2, 2.5], level);
         item.runtime.bonusMult = Number((m + gain).toFixed(2));
         ctx.events.push({
@@ -235,7 +241,7 @@ export const BEACONS = [
     },
   }),
 
-  // --- Vanguard (5 — Base) ---
+  // --- Vanguard (6 — Base; Vesper Beacon listed at end) ---
   defineBeacon({
     id: "power_beam",
     name: "Power Beam",
@@ -762,7 +768,7 @@ export const BEACONS = [
     },
   }),
 
-  // --- Voltaic (5 — Charge; Lv 1 / Lv 2, Lv 3 via Crowning) ---
+  // --- Voltaic (4 — Charge; Lv 1 / Lv 2, Lv 3 via Crowning) ---
   defineBeacon({
     id: "dynamo_beam",
     name: "Dynamo Beam",
@@ -784,7 +790,9 @@ export const BEACONS = [
       const cap = pickLevelValue([1, 2, 3, 4], level);
       const key = `dynamo_beam_${item.uid}_s${ctx.state.scoringSessions}`;
       withPerRoundCap(ctx.state, key, cap, () => {
-        gainCharge(ctx.state, ctx.config, 1, ctx.events, "Dynamo Beam", { run: ctx.run });
+        gainCharge(ctx.state, ctx.config, 1, ctx.events, "Dynamo Beam", {
+          run: ctx.run,
+        });
       });
     },
   }),
@@ -863,7 +871,8 @@ export const BEACONS = [
       iconColorClass: "text-np-usugaki",
     },
     onScorePiece(ctx, lineId, item, level) {
-      if (!getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["copper"])) return;
+      if (!getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["copper"]))
+        return;
       const cap = pickLevelValue([2, 3, 4], level);
       const key = `arc_spire_${item.uid}_${lineId}_s${ctx.state.scoringSessions}`;
       withPerRoundCap(ctx.state, key, cap, () => {
