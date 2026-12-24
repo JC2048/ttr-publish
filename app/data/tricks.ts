@@ -186,7 +186,7 @@ const UTILITY_TRICKS = [
       return { ok: true }
     },
     executeInShop(run) {
-      const config = getEffectiveConfig(run.difficultyTier)
+      const config = getEffectiveConfig(run.difficultyTier, run.setId)
       const cap = getVolatileTrayCap({ charms: run.charms }, config)
       for (let i = 0; i < 2; i++) {
         if (run.volatileTray.length >= cap) break
@@ -398,7 +398,7 @@ const UTILITY_TRICKS = [
       if (removed) {
         run.permanentBag = run.permanentBag.filter(p => p.uid !== removed.uid)
       }
-      const handSize = getEffectiveConfig(run.difficultyTier).handSize
+      const handSize = getEffectiveConfig(run.difficultyTier, run.setId).handSize
       const inHand = new Set(run.shop.previewHand.map(p => p.uid))
       for (const piece of run.permanentBag) {
         if (run.shop.previewHand.length >= handSize) break
@@ -492,7 +492,7 @@ const UTILITY_TRICKS = [
     },
     canUse(run) {
       if (!run.combat) return { ok: false, reason: 'Combat only' }
-      const maxStacks = getEffectiveConfig(run.difficultyTier).aegisMaxStacks ?? 2
+      const maxStacks = getEffectiveConfig(run.difficultyTier, run.setId).aegisMaxStacks ?? 2
       if (run.combat.aegisStacks >= maxStacks) return { ok: false, reason: 'Already at max Aegis' }
       return { ok: true }
     },

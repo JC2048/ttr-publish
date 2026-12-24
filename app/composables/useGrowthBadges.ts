@@ -66,3 +66,27 @@ export function getItemGrowthBadges(item: OwnedItemState | null | undefined): Gr
 
   return badges
 }
+
+/**
+ * Stacking base/mult badges for a Tile (permanent bonusBase/bonusMult, plus
+ * Capacitor Tile's round-scoped roundBase stack).
+ */
+export function getTileGrowthBadges(item: OwnedItemState | null | undefined): GrowthBadgeSegment[] {
+  if (!item?.runtime) return []
+  const r = item.runtime
+  const badges: GrowthBadgeSegment[] = []
+
+  const bonusBase = typeof r.bonusBase === 'number' ? r.bonusBase : 0
+  const roundBase = item.defId === 'capacitor_tile' && typeof r.roundBase === 'number' ? r.roundBase : 0
+  const totalBase = bonusBase + roundBase
+  if (totalBase > 0) {
+    badges.push({ kind: 'base', label: formatGrowthNumber(totalBase) })
+  }
+
+  const bonusMult = typeof r.bonusMult === 'number' ? r.bonusMult : 0
+  if (bonusMult > 0) {
+    badges.push({ kind: 'mult', label: formatGrowthNumber(bonusMult) })
+  }
+
+  return badges
+}

@@ -44,6 +44,7 @@ import {
   type LineId,
   type PieceInstance,
   type RunState,
+  type SetId,
   type TrickTargetPayload,
   type WipePreview
 } from '~/engine/types'
@@ -68,6 +69,7 @@ export const useRunStore = defineStore('run', () => {
   const run = ref<RunState | null>(null)
   const lastError = ref<string | null>(null)
   const selectedDifficultyTier = ref<number>(0)
+  const selectedSetId = ref<SetId>('standard')
   const sceneTransition = ref<'none' | 'to_combat' | 'to_shop'>('none')
 
   const metaStore = useMetaStore()
@@ -77,7 +79,10 @@ export const useRunStore = defineStore('run', () => {
   const hasSavedRun = computed(() => savedRun.value !== null && savedRun.value.version === 1)
 
   const effectiveConfig = computed(() => {
-    return getEffectiveConfig(run.value?.difficultyTier ?? selectedDifficultyTier.value)
+    return getEffectiveConfig(
+      run.value?.difficultyTier ?? selectedDifficultyTier.value,
+      run.value?.setId ?? selectedSetId.value
+    )
   })
 
   const trayCap = computed(() => {
@@ -136,6 +141,7 @@ export const useRunStore = defineStore('run', () => {
       loaded.chaoticGridKeyMap = [1, 2, 3, 4, 5, 6, 7, 8, 9]
     }
     if (typeof loaded.difficultyTier !== 'number') loaded.difficultyTier = 0
+    if (!loaded.setId) loaded.setId = 'standard'
     if (typeof loaded.totalTurns !== 'number') loaded.totalTurns = 0
     if (typeof loaded.biggestFork !== 'number') loaded.biggestFork = 0
     if (typeof loaded.mostCoinsHeld !== 'number') loaded.mostCoinsHeld = loaded.coins ?? 0
@@ -148,7 +154,8 @@ export const useRunStore = defineStore('run', () => {
     if (loaded.solarDialLineId === undefined) loaded.solarDialLineId = null
     if (typeof loaded.solarDialTurns !== 'number') loaded.solarDialTurns = 0
     if (loaded.combat) {
-      const cfg = getEffectiveConfig(loaded.difficultyTier)
+      if (!loaded.combat.setId) loaded.combat.setId = loaded.setId
+      const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
       while (loaded.combat.hand.length < cfg.handSize) loaded.combat.hand.push(null)
       if (typeof loaded.combat.difficultyTier !== 'number') loaded.combat.difficultyTier = loaded.difficultyTier
       if (typeof loaded.combat.chronophageStacks !== 'number') loaded.combat.chronophageStacks = 0
@@ -161,10 +168,10 @@ export const useRunStore = defineStore('run', () => {
       if (loaded.shop.pendingBeaconDefId === undefined) loaded.shop.pendingBeaconDefId = null
       if (loaded.shop.pendingBeaconTag === undefined) loaded.shop.pendingBeaconTag = null
       if (!Array.isArray(loaded.shop.previewHand)) {
-        loaded.shop.previewHand = loaded.permanentBag.slice(0, getEffectiveConfig(loaded.difficultyTier).handSize)
+        loaded.shop.previewHand = loaded.permanentBag.slice(0, getEffectiveConfig(loaded.difficultyTier, loaded.setId).handSize)
       }
     }
-    const cfg = getEffectiveConfig(loaded.difficultyTier)
+    const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
     if (loaded.phase === 'RUN_VICTORY' && !loaded.isEndless && loaded.round < cfg.totalRounds) {
       loaded.phase = 'SHOP'
       loaded.victoryRecorded = false
@@ -175,11 +182,27 @@ export const useRunStore = defineStore('run', () => {
     return loaded
   }
 
+  function selectSet(setId: SetId) {
+    selectedSetId.value = setId
+    if (!metaStore.isTierUnlocked(selectedDifficultyTier.value, setId)) {
+      let highest = 0
+      for (let t = 12; t >= 0; t--) {
+        if (metaStore.isTierUnlocked(t, setId)) {
+          highest = t
+          break
+        }
+      }
+      selectedDifficultyTier.value = highest
+    }
+  }
+
   async function startNewRun(seed?: number) {
-    const tier = metaStore.isTierUnlocked(selectedDifficultyTier.value) ? selectedDifficultyTier.value : 0
+    const setId: SetId = metaStore.isSetUnlocked(selectedSetId.value) ? selectedSetId.value : 'standard'
+    selectedSetId.value = setId
+    const tier = metaStore.isTierUnlocked(selectedDifficultyTier.value, setId) ? selectedDifficultyTier.value : 0
     selectedDifficultyTier.value = tier
     const chosenSeed = seed ?? ((Date.now() ^ 0x5f3759df) >>> 0)
-    const fresh = createNewRun(chosenSeed, tier)
+    const fresh = createNewRun(chosenSeed, tier, setId)
     run.value = fresh
     metaStore.recordRunStart()
     playbackStore.clearCombatFeed()
@@ -634,6 +657,8 @@ export const useRunStore = defineStore('run', () => {
     savedRun,
     hasSavedRun,
     selectedDifficultyTier,
+    selectedSetId,
+    selectSet,
     lastError,
     sceneTransition,
     effectiveConfig,

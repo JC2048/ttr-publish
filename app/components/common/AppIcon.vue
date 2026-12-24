@@ -10,8 +10,10 @@ import {
 import type { GrowthBadgeSegment } from '~/composables/useGrowthBadges'
 import { ITEM_TAG_META, type DetailIconKind, type ItemTag } from '~/composables/useItemDisplay'
 import type { TooltipSection } from '~/composables/usePieceTooltip'
+import { getSetDef } from '~/data/sets'
+import { useRunStore } from '~/stores/useRunStore'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
-import type { VisualToken } from '~/engine/types'
+import type { SetPieceShape, VisualToken } from '~/engine/types'
 
 export type AppIconKind = DetailIconKind
 export type { ItemTag }
@@ -25,6 +27,7 @@ const props = withDefaults(defineProps<{
   liveValue?: string
   growthBadges?: GrowthBadgeSegment[]
   kind?: AppIconKind
+  pieceShape?: SetPieceShape
   size?: 'xs' | 'sm' | 'md' | 'lg'
   selected?: boolean
   volatile?: boolean
@@ -82,6 +85,7 @@ const effectiveKind = computed<AppIconKind>(() => {
   return 'charm'
 })
 
+const runStore = useRunStore()
 const rootRef = ref<HTMLElement | null>(null)
 const buttonRef = ref<HTMLElement | null>(null)
 const tooltipRef = ref<HTMLElement | null>(null)
@@ -125,25 +129,65 @@ const isPolygonKind = computed(() =>
   effectiveKind.value === 'tile' || effectiveKind.value === 'beacon' || effectiveKind.value === 'charm'
 )
 
+const isPieceKind = computed(() =>
+  effectiveKind.value === 'piece' || effectiveKind.value === 'volatile'
+)
+
+const activePieceShape = computed<SetPieceShape>(() => {
+  if (props.pieceShape) return props.pieceShape
+  const setId = runStore.run?.setId
+  return setId ? getSetDef(setId).pieceShape : 'circle'
+})
+
+const isSvgPieceShape = computed(() =>
+  isPieceKind.value && (activePieceShape.value === 'octagon' || activePieceShape.value === 'reuleaux_triangle')
+)
+
+const isSvgSilhouette = computed(() => isPolygonKind.value || isSvgPieceShape.value)
+
+const showClockHands = computed(() =>
+  isPieceKind.value
+  && activePieceShape.value === 'clockface'
+  && props.visual.icon === 'i-material-symbols-close'
+)
+
 const polygonPoints = computed(() => {
   if (!isPolygonKind.value) return ''
   return POLYGON_POINTS[effectiveKind.value as PolygonShapeKind]
 })
 
 const polygonFill = computed(() =>
-  tailwindColorToCss(props.visual.bgClass, 'bg', 'var(--color-slate-900)')
+  tailwindColorToCss(props.visual.bgClass, 'bg', isPieceKind.value ? 'var(--color-slate-800)' : 'var(--color-slate-900)')
 )
 
 const polygonStroke = computed(() => {
   if (props.selected) return 'var(--color-sky-400)'
   if (props.activeGlow) return 'var(--color-amber-300)'
   if (props.locked) return 'var(--color-red-500)'
-  return tailwindColorToCss(props.visual.borderClass, 'border', 'var(--color-slate-500)')
+  if (activePieceShape.value === 'reuleaux_triangle' && isPieceKind.value && effectiveKind.value === 'piece') {
+    return 'none'
+  }
+  return tailwindColorToCss(props.visual.borderClass, 'border', isPieceKind.value ? 'var(--color-slate-300)' : 'var(--color-slate-500)')
 })
 
-const polygonDasharray = computed(() =>
-  isDashedBorder(props.visual.borderClass) ? '6 4' : undefined
-)
+const polygonDasharray = computed(() => {
+  if (activePieceShape.value === 'reuleaux_triangle' && isPieceKind.value) {
+    if (props.selected || props.activeGlow || props.locked) return undefined
+    return effectiveKind.value === 'volatile' ? '5 4' : undefined
+  }
+  if (isDashedBorder(props.visual.borderClass) || (isSvgPieceShape.value && effectiveKind.value === 'volatile')) {
+    return '6 4'
+  }
+  return undefined
+})
+
+const svgStrokeWidth = computed(() => {
+  if (activePieceShape.value === 'reuleaux_triangle' && isPieceKind.value) {
+    if (props.selected || props.activeGlow || props.locked) return 2.5
+    return effectiveKind.value === 'volatile' ? 2 : 0
+  }
+  return 2
+})
 
 const itemBloomColor = computed(() => {
   const border = tailwindColorToCss(props.visual.borderClass, 'border', '')
@@ -186,12 +230,22 @@ const hoverBloomStyle = computed<Record<string, string>>(() => {
 })
 
 const silhouetteClass = computed(() => {
-  if (isPolygonKind.value) return 'bg-transparent border-0'
+  if (isSvgSilhouette.value) return 'bg-transparent border-0'
+  if (isPieceKind.value) {
+    const dashed = effectiveKind.value === 'volatile' ? 'border-dashed' : 'border-solid'
+    switch (activePieceShape.value) {
+      case 'rounded_square':
+        return `rounded-xl border ${dashed}`
+      case 'clockface':
+        return `rounded-full border-2 ${dashed}`
+      case 'checker_square':
+        return `rounded-md border-2 ${dashed}`
+      case 'circle':
+      default:
+        return `rounded-full border-2 ${dashed}`
+    }
+  }
   switch (effectiveKind.value) {
-    case 'piece':
-      return 'rounded-full border-2 border-solid'
-    case 'volatile':
-      return 'rounded-full border-2 border-dashed'
     case 'trick':
       return 'rounded-md border-2'
     case 'pack':
@@ -308,8 +362,7 @@ onBeforeUnmount(() => {
       :class="[
         sizeClasses,
         disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer',
-        !isPolygonKind && locked ? 'opacity-65' : '',
-        isPolygonKind && locked ? 'opacity-65' : ''
+        locked ? 'opacity-65' : ''
       ]"
       @pointerenter="onPointerEnter"
       @pointerleave="onPointerLeave"
@@ -320,17 +373,17 @@ onBeforeUnmount(() => {
         class="pointer-events-none relative flex h-full w-full items-center justify-center transition-[transform,colors,opacity,box-shadow] duration-200 ease-out"
         :class="[
           silhouetteClass,
-          !isPolygonKind ? visual.bgClass : '',
-          !isPolygonKind ? visual.borderClass : '',
-          !isPolygonKind && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
-          !isPolygonKind && !selected && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
-          !isPolygonKind && hoverBloomActive ? 'brightness-110' : '',
-          isPolygonKind && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
-          isPolygonKind && selected && !(shouldEnlarge && isHovered) ? 'scale-105' : '',
-          !isPolygonKind && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
-          !isPolygonKind && locked ? 'ring-1 ring-red-500/70' : ''
+          !isSvgSilhouette ? visual.bgClass : '',
+          !isSvgSilhouette ? visual.borderClass : '',
+          !isSvgSilhouette && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
+          !isSvgSilhouette && !selected && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
+          !isSvgSilhouette && hoverBloomActive ? 'brightness-110' : '',
+          isSvgSilhouette && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
+          isSvgSilhouette && selected && !(shouldEnlarge && isHovered) ? 'scale-105' : '',
+          !isSvgSilhouette && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
+          !isSvgSilhouette && locked ? 'ring-1 ring-red-500/70' : ''
         ]"
-        :style="isPolygonKind ? polygonFilterStyle : hoverBloomStyle"
+        :style="isSvgSilhouette ? polygonFilterStyle : hoverBloomStyle"
       >
         <svg
           v-if="isPolygonKind"
@@ -350,14 +403,95 @@ onBeforeUnmount(() => {
             vector-effect="non-scaling-stroke"
           />
         </svg>
+        <!-- Gilded Set: Octagon SVG frame -->
+        <svg
+          v-else-if="isPieceKind && activePieceShape === 'octagon'"
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <polygon
+            class="ttr-svg-fade"
+            points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30"
+            :fill="polygonFill"
+            :stroke="polygonStroke"
+            stroke-width="2"
+            stroke-linejoin="round"
+            :stroke-dasharray="polygonDasharray"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        <!-- Alchemist Set: Reuleaux triangle SVG frame -->
+        <svg
+          v-else-if="isPieceKind && activePieceShape === 'reuleaux_triangle'"
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <path
+            class="ttr-svg-fade"
+            d="M 50 6 A 88 88 0 0 1 92 80 A 88 88 0 0 1 8 80 A 88 88 0 0 1 50 6 Z"
+            :fill="polygonFill"
+            :stroke="polygonStroke"
+            :stroke-width="svgStrokeWidth"
+            stroke-linejoin="round"
+            :stroke-dasharray="polygonDasharray"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        <!-- Artisan Set: Double thin inner border -->
+        <span
+          v-else-if="isPieceKind && activePieceShape === 'rounded_square'"
+          class="pointer-events-none absolute inset-[3px] rounded-[9px] border opacity-60"
+          :style="{ borderColor: polygonStroke }"
+          aria-hidden="true"
+        />
+        <!-- Mosaic Set: Subtle 3x3 checkerboard dimming overlay -->
+        <span
+          v-else-if="isPieceKind && activePieceShape === 'checker_square'"
+          class="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3 rounded-[4px] overflow-hidden opacity-15"
+          aria-hidden="true"
+        >
+          <span
+            v-for="n in 9"
+            :key="n"
+            :class="n % 2 === 1 ? 'bg-black' : 'bg-transparent'"
+          />
+        </span>
+        <!-- Clockwork Set: 12/3/6/9 dial ticks -->
+        <svg
+          v-if="isPieceKind && activePieceShape === 'clockface'"
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full opacity-75"
+          :class="visual.iconColorClass"
+          aria-hidden="true"
+        >
+          <line x1="50" y1="7" x2="50" y2="17" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+          <line x1="93" y1="50" x2="83" y2="50" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+          <line x1="50" y1="93" x2="50" y2="83" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+          <line x1="7" y1="50" x2="17" y2="50" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+        </svg>
+        <!-- Clockwork plain piece center: 10:10 clock hands (Engravings / Volatiles keep their normal icon) -->
+        <svg
+          v-if="!plainRect && showClockHands"
+          viewBox="0 0 100 100"
+          class="relative z-10 h-full w-full"
+          :class="visual.iconColorClass"
+          aria-hidden="true"
+        >
+          <line x1="50" y1="50" x2="31" y2="39" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" />
+          <line x1="50" y1="50" x2="73" y2="34" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" />
+          <circle cx="50" cy="50" r="4.5" fill="currentColor" />
+        </svg>
         <UIcon
-          v-if="!plainRect"
+          v-else-if="!plainRect"
           :name="visual.icon"
           class="relative z-10"
           :class="[
             iconSizeClass,
             visual.iconColorClass,
-            effectiveKind === 'charm' ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]' : ''
+            effectiveKind === 'charm' ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]' : '',
+            isPieceKind && activePieceShape === 'reuleaux_triangle' ? 'translate-y-[8%]' : ''
           ]"
         />
       </span>

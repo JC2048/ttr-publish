@@ -261,14 +261,14 @@ function makeBaseCtx(run: RunState, state: CombatState, events: GameEvent[]): Ho
   return {
     run,
     state,
-    config: getEffectiveConfig(run.difficultyTier),
+    config: getEffectiveConfig(run.difficultyTier, run.setId),
     rngState: run.rngState,
     events
   }
 }
 
 function checkFatigue(state: CombatState, run: RunState, events: GameEvent[]): void {
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   if (state.fatigueActive) return
   if (state.wipeCountThisFight >= config.fatigueWipeThreshold) {
     state.fatigueActive = true
@@ -284,7 +284,7 @@ export function finishCombatVictory(run: RunState, state: CombatState, events: G
   state.aegisStacks = 0
   const overkill = Math.max(0, -state.enemyHp)
   state.enemyHp = 0
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const spec = getRoundSpec(run.round, config)
   if (spec.isBoss && config.bossClearHeal > 0) {
     const prev = state.playerHp
@@ -357,7 +357,7 @@ export function finishCombatDefeat(run: RunState, state: CombatState, events: Ga
 }
 
 export function initCombat(run: RunState): EngineActionResult {
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const events: GameEvent[] = []
   const bossRuleId = run.bossSchedule[run.round] ?? null
   const bossDef = getBossRuleDef(bossRuleId)
@@ -365,6 +365,7 @@ export function initCombat(run: RunState): EngineActionResult {
   const aiDepth = getAiDepthForRun(run.round, run.difficultyTier)
 
   const state: CombatState = {
+    setId: run.setId,
     round: run.round,
     turn: 1,
     subPhase: 'COMBAT_INIT',
@@ -520,7 +521,7 @@ export function initCombat(run: RunState): EngineActionResult {
 }
 
 function dispatchNextActor(run: RunState, state: CombatState, events: GameEvent[]): void {
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
 
   if (state.queuedPlayerTurns > 0) {
     state.queuedPlayerTurns -= 1
@@ -617,7 +618,7 @@ function applyPlayerDamage(
 
   const notifyDamaged = (damageTaken: number) => {
     if (damageTaken <= 0) return
-    const cfg = getEffectiveConfig(state.difficultyTier)
+    const cfg = getEffectiveConfig(state.difficultyTier, state.setId)
     const dmgSnapshots = resolveCopySnapshots(state)
     const charmSnapshot = [...state.charms]
     for (let i = 0; i < charmSnapshot.length; i++) {
@@ -641,7 +642,7 @@ function applyPlayerDamage(
       dmg = finalDmg
       // Apply Grounding Rod below before deducting HP
       if (dmg > 0) {
-        const cfg = getEffectiveConfig(state.difficultyTier)
+        const cfg = getEffectiveConfig(state.difficultyTier, state.setId)
         for (const charm of state.charms) {
           if (dmg <= 0) break
           if (charm.defId !== 'grounding_rod' || !isCharmActive(state, charm.uid)) continue
@@ -669,7 +670,7 @@ function applyPlayerDamage(
   }
 
   if (dmg > 0) {
-    const cfg = getEffectiveConfig(state.difficultyTier)
+    const cfg = getEffectiveConfig(state.difficultyTier, state.setId)
     for (const charm of state.charms) {
       if (dmg <= 0) break
       if (charm.defId !== 'grounding_rod' || !isCharmActive(state, charm.uid)) continue
@@ -696,7 +697,7 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
   const state = run.combat
   if (!state) return { ok: false, error: 'No active combat', events: [] }
   const events: GameEvent[] = []
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
 
   state.subPhase = 'RESOLVING_WIPE'
   const preview = calculateWipePreview(state, config)
@@ -876,7 +877,7 @@ export function placePlayerPiece(
   }
 
   const events: GameEvent[] = []
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   let piece: PieceInstance | undefined
   let handSlotIdx = -1
 
@@ -917,8 +918,12 @@ export function placePlayerPiece(
 
   events.push({ type: 'PIECE_PLACED', owner: 'player', cell: targetCell, pieceUid: piece.uid })
 
-  // Auto-draw 1 replacement into the exact vacated slot if placed from Hand
-  if (source === 'hand') {
+  // Defer refilling the vacated Hand slot until after scoring so "in hand" triggers
+  // only count pieces remaining in Hand during scoring (not the replacement draw).
+  let handRefilled = source !== 'hand'
+  const refillPlacedHandSlot = () => {
+    if (handRefilled) return
+    handRefilled = true
     drawOnePiece(state, run, events, handSlotIdx)
   }
 
@@ -1562,6 +1567,7 @@ export function placePlayerPiece(
   // Line Detection (ALWAYS BEFORE WIPE)
   const completedLines = detectPlayerLines(state)
   if (completedLines.length === 0) {
+    refillPlacedHandSlot()
     if (rewindRequested) {
       applyBoardRewind()
     }
@@ -1619,6 +1625,7 @@ export function placePlayerPiece(
     includeEnemyOs: false
   })
   if (ended) return { ok: true, events }
+  refillPlacedHandSlot()
 
   if (rewindRequested) {
     applyBoardRewind()
@@ -1683,7 +1690,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   }
 
   const events: GameEvent[] = []
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   state.subPhase = 'RESOLVING_AI_ACTION'
 
   const blockedCells: CellIndex[] = [...state.sealedCells, ...state.crackedCells]
@@ -1894,7 +1901,7 @@ export function discardAllHand(run: RunState): EngineActionResult {
     return { ok: false, error: 'No Discard All remaining this round', events: [] }
   }
 
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const events: GameEvent[] = []
   state.discardsRemaining -= 1
 

@@ -9,6 +9,7 @@ import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import {
   getItemGrowthBadges,
   getPieceGrowthBadges,
+  getTileGrowthBadges,
 } from "~/composables/useGrowthBadges";
 import { useGridKeyMap } from "~/composables/useGridKeyMap";
 import { useHoverInspector } from "~/composables/useHoverInspector";
@@ -408,6 +409,36 @@ function getTileMeta(cell: CellIndex) {
   const def = getTileDef(item.defId);
   if (!def) return null;
   return { item, def };
+}
+
+function getTileGrowth(cell: CellIndex) {
+  const meta = getTileMeta(cell);
+  return meta ? getTileGrowthBadges(meta.item) : [];
+}
+
+function isTileDormant(cell: CellIndex): boolean {
+  const combat = runStore.run?.combat;
+  if (!combat) return false;
+  const meta = getTileMeta(cell);
+  if (!meta?.def.isDormant) return false;
+  return meta.def.isDormant(meta.item, combat);
+}
+
+function isTileCellDimmed(cell: CellIndex): boolean {
+  if (!isTileDormant(cell)) return false;
+  if (props.tileInstallMode) return false;
+  if (isCellHighlighted(cell) || isCellBlocked(cell)) return false;
+  if (cellQuickCompareGlow(cell)) return false;
+  if (interaction.trickSelectedCells.value.includes(cell)) return false;
+  if (
+    props.mode === "combat" &&
+    !grid.value[cell] &&
+    activeSelectedPieceObj.value &&
+    interaction.hoveredCell.value === cell
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function getTileIcon(cell: CellIndex): string {
@@ -1100,7 +1131,12 @@ onBeforeUnmount(() => {
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+            class="pointer-events-none absolute inset-0 h-full w-full overflow-visible transition-[opacity,filter] duration-200"
+            :class="
+              isTileCellDimmed((rIdx * 3 + cIdx - 1) as CellIndex)
+                ? 'opacity-45 grayscale'
+                : ''
+            "
             aria-hidden="true"
           >
             <polygon
@@ -1168,38 +1204,41 @@ onBeforeUnmount(() => {
             <UIcon
               v-if="!grid[rIdx * 3 + cIdx - 1]"
               :name="getTileIcon((rIdx * 3 + cIdx - 1) as CellIndex)"
-              class="relative z-10 text-3xl opacity-55 pointer-events-none"
-              :class="
+              class="relative z-10 text-3xl pointer-events-none transition-[opacity,filter] duration-200"
+              :class="[
                 getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.def.visual
-                  .iconColorClass
-              "
+                  .iconColorClass,
+                isTileDormant((rIdx * 3 + cIdx - 1) as CellIndex)
+                  ? 'opacity-20 grayscale'
+                  : 'opacity-55',
+              ]"
             />
             <span
-              v-if="
-                !grid[rIdx * 3 + cIdx - 1] &&
-                getTileMeta(
-                  (rIdx * 3 + cIdx - 1) as CellIndex,
-                )!.def.getLiveBadge?.(
-                  getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.item,
-                )
-              "
-              class="pointer-events-none absolute bottom-1.5 right-1.5 z-20 px-1 py-0 text-[10px] font-bold leading-tight rounded bg-slate-950/95 border border-slate-700"
-              :class="
-                getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.def.visual
-                  .badgeColorClass ?? 'text-sky-400'
-              "
+              v-if="getTileGrowth((rIdx * 3 + cIdx - 1) as CellIndex).length > 0"
+              class="pointer-events-none absolute -top-1 -right-1 z-20 inline-flex items-stretch gap-px overflow-hidden rounded-full shadow-md"
             >
-              {{
-                getTileMeta(
-                  (rIdx * 3 + cIdx - 1) as CellIndex,
-                )!.def.getLiveBadge?.(
-                  getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)!.item,
-                )
-              }}
+              <span
+                v-for="seg in getTileGrowth((rIdx * 3 + cIdx - 1) as CellIndex)"
+                :key="seg.kind"
+                class="px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums"
+                :class="
+                  seg.kind === 'base'
+                    ? 'bg-sky-500'
+                    : seg.kind === 'mult'
+                      ? 'bg-rose-500'
+                      : 'bg-red-800'
+                "
+                >{{ seg.label }}</span
+              >
             </span>
             <div
-              v-else-if="grid[rIdx * 3 + cIdx - 1]"
-              class="pointer-events-none absolute bottom-1.5 right-1.5 z-20 flex items-center justify-center h-5 w-5 rounded bg-slate-950/90 border border-slate-700"
+              v-if="grid[rIdx * 3 + cIdx - 1]"
+              class="pointer-events-none absolute bottom-1.5 right-1.5 z-20 flex items-center justify-center h-5 w-5 rounded bg-slate-950/90 border border-slate-700 transition-[opacity,filter] duration-200"
+              :class="
+                isTileDormant((rIdx * 3 + cIdx - 1) as CellIndex)
+                  ? 'opacity-40 grayscale'
+                  : ''
+              "
             >
               <UIcon
                 :name="getTileIcon((rIdx * 3 + cIdx - 1) as CellIndex)"
@@ -1224,6 +1263,11 @@ onBeforeUnmount(() => {
             <CommonAppIcon
               :kind="
                 grid[rIdx * 3 + cIdx - 1]!.isVolatile ? 'volatile' : 'piece'
+              "
+              :piece-shape="
+                grid[rIdx * 3 + cIdx - 1]!.owner === 'enemy'
+                  ? 'circle'
+                  : undefined
               "
               :visual="
                 getPieceMeta(
@@ -1299,6 +1343,7 @@ onBeforeUnmount(() => {
           >
             <CommonAppIcon
               :kind="ex.piece.isVolatile ? 'volatile' : 'piece'"
+              :piece-shape="ex.piece.owner === 'enemy' ? 'circle' : undefined"
               :visual="getPieceMeta(ex.piece).visual"
               :name="getPieceMeta(ex.piece).name"
               :growth-badges="getPieceGrowthBadges(ex.piece)"

@@ -6,11 +6,12 @@ import { BOSS_RULES } from '~/data/bosses'
 import { CHARMS } from '~/data/charms'
 import { ENGRAVINGS } from '~/data/engravings'
 import { MATERIALS } from '~/data/materials'
+import { SET_ORDER } from '~/data/sets'
 import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
 import { getPieceUpgrade } from '~/engine/factories'
-import { LINE_ORDER, type GridKeyLayout, type RunState } from '~/engine/types'
+import { LINE_ORDER, type GridKeyLayout, type RunState, type SetId } from '~/engine/types'
 
 export type PlaybackSpeed = '1x' | '2x' | '4x'
 
@@ -63,6 +64,8 @@ export interface CompendiumSave {
 
 export interface MetaSaveData {
   highestUnlockedTier: number
+  unlockedSets: SetId[]
+  setHighestTierCleared: Record<string, number>
   playbackSpeed: PlaybackSpeed
   muted: boolean
   gridKeyLayout: GridKeyLayout
@@ -74,10 +77,12 @@ export interface MetaSaveData {
 export interface TestingFlags {
   unlockAllCompendiumEntries: boolean
   unlockAllDifficultyTiers: boolean
+  unlockAllSetsForPlaytest: boolean
 }
 
 type LegacyMetaSaveData = MetaSaveData & {
   unlockAllTiersForPlaytest?: boolean
+  unlockAllSetsForPlaytest?: boolean
 }
 
 function createDefaultStats(): LifetimeStats {
@@ -133,6 +138,8 @@ function createDefaultCompendium(): CompendiumSave {
 function createDefaultMeta(): MetaSaveData {
   return {
     highestUnlockedTier: 0,
+    unlockedSets: ['standard'],
+    setHighestTierCleared: {},
     playbackSpeed: '1x',
     muted: false,
     gridKeyLayout: 'default',
@@ -149,7 +156,8 @@ function isIsoTimestamp(value: unknown): value is string {
 function createDefaultTestingFlags(): TestingFlags {
   return {
     unlockAllCompendiumEntries: false,
-    unlockAllDifficultyTiers: false
+    unlockAllDifficultyTiers: false,
+    unlockAllSetsForPlaytest: false
   }
 }
 
@@ -216,6 +224,12 @@ export function hydrateMetaSave(raw: Partial<LegacyMetaSaveData> | null | undefi
 
   return {
     highestUnlockedTier: typeof source.highestUnlockedTier === 'number' ? source.highestUnlockedTier : 0,
+    unlockedSets: Array.isArray(source.unlockedSets) && source.unlockedSets.length > 0
+      ? [...source.unlockedSets]
+      : ['standard'],
+    setHighestTierCleared: source.setHighestTierCleared && typeof source.setHighestTierCleared === 'object' && !Array.isArray(source.setHighestTierCleared)
+      ? { ...source.setHighestTierCleared }
+      : {},
     playbackSpeed: source.playbackSpeed === '1x' || source.playbackSpeed === '2x' || source.playbackSpeed === '4x'
       ? source.playbackSpeed
       : '1x',
@@ -279,6 +293,9 @@ export const useMetaStore = defineStore('meta', () => {
   if (meta.value.unlockAllTiersForPlaytest) {
     testing.value.unlockAllDifficultyTiers = true
   }
+  if (meta.value.unlockAllSetsForPlaytest) {
+    testing.value.unlockAllSetsForPlaytest = true
+  }
   meta.value = hydrateMetaSave(meta.value)
 
   if (typeof testing.value.unlockAllCompendiumEntries !== 'boolean') {
@@ -286,6 +303,9 @@ export const useMetaStore = defineStore('meta', () => {
   }
   if (typeof testing.value.unlockAllDifficultyTiers !== 'boolean') {
     testing.value.unlockAllDifficultyTiers = false
+  }
+  if (typeof testing.value.unlockAllSetsForPlaytest !== 'boolean') {
+    testing.value.unlockAllSetsForPlaytest = false
   }
 
   function touchSaveUpdatedAt() {
@@ -318,13 +338,28 @@ export const useMetaStore = defineStore('meta', () => {
     testing.value.unlockAllDifficultyTiers = enabled
   }
 
+  function setUnlockAllSetsForPlaytest(enabled: boolean) {
+    testing.value.unlockAllSetsForPlaytest = enabled
+  }
+
   function setUnlockAllCompendiumEntries(enabled: boolean) {
     testing.value.unlockAllCompendiumEntries = enabled
   }
 
-  function isTierUnlocked(tier: number): boolean {
+  function isTierUnlocked(tier: number, setId: SetId = 'standard'): boolean {
     if (testing.value.unlockAllDifficultyTiers) return true
-    return tier <= meta.value.highestUnlockedTier
+    if (tier <= 6) return tier <= meta.value.highestUnlockedTier
+    return (meta.value.setHighestTierCleared[setId] ?? -1) >= tier - 1
+  }
+
+  function isSetUnlocked(setId: SetId): boolean {
+    if (testing.value.unlockAllSetsForPlaytest) return true
+    return meta.value.unlockedSets.includes(setId)
+  }
+
+  function getSetHighestTierCleared(setId: SetId): number | null {
+    const val = meta.value.setHighestTierCleared[setId]
+    return typeof val === 'number' ? val : null
   }
 
   function isCompendiumEntryUnlocked(category: CompendiumCategory, id: string): boolean {
@@ -384,12 +419,24 @@ export const useMetaStore = defineStore('meta', () => {
     s.currentWinStreak += 1
     if (s.currentWinStreak > s.bestWinStreak) s.bestWinStreak = s.currentWinStreak
 
+    const setId: SetId = run.setId ?? 'standard'
     const tier = run.difficultyTier
     if (s.highestTierCleared === null || tier > s.highestTierCleared) {
       s.highestTierCleared = tier
     }
-    if (tier >= meta.value.highestUnlockedTier && meta.value.highestUnlockedTier < 12) {
-      meta.value.highestUnlockedTier = tier + 1
+    if (tier >= meta.value.highestUnlockedTier && meta.value.highestUnlockedTier < 6) {
+      meta.value.highestUnlockedTier = Math.min(6, tier + 1)
+    }
+    const prevSetBest = meta.value.setHighestTierCleared[setId] ?? -1
+    if (tier > prevSetBest) {
+      meta.value.setHighestTierCleared[setId] = tier
+    }
+    const setIdx = SET_ORDER.indexOf(setId)
+    if (setIdx >= 0 && setIdx + 1 < SET_ORDER.length) {
+      const nextSet = SET_ORDER[setIdx + 1]!
+      if (!meta.value.unlockedSets.includes(nextSet)) {
+        meta.value.unlockedSets.push(nextSet)
+      }
     }
     if (s.fastestVictoryTurns === null || run.totalTurns < s.fastestVictoryTurns) {
       s.fastestVictoryTurns = run.totalTurns
@@ -463,8 +510,11 @@ export const useMetaStore = defineStore('meta', () => {
     cyclePlaybackSpeed,
     toggleMute,
     setUnlockAllDifficultyTiers,
+    setUnlockAllSetsForPlaytest,
     setUnlockAllCompendiumEntries,
     isTierUnlocked,
+    isSetUnlocked,
+    getSetHighestTierCleared,
     isCompendiumEntryUnlocked,
     discoverItem,
     discoverPieceUpgrades,

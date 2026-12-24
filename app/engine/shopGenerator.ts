@@ -1,3 +1,4 @@
+import { getSetDef } from '../data/sets'
 import { getEffectiveConfig, type GameConfig } from './config'
 import {
   addBeaconUpgradeStep,
@@ -85,7 +86,7 @@ export function getEffectiveRarityWeights(run: RunState): { common: number; unco
   if (hasRabbitsFoot) {
     return { common: 50, uncommon: 35, rare: 15 }
   }
-  return getEffectiveConfig(run.difficultyTier).shop.rarityWeights
+  return getEffectiveConfig(run.difficultyTier, run.setId).shop.rarityWeights
 }
 
 function rollRarity(
@@ -164,7 +165,7 @@ function pickDistinctByRarity<T extends { id: string; rarity: Rarity }>(
 
 export function getShopRerollCost(run: RunState): number {
   if (run.bankedFreeRerolls > 0) return 0
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const base = Math.max(1, config.economy.baseRerollCost - run.wholesaleDiscounts)
   const used = run.shop?.rerollsUsed ?? 0
   return base + used * config.economy.rerollIncrement
@@ -177,13 +178,15 @@ function pickOfferForKind(
   excludedCharmIds?: ReadonlySet<string>
 ): ShopItemOffer | null {
   const targetRarity = rollRarity(run, forceRare)
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
 
   if (kind === 'charm') {
     const ownedIds = new Set(run.charms.map(c => c.defId))
+    const setExcluded = new Set(getSetDef(run.setId).excludedCharmIds ?? [])
     const all = Array.from(charmRegistry.values()).filter(d =>
       !ownedIds.has(d.id)
       && !excludedCharmIds?.has(d.id)
+      && !setExcluded.has(d.id)
     )
     const pool = all.filter(d => d.rarity === targetRarity)
     const def = pickRandom(pool.length > 0 ? pool : all, run.rngState)
@@ -257,7 +260,7 @@ export const ALL_PACK_KINDS: readonly PackKind[] = [
 ] as const
 
 function populateShopOffers(run: RunState, guaranteeRare = false): { itemOffers: ShopItemOffer[]; packOffers: ShopPackOffer[] } {
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const totalSlots = config.shop.charmBeaconSlots + run.wholesaleBonusSlots
   const itemOffers: ShopItemOffer[] = []
   const rolledCharmIds = new Set<string>()
@@ -309,7 +312,7 @@ function rollPiecePackPiece(run: RunState, config: GameConfig): PieceInstance {
 }
 
 export function generateShop(run: RunState, guaranteeRare = false): ShopState {
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const { itemOffers, packOffers } = populateShopOffers(run, guaranteeRare)
   const previewHand = shuffleInPlace([...run.permanentBag], run.rngState).slice(0, config.handSize)
   const shop: ShopState = {
@@ -341,7 +344,7 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
 export function rerollShop(run: RunState): { ok: boolean; error?: string } {
   if (run.phase !== 'SHOP' || !run.shop) return { ok: false, error: 'Not in shop' }
   if (run.shop.openPack) return { ok: false, error: 'Close open pack first' }
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   if (run.bankedFreeRerolls > 0) {
     run.bankedFreeRerolls -= 1
   } else {
@@ -369,7 +372,7 @@ export function buyShopOffer(
   if (!offer || offer.sold) return { ok: false, error: 'Offer unavailable' }
   if (run.coins < offer.price) return { ok: false, error: 'Not enough $' }
 
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
 
   if (offer.kind === 'charm') {
     if (run.charms.length >= config.charmCap) return { ok: false, error: 'Charm slots full' }
@@ -480,7 +483,7 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
   if (!pack || pack.sold) return { ok: false, error: 'Pack unavailable' }
   if (run.coins < pack.price) return { ok: false, error: 'Not enough $' }
 
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
 
   const options: PackOption[] = []
 
@@ -576,8 +579,10 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     }
   } else if (pack.packKind === 'charm' || pack.packKind === 'rare_charm') {
     const ownedIds = new Set(run.charms.map(c => c.defId))
+    const setExcluded = new Set(getSetDef(run.setId).excludedCharmIds ?? [])
     const unowned = Array.from(charmRegistry.values()).filter(d =>
       !ownedIds.has(d.id)
+      && !setExcluded.has(d.id)
     )
     if (unowned.length === 0) {
       return { ok: false, error: 'All Charms already owned' }
@@ -640,7 +645,7 @@ export function pickPackOption(
   const opt = pack.options.find(o => o.uid === optionUid)
   if (!opt) return { ok: false, error: 'Option not found' }
 
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
 
   if (opt.kind === 'new_permanent_piece') {
     if (!opt.piece) return { ok: false, error: 'Missing permanent piece' }
@@ -865,7 +870,7 @@ export function skipPack(run: RunState): { ok: boolean; error?: string } {
   run.shop.openPack = null
   run.shop.pendingTileDefId = null
   run.phase = 'SHOP'
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   for (const charm of run.charms) {
     getCharmDef(charm.defId)?.onPackSkipped?.({
       run,
@@ -891,7 +896,7 @@ export function sellOwnedItem(
     return { ok: false, error: 'Cannot sell right now', events: [] }
   }
 
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const events: GameEvent[] = []
   const state = run.combat
   const charmList = inCombat ? state!.charms : run.charms

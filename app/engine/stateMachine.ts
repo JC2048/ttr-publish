@@ -1,10 +1,20 @@
+import { MOSAIC_TILE_POOL, getSetDef } from '../data/sets'
 import { initCombat } from './combatResolver'
-import { DEFAULT_GAME_CONFIG, getEffectiveConfig, type GameConfig } from './config'
-import { createEmptyBeacons, createStarterBag } from './effects'
-import { bossRuleRegistry, getCharmDef } from './factories'
+import { getEffectiveConfig, type GameConfig } from './config'
+import { createEmptyBeacons, createStarterBag, createUid, createVolatilePiece } from './effects'
+import { bossRuleRegistry, getCharmDef, getTileDef, pieceUpgradeRegistry } from './factories'
 import { pickRandom, shuffleInPlace } from './rng'
 import { generateShop } from './shopGenerator'
-import type { AppPhase, EngineActionResult, RunState } from './types'
+import {
+  CORNER_CELLS,
+  EDGE_CELLS,
+  type AppPhase,
+  type CellIndex,
+  type EngineActionResult,
+  type RunState,
+  type SetId,
+  type VolatileId
+} from './types'
 
 export const ALLOWED_PHASE_TRANSITIONS: Readonly<Record<AppPhase, readonly AppPhase[]>> = {
   TITLE: ['ROUND_PREP'],
@@ -85,7 +95,7 @@ export function getNextBossRoundFrom(round: number, config: GameConfig): number 
 }
 
 export function ensureBossScheduleForRound(run: RunState, round: number): void {
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const nextBoss = getNextBossRoundFrom(round, config)
   if (!run.bossSchedule[nextBoss]) {
     const bossClass: 'minor' | 'major' = isMajorBossRound(nextBoss) ? 'major' : 'minor'
@@ -93,11 +103,13 @@ export function ensureBossScheduleForRound(run: RunState, round: number): void {
   }
 }
 
-export function createNewRun(seed: number, difficultyTier = 0): RunState {
+export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 'standard'): RunState {
   const clampedTier = Math.max(0, Math.min(12, Math.floor(difficultyTier)))
-  const config = getEffectiveConfig(clampedTier, DEFAULT_GAME_CONFIG)
+  const setDef = getSetDef(setId)
+  const config = getEffectiveConfig(clampedTier, setId)
   const run: RunState = {
     version: 1,
+    setId,
     seed,
     rngState: { s: seed >>> 0 },
     uidCounter: 0,
@@ -140,7 +152,67 @@ export function createNewRun(seed: number, difficultyTier = 0): RunState {
     lastRoundClear: null
   }
 
-  run.permanentBag = createStarterBag(run, config)
+  run.permanentBag = createStarterBag(run, config, setDef)
+
+  // Starting Tiles
+  if (setId === 'mosaic') {
+    const chosenCorner = pickRandom(CORNER_CELLS, run.rngState) ?? 0
+    const chosenEdge = pickRandom(EDGE_CELLS, run.rngState) ?? 1
+    const cells: CellIndex[] = [4, chosenCorner, chosenEdge]
+    const poolShuffled = shuffleInPlace([...MOSAIC_TILE_POOL], run.rngState)
+    const tileIds = shuffleInPlace(['quarry_tile', poolShuffled[0]!, poolShuffled[1]!], run.rngState)
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i]!
+      const tid = tileIds[i]!
+      const def = getTileDef(tid)
+      run.tiles[cell] = {
+        uid: createUid(run, 'tile'),
+        defId: tid,
+        runtime: def?.initRuntime ? def.initRuntime() : {}
+      }
+    }
+  } else if (setDef.startingTiles && setDef.startingTiles.length > 0) {
+    const poolShuffled = shuffleInPlace([...MOSAIC_TILE_POOL], run.rngState)
+    let poolIdx = 0
+    for (const entry of setDef.startingTiles) {
+      const cell: CellIndex = entry.cell === 'random_corner'
+        ? (pickRandom(CORNER_CELLS, run.rngState) ?? 0)
+        : entry.cell === 'random_edge'
+          ? (pickRandom(EDGE_CELLS, run.rngState) ?? 1)
+          : entry.cell
+      const tid = entry.tileId === 'mosaic_pool'
+        ? poolShuffled[poolIdx++ % poolShuffled.length]!
+        : entry.tileId
+      const def = getTileDef(tid)
+      run.tiles[cell] = {
+        uid: createUid(run, 'tile'),
+        defId: tid,
+        runtime: def?.initRuntime ? def.initRuntime() : {}
+      }
+    }
+  }
+
+  // Starting Charms (free)
+  for (const charmId of setDef.startingCharms ?? []) {
+    const def = getCharmDef(charmId)
+    run.charms.push({
+      uid: createUid(run, 'charm'),
+      defId: charmId,
+      paidCost: 0,
+      runtime: def?.initRuntime ? def.initRuntime() : {}
+    })
+  }
+
+  // Starting Volatiles
+  const startingVolCount = setDef.startingVolatiles ?? 0
+  if (startingVolCount > 0) {
+    const volatileTraits = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'volatile')
+    for (let i = 0; i < startingVolCount; i++) {
+      const trait = pickRandom(volatileTraits, run.rngState)?.id as VolatileId | undefined
+      run.volatileTray.push(createVolatilePiece(run, config, { volatileTrait: trait }))
+    }
+  }
+
   run.chaoticGridKeyMap = shuffleInPlace([1, 2, 3, 4, 5, 6, 7, 8, 9], run.rngState)
   ensureBossScheduleForRound(run, 1)
   return run
@@ -157,7 +229,7 @@ export function completeRoundClear(run: RunState): { ok: boolean; error?: string
   if (run.phase !== 'ROUND_CLEAR') {
     return { ok: false, error: 'Not in ROUND_CLEAR' }
   }
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const summary = run.lastRoundClear
   const bossFlag = summary?.isBossRound ?? isBossRound(run.round, config)
   const messages: string[] = []
@@ -181,10 +253,12 @@ export function completeRoundClear(run: RunState): { ok: boolean; error?: string
         interestStep = Math.min(interestStep, override)
       }
     }
-    const postUpkeepInterest = Math.min(
-      config.economy.interestCap,
-      Math.floor(Math.max(0, run.coins) / interestStep)
-    )
+    const postUpkeepInterest = !config.economy.interestEnabled
+      ? 0
+      : Math.min(
+          config.economy.interestCap,
+          Math.floor(Math.max(0, run.coins) / interestStep)
+        )
     summary.interestReward = postUpkeepInterest
     summary.totalReward = summary.baseReward + summary.interestReward + (summary.sessionBonusReward ?? 0) + summary.bonusReward + (summary.staticCoinReward ?? 0)
     run.coins += summary.totalReward
@@ -241,7 +315,7 @@ export function exitShopToNextRound(run: RunState): { ok: boolean; error?: strin
   if (run.shop?.pendingBeaconDefId) {
     return { ok: false, error: 'Install your pending Beacon first' }
   }
-  const config = getEffectiveConfig(run.difficultyTier)
+  const config = getEffectiveConfig(run.difficultyTier, run.setId)
   for (const charm of run.charms) {
     getCharmDef(charm.defId)?.onShopExit?.({ run, config, rngState: run.rngState, item: charm })
   }

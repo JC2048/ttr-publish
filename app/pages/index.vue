@@ -72,6 +72,17 @@ const showCornerChrome = computed(() => {
   return phase === 'ROUND_PREP' || phase === 'COMBAT' || phase === 'SHOP' || phase === 'PACK_OPEN'
 })
 
+const activeScreenKey = computed<'title' | 'prep' | 'combat' | 'shop' | 'end'>(() => {
+  const phase = runStore.run?.phase
+  if (!phase || phase === 'TITLE') return 'title'
+  if (phase === 'ROUND_PREP') return 'prep'
+  if (phase === 'COMBAT' || phase === 'ROUND_CLEAR' || (phase === 'RUN_DEFEAT' && playbackStore.isPlaying)) {
+    return 'combat'
+  }
+  if (phase === 'SHOP' || phase === 'PACK_OPEN') return 'shop'
+  return 'end'
+})
+
 const enemyHpPercent = computed(() => {
   if (!combat.value || combat.value.enemyMaxHp <= 0) return 0
   return Math.max(0, Math.min(100, (playbackStore.displayedEnemyHp / combat.value.enemyMaxHp) * 100))
@@ -214,98 +225,102 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- TITLE -->
-    <ModalsTitleScreen
-      v-if="!runStore.run || runStore.run.phase === 'TITLE'"
-      @open-options="optionsOpen = true"
-    />
-
-    <!-- ROUND PREP -->
-    <ModalsRoundPrepView
-      v-else-if="runStore.run.phase === 'ROUND_PREP'"
-      @open-bag="bagOpen = true"
-      @open-run-info="runInfoOpen = true"
-    />
-
-    <!-- COMBAT (+ deferred ROUND_CLEAR / RUN_DEFEAT overlays until scoring finishes) -->
-    <template v-else-if="runStore.run.phase === 'COMBAT' || runStore.run.phase === 'ROUND_CLEAR' || (runStore.run.phase === 'RUN_DEFEAT' && playbackStore.isPlaying)">
-      <!-- Top Center: Compact Coins Pill + Charms Bar -->
-      <div class="shrink-0 flex items-center justify-center gap-3 pt-6">
-        <div
-          ref="coinsBoxRef"
-          class="rounded-full border border-amber-400/60 bg-amber-950/35 px-3 py-1 flex items-center gap-1.5 shadow"
-        >
-          <UIcon name="i-material-symbols-monetization-on" class="text-sm text-amber-400" />
-          <span class="text-sm font-black text-amber-400 tabular-nums">${{ displayedCoins }}</span>
-        </div>
-        <CombatCharmAndTrickBar />
+    <Transition name="ttr-screen" mode="out-in">
+      <!-- TITLE -->
+      <div v-if="activeScreenKey === 'title'" key="title" class="h-full w-full flex flex-col min-h-0">
+        <ModalsTitleScreen
+          @open-options="optionsOpen = true"
+        />
       </div>
 
-      <!-- Center 3-Column Stage -->
-      <main ref="combatFadeWrapRef" class="flex-1 min-h-0 flex items-center justify-center gap-6 px-5 overflow-hidden">
-        <!-- Left Flank (Vertically centered, hidden when nothing is hovered/selected) -->
-        <aside class="w-56 shrink-0 flex flex-col justify-center self-center">
-          <CommonHoverInspectorCard />
-        </aside>
+      <!-- ROUND PREP -->
+      <div v-else-if="activeScreenKey === 'prep'" key="prep" class="h-full w-full flex flex-col min-h-0">
+        <ModalsRoundPrepView
+          @open-bag="bagOpen = true"
+          @open-run-info="runInfoOpen = true"
+        />
+      </div>
 
-        <!-- Center: Enemy HP + Board + Live Tally -->
-        <div class="flex flex-col items-center justify-center">
+      <!-- COMBAT (+ deferred ROUND_CLEAR / RUN_DEFEAT overlays until scoring finishes) -->
+      <div v-else-if="activeScreenKey === 'combat'" key="combat" class="h-full w-full flex flex-col min-h-0">
+        <!-- Top Center: Compact Coins Pill + Charms Bar -->
+        <div class="shrink-0 flex items-center justify-center gap-3 pt-6">
           <div
-            ref="enemyHpBarRef"
-            class="w-full max-w-[340px] mb-2"
-            :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'cursor-help' : ''"
-            @mouseenter="inspectActiveBoss"
-            @mouseleave="hoverInspector.clearInspected()"
+            ref="coinsBoxRef"
+            class="rounded-full border border-amber-400/60 bg-amber-950/35 px-3 py-1 flex items-center gap-1.5 shadow"
           >
-            <div class="flex items-baseline justify-between text-xs mb-1">
-              <span
-                class="uppercase tracking-wider truncate"
-                :class="activeBossDef ? 'text-red-400 font-bold' : 'font-extrabold text-slate-200'"
-              >
-                {{ activeBossDef ? activeBossDef.name : roundSpec.label }}
-              </span>
-              <span class="text-lg font-black text-red-400 tabular-nums leading-none">
-                {{ formatHp(playbackStore.displayedEnemyHp) }}
-              </span>
-            </div>
-            <div class="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden border border-slate-700/80">
-              <div
-                class="h-full w-full bg-gradient-to-r from-red-800 to-red-400 transition-[clip-path] duration-300"
-                :style="{ clipPath: `inset(0 ${100 - enemyHpPercent}% 0 0)` }"
-              />
-            </div>
+            <UIcon name="i-material-symbols-monetization-on" class="text-sm text-amber-400" />
+            <span class="text-sm font-black text-amber-400 tabular-nums">${{ displayedCoins }}</span>
           </div>
-
-          <BoardGameBoard mode="combat" />
-
-          <CombatScoreTally />
+          <CombatCharmAndTrickBar />
         </div>
 
-        <!-- Right Flank: HP + Aegis Barrier + Wipe Badge + Player/Boss Action Bars + Action Order -->
-        <CombatRightHud />
-      </main>
+        <!-- Center 3-Column Stage -->
+        <main ref="combatFadeWrapRef" class="flex-1 min-h-0 flex items-center justify-center gap-6 px-5 overflow-hidden">
+          <!-- Left Flank (Vertically centered, hidden when nothing is hovered/selected) -->
+          <aside class="w-56 shrink-0 flex flex-col justify-center self-center">
+            <CommonHoverInspectorCard />
+          </aside>
 
-      <!-- Bottom Dock: Volatile (Left) · Hand + Stacked Discard/Bag (Center) · Run Info · Tricks (Right) -->
-      <CombatHandAndTray
-        @open-bag="bagOpen = true"
-        @open-run-info="runInfoOpen = true"
-      />
+          <!-- Center: Enemy HP + Board + Live Tally -->
+          <div class="flex flex-col items-center justify-center">
+            <div
+              ref="enemyHpBarRef"
+              class="w-full max-w-[340px] mb-2"
+              :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'cursor-help' : ''"
+              @mouseenter="inspectActiveBoss"
+              @mouseleave="hoverInspector.clearInspected()"
+            >
+              <div class="flex items-baseline justify-between text-xs mb-1">
+                <span
+                  class="uppercase tracking-wider truncate"
+                  :class="activeBossDef ? 'text-red-400 font-bold' : 'font-extrabold text-slate-200'"
+                >
+                  {{ activeBossDef ? activeBossDef.name : roundSpec.label }}
+                </span>
+                <span class="text-lg font-black text-red-400 tabular-nums leading-none">
+                  {{ formatHp(playbackStore.displayedEnemyHp) }}
+                </span>
+              </div>
+              <div class="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden border border-slate-700/80">
+                <div
+                  class="h-full w-full bg-gradient-to-r from-red-800 to-red-400 transition-[clip-path] duration-300"
+                  :style="{ clipPath: `inset(0 ${100 - enemyHpPercent}% 0 0)` }"
+                />
+              </div>
+            </div>
 
-      <ModalsRoundClearModal v-if="runStore.run.phase === 'ROUND_CLEAR' && !playbackStore.isPlaying" />
-    </template>
+            <BoardGameBoard mode="combat" />
 
-    <!-- SHOP (non-blocking pack pop-up renders inside ShopView over Packs & Tricks row) -->
-    <template v-else-if="runStore.run.phase === 'SHOP' || runStore.run.phase === 'PACK_OPEN'">
-      <ShopView
-        @open-bag="bagOpen = true"
-        @open-run-info="runInfoOpen = true"
-      />
-    </template>
+            <CombatScoreTally />
+          </div>
 
-    <!-- VICTORY / DEFEAT (after scoring/wipe playback finishes) -->
-    <ModalsRunEndModal
-      v-else-if="(runStore.run.phase === 'RUN_VICTORY' || runStore.run.phase === 'RUN_DEFEAT') && !playbackStore.isPlaying"
-    />
+          <!-- Right Flank: HP + Aegis Barrier + Wipe Badge + Player/Boss Action Bars + Action Order -->
+          <CombatRightHud />
+        </main>
+
+        <!-- Bottom Dock: Volatile (Left) · Hand + Stacked Discard/Bag (Center) · Run Info · Tricks (Right) -->
+        <CombatHandAndTray
+          @open-bag="bagOpen = true"
+          @open-run-info="runInfoOpen = true"
+        />
+
+        <ModalsRoundClearModal v-if="runStore.run?.phase === 'ROUND_CLEAR' && !playbackStore.isPlaying" />
+      </div>
+
+      <!-- SHOP (non-blocking pack pop-up renders inside ShopView over Packs & Tricks row) -->
+      <div v-else-if="activeScreenKey === 'shop'" key="shop" class="h-full w-full flex flex-col min-h-0">
+        <ShopView
+          @open-bag="bagOpen = true"
+          @open-run-info="runInfoOpen = true"
+        />
+      </div>
+
+      <!-- VICTORY / DEFEAT (after scoring/wipe playback finishes) -->
+      <div v-else-if="activeScreenKey === 'end' && !playbackStore.isPlaying" key="end" class="h-full w-full flex flex-col min-h-0">
+        <ModalsRunEndModal />
+      </div>
+    </Transition>
 
     <!-- Global Non-Layout-Shifting Instruction & Warning Overlays -->
     <div
@@ -338,3 +353,20 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.ttr-screen-enter-active {
+  transition: opacity 220ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ttr-screen-leave-active {
+  transition: opacity 180ms ease-in, transform 180ms ease-in;
+}
+.ttr-screen-enter-from {
+  opacity: 0;
+  transform: scale(0.94);
+}
+.ttr-screen-leave-to {
+  opacity: 0;
+  transform: translateY(-16px);
+}
+</style>

@@ -770,6 +770,7 @@ async function toggleSearchMode() {
                 >
                   <CommonAppIcon
                     :kind="entry.iconKind"
+                    piece-shape="circle"
                     size="sm"
                     hover-scale
                     :visual="entry.unlocked ? entry.visual : lockedVisual"
@@ -801,6 +802,7 @@ async function toggleSearchMode() {
                   >
                     <CommonAppIcon
                       kind="piece"
+                      piece-shape="circle"
                       size="sm"
                       hover-scale
                       :visual="isUnlocked('materials', m.id) ? m.visual : lockedVisual"
@@ -826,6 +828,7 @@ async function toggleSearchMode() {
                   >
                     <CommonAppIcon
                       kind="piece"
+                      piece-shape="circle"
                       size="sm"
                       hover-scale
                       :visual="isUnlocked('engravings', e.id) ? e.visual : lockedVisual"
@@ -851,6 +854,7 @@ async function toggleSearchMode() {
                   >
                     <CommonAppIcon
                       kind="volatile"
+                      piece-shape="circle"
                       size="sm"
                       hover-scale
                       :visual="isUnlocked('volatiles', v.id) ? v.visual : lockedVisual"
@@ -876,6 +880,7 @@ async function toggleSearchMode() {
                   >
                     <CommonAppIcon
                       kind="volatile"
+                      piece-shape="circle"
                       size="sm"
                       hover-scale
                       :visual="isUnlocked('volatileVariants', v.id) ? v.visual : lockedVisual"

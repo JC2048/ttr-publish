@@ -5,11 +5,12 @@ import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { buildPieceTooltip, buildTrickTooltip } from '~/composables/usePieceTooltip'
+import { getSetDef } from '~/data/sets'
 import { getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
 import { getTrickDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
-import type { CellIndex, OwnedItemState, PieceInstance, VisualToken } from '~/engine/types'
+import type { CellIndex, OwnedItemState, PieceInstance, SetPieceShape, VisualToken } from '~/engine/types'
 
 const props = withDefaults(defineProps<{
   mode?: 'combat' | 'shop'
@@ -61,6 +62,23 @@ const bagCount = computed(() => {
   const c = runStore.run?.combat
   if (c) return c.drawPile.length + c.discardPile.length
   return runStore.run?.permanentBag.length ?? 0
+})
+
+const activePieceShape = computed<SetPieceShape>(() => {
+  const setId = runStore.run?.setId
+  return setId ? getSetDef(setId).pieceShape : 'circle'
+})
+
+const isSvgEmptySlot = computed(() =>
+  activePieceShape.value === 'octagon' || activePieceShape.value === 'reuleaux_triangle'
+)
+
+const emptySlotRoundedClass = computed(() => {
+  switch (activePieceShape.value) {
+    case 'rounded_square': return 'rounded-xl'
+    case 'checker_square': return 'rounded-md'
+    default: return 'rounded-full'
+  }
 })
 
 const fallbackVisual: VisualToken = {
@@ -487,8 +505,42 @@ onBeforeUnmount(() => {
         v-for="emptyIdx in Math.max(0, runStore.trayCap - volatileTray.length)"
         :key="`ev-${emptyIdx}`"
         data-volatile-empty-slot
-        class="h-14 w-14 rounded-full border-2 border-dashed border-orange-500/25 bg-slate-950/40 shrink-0"
-      />
+        class="relative h-14 w-14 shrink-0"
+        :class="isSvgEmptySlot ? '' : [emptySlotRoundedClass, 'border-2 border-dashed border-orange-500/25 bg-slate-950/40']"
+      >
+        <svg
+          v-if="activePieceShape === 'octagon'"
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <polygon
+            points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30"
+            fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
+            stroke="color-mix(in srgb, var(--color-orange-500) 25%, transparent)"
+            stroke-width="2"
+            stroke-linejoin="round"
+            stroke-dasharray="6 4"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        <svg
+          v-else-if="activePieceShape === 'reuleaux_triangle'"
+          viewBox="0 0 100 100"
+          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <path
+            d="M 50 6 A 88 88 0 0 1 92 80 A 88 88 0 0 1 8 80 A 88 88 0 0 1 50 6 Z"
+            fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
+            stroke="color-mix(in srgb, var(--color-orange-500) 25%, transparent)"
+            stroke-width="2"
+            stroke-linejoin="round"
+            stroke-dasharray="6 4"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
     </div>
 
     <!-- Bottom Center: Stacked Run Info & Bag · Hand Pieces (3/4) · Discard Button -->
@@ -563,8 +615,42 @@ onBeforeUnmount(() => {
           </div>
           <div
             v-else
-            class="h-14 w-14 rounded-full border-2 border-dashed border-slate-800 bg-slate-950/40"
-          />
+            class="relative h-14 w-14 shrink-0"
+            :class="isSvgEmptySlot ? '' : [emptySlotRoundedClass, 'border-2 border-dashed border-slate-800 bg-slate-950/40']"
+          >
+            <svg
+              v-if="activePieceShape === 'octagon'"
+              viewBox="0 0 100 100"
+              class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+              aria-hidden="true"
+            >
+              <polygon
+                points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30"
+                fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
+                stroke="var(--color-slate-800)"
+                stroke-width="2"
+                stroke-linejoin="round"
+                stroke-dasharray="6 4"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+            <svg
+              v-else-if="activePieceShape === 'reuleaux_triangle'"
+              viewBox="0 0 100 100"
+              class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+              aria-hidden="true"
+            >
+              <path
+                d="M 50 6 A 88 88 0 0 1 92 80 A 88 88 0 0 1 8 80 A 88 88 0 0 1 50 6 Z"
+                fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
+                stroke="var(--color-slate-800)"
+                stroke-width="2"
+                stroke-linejoin="round"
+                stroke-dasharray="6 4"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+          </div>
         </div>
       </div>
 

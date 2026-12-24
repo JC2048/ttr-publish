@@ -241,7 +241,17 @@ export interface LastLineBreakdown {
   cells: CellIndex[]
 }
 
+export type SetId = 'standard' | 'gilded' | 'artisan' | 'clockwork' | 'mosaic' | 'alchemist'
+export type SetPieceShape =
+  | 'circle'
+  | 'octagon'
+  | 'rounded_square'
+  | 'clockface'
+  | 'checker_square'
+  | 'reuleaux_triangle'
+
 export interface CombatState {
+  setId: SetId
   round: number
   turn: number
   subPhase: CombatSubPhase
@@ -404,6 +414,7 @@ export interface RoundClearSummary {
 
 export interface RunState {
   version: 1
+  setId: SetId
   seed: number
   rngState: RngState
   uidCounter: number

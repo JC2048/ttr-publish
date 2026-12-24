@@ -484,6 +484,32 @@ function confirmClearSave() {
               }}
             </UButton>
           </div>
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold text-amber-200">
+                Unlock All Sets (Playtest)
+              </div>
+              <div class="text-[10px] text-slate-400">
+                Play all 6 Sets without changing real unlocks
+              </div>
+            </div>
+            <UButton
+              size="xs"
+              :color="
+                metaStore.testing.unlockAllSetsForPlaytest ? 'warning' : 'neutral'
+              "
+              variant="soft"
+              @click="
+                metaStore.setUnlockAllSetsForPlaytest(
+                  !metaStore.testing.unlockAllSetsForPlaytest,
+                )
+              "
+            >
+              {{
+                metaStore.testing.unlockAllSetsForPlaytest ? "Unlocked" : "Locked"
+              }}
+            </UButton>
+          </div>
         </div>
 
         <!-- Grid Key Layout (Shift + 1-9) -->

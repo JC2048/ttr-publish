@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector, type InspectedTarget } from '~/composables/useHoverInspector'
-import { getItemGrowthBadges, getPieceGrowthBadges } from '~/composables/useGrowthBadges'
+import { getItemGrowthBadges, getPieceGrowthBadges, getTileGrowthBadges } from '~/composables/useGrowthBadges'
 import { formatBeaconCategory, RARITY_LABEL, RARITY_TEXT_CLASS } from '~/composables/useItemDisplay'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
@@ -57,8 +57,7 @@ const tileMeta = computed(() => {
     category: def.category,
     rarity: def.rarity,
     description: def.description,
-    liveValue: def.getLiveBadge?.(item.tile),
-    badgeColorClass: def.visual.badgeColorClass ?? 'text-sky-400',
+    growthBadges: getTileGrowthBadges(item.tile),
     icon: def.visual.icon,
     iconColorClass: def.visual.iconColorClass
   }
@@ -244,11 +243,15 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
             <span>{{ tileMeta.name }}</span>
           </div>
           <span
-            v-if="tileMeta.liveValue"
-            class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold"
-            :class="tileMeta.badgeColorClass"
+            v-if="tileMeta.growthBadges.length > 0"
+            class="shrink-0 inline-flex items-stretch gap-px overflow-hidden rounded-full shadow-sm"
           >
-            {{ tileMeta.liveValue }}
+            <span
+              v-for="seg in tileMeta.growthBadges"
+              :key="seg.kind"
+              class="px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums"
+              :class="seg.kind === 'base' ? 'bg-sky-500' : seg.kind === 'mult' ? 'bg-rose-500' : 'bg-red-800'"
+            >{{ seg.label }}</span>
           </span>
         </div>
         <div class="mt-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-400">

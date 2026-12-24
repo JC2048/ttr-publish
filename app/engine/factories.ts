@@ -161,6 +161,7 @@ export interface TileDef {
   onLineCleared?: (ctx: LineClearedCtx, item: OwnedItemState) => void
   onFullChargeReached?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState; cell: CellIndex }) => void
   getLiveBadge?: (item: OwnedItemState) => string | undefined
+  isDormant?: (item: OwnedItemState, state: CombatState) => boolean
 }
 
 export interface BeaconDef {

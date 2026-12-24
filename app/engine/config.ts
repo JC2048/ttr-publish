@@ -1,4 +1,5 @@
-import { formatLargeDamage } from './types'
+import { getSetDef } from '../data/sets'
+import { formatLargeDamage, type SetId } from './types'
 
 export interface EconomyConfig {
   startingCoins: number
@@ -161,7 +162,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   rentalEnabled: false,
   fragileEnabled: false,
   basePieceValue: 15,
-  baseLineMult: 2,
+  baseLineMult: 3,
   forkBonusStep: 0.5,
   retriggerHardCap: 12,
   fatigueWipeThreshold: 4,
@@ -227,8 +228,45 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   }
 }
 
-export function getEffectiveConfig(difficultyTier = 0, base: GameConfig = DEFAULT_GAME_CONFIG): GameConfig {
+export function getEffectiveConfig(
+  difficultyTier = 0,
+  baseOrSetId?: GameConfig | SetId,
+  setIdOverride?: SetId
+): GameConfig {
   const tier = Math.max(0, Math.min(12, Math.floor(difficultyTier)))
+  const baseConfig = typeof baseOrSetId === 'string'
+    ? DEFAULT_GAME_CONFIG
+    : (baseOrSetId ?? DEFAULT_GAME_CONFIG)
+  const resolvedSetId: SetId = typeof baseOrSetId === 'string'
+    ? baseOrSetId
+    : (setIdOverride ?? 'standard')
+  const setDef = getSetDef(resolvedSetId)
+
+  const base: GameConfig = {
+    ...baseConfig,
+    starterBagCount: setDef.starterBagCount,
+    basePieceValue: setDef.basePieceValue,
+    baseLineMult: setDef.baseLineMult,
+    handSize: setDef.handSize ?? baseConfig.handSize,
+    volatileTrayCap: setDef.volatileTrayCap ?? baseConfig.volatileTrayCap,
+    trickCap: setDef.trickCap ?? baseConfig.trickCap,
+    baseDiscardsPerRound: setDef.baseDiscardsPerRound ?? baseConfig.baseDiscardsPerRound,
+    playerBaseSpeed: setDef.playerBaseSpeed ?? baseConfig.playerBaseSpeed,
+    economy: {
+      ...baseConfig.economy,
+      startingCoins: setDef.startingCoins,
+      interestEnabled: setDef.interestEnabled,
+      baseClearReward: setDef.baseClearReward ?? baseConfig.economy.baseClearReward,
+      bossClearBonus: setDef.bossClearBonus ?? baseConfig.economy.bossClearBonus,
+      fastRoundBaseBonus: setDef.fastRoundBaseBonus ?? baseConfig.economy.fastRoundBaseBonus
+    },
+    shop: {
+      ...baseConfig.shop,
+      packPrices: { ...baseConfig.shop.packPrices },
+      rarityWeights: { ...baseConfig.shop.rarityWeights },
+      rareCharmPackRarityWeights: { ...baseConfig.shop.rareCharmPackRarityWeights }
+    }
+  }
 
   const baseDiscardsPerRound = tier >= 1 ? Math.max(0, base.baseDiscardsPerRound - 1) : base.baseDiscardsPerRound
   const bossClearBonus = tier >= 1 ? Math.max(0, base.economy.bossClearBonus - 1) : base.economy.bossClearBonus

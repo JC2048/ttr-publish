@@ -103,8 +103,8 @@ export const TILES = [
         addCoins(ctx.state, 2, ctx.events, 'Mint Tile')
       }, { respectFatigue: true })
     },
-    getLiveBadge(item) {
-      return item.runtime.usedThisRound ? '0/1' : '1/1'
+    isDormant(item, state) {
+      return (state.capUsage[`mint_${item.uid}`] ?? 0) >= 1 || Boolean(item.runtime.usedThisRound) || state.fatigueActive
     }
   }),
   defineTile({
@@ -149,6 +149,9 @@ export const TILES = [
       withPerRoundCap(ctx.state, `aegis_${item.uid}`, 1, () => {
         ctx.gainAegis(1, 'Aegis Tile')
       })
+    },
+    isDormant(item, state) {
+      return (state.capUsage[`aegis_${item.uid}`] ?? 0) >= 1
     }
   }),
   defineTile({
@@ -243,6 +246,9 @@ export const TILES = [
         const piece = createVolatilePiece(ctx.run, ctx.config, { volatileTrait: trait, rngState: ctx.rngState })
         addVolatileToTray(ctx.state, piece, ctx.events, ctx.config, 'Fabricator Tile')
       })
+    },
+    isDormant(item, state) {
+      return (state.capUsage[`fab_${item.uid}`] ?? 0) >= 1
     }
   }),
   defineTile({
@@ -284,6 +290,9 @@ export const TILES = [
       withPerRoundCap(ctx.state, `tempo_${item.uid}_t${ctx.state.turn}`, 1, () => {
         advancePlayerGauge(ctx.state, 15, ctx.config, ctx.events, 'Tempo Tile', { cell: ctx.cell })
       })
+    },
+    isDormant(item, state) {
+      return (state.capUsage[`tempo_${item.uid}_t${state.turn}`] ?? 0) >= 1
     }
   }),
   defineTile({
@@ -298,8 +307,7 @@ export const TILES = [
       icon: 'i-material-symbols-construction',
       bgClass: 'bg-np-noshime/45',
       borderClass: 'border-np-masuhana',
-      iconColorClass: 'text-np-sora',
-      badgeColorClass: 'text-sky-400'
+      iconColorClass: 'text-np-sora'
     },
     onScorePiece(ctx, item) {
       const cur = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
@@ -317,9 +325,9 @@ export const TILES = [
         })
       }
     },
-    getLiveBadge(item) {
+    isDormant(item, state) {
       const b = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
-      return b > 0 ? `+${b}` : undefined
+      return b <= 0 && state.fatigueActive
     }
   }),
   defineTile({
@@ -353,8 +361,7 @@ export const TILES = [
       icon: 'i-material-symbols-fireplace',
       bgClass: 'bg-np-kuwazome/45',
       borderClass: 'border-np-imayoh/75',
-      iconColorClass: 'text-np-nadeshiko',
-      badgeColorClass: 'text-np-nadeshiko'
+      iconColorClass: 'text-np-nadeshiko'
     },
     onPiecePlaced(ctx, item) {
       const qualifies = Boolean(ctx.piece.isVolatile) || getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ['obsidian'])
@@ -378,9 +385,11 @@ export const TILES = [
       if (bonusMult > 0) ctx.addMult(bonusMult, 'Kiln Tile')
       item.runtime.placeGrows = 0
     },
-    getLiveBadge(item) {
+    isDormant(item, state) {
       const b = typeof item.runtime.bonusMult === 'number' ? item.runtime.bonusMult : 0
-      return b > 0 ? `+${b}` : undefined
+      if (b > 0) return false
+      const g = typeof item.runtime.placeGrows === 'number' ? item.runtime.placeGrows : 0
+      return g >= 2 || state.fatigueActive
     }
   }),
   defineTile({
@@ -434,8 +443,7 @@ export const TILES = [
       icon: 'i-material-symbols-bolt',
       bgClass: 'bg-np-tetsukon/45',
       borderClass: 'border-np-fuji/70',
-      iconColorClass: 'text-np-sora',
-      badgeColorClass: 'text-sky-400'
+      iconColorClass: 'text-np-sora'
     },
     onScorePiece(ctx, item) {
       const key = `cap_tile_${item.uid}_s${ctx.state.scoringSessions}`
@@ -463,9 +471,10 @@ export const TILES = [
       const rb = typeof item.runtime.roundBase === 'number' ? item.runtime.roundBase : 0
       if (rb > 0) ctx.addBase(rb, 'Capacitor Tile')
     },
-    getLiveBadge(item) {
+    isDormant(item, state) {
       const rb = typeof item.runtime.roundBase === 'number' ? item.runtime.roundBase : 0
-      return rb > 0 ? `+${rb}` : undefined
+      if (rb > 0) return false
+      return (state.capUsage[`cap_tile_${item.uid}_s${state.scoringSessions}`] ?? 0) >= 1 || state.charge < 1
     }
   }),
   defineTile({
@@ -518,8 +527,8 @@ export const TILES = [
         })
       }
     },
-    getLiveBadge(item) {
-      return item.runtime.used ? '0/1' : '1/1'
+    isDormant(item, state) {
+      return Boolean(item.runtime.used) || state.charge < 1
     }
   })
 ]

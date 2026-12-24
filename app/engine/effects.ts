@@ -1,3 +1,4 @@
+import type { SetDefinition } from '../data/sets'
 import type { GameConfig } from './config'
 import { getBeaconDef, getBossRuleDef, getCharmDef, getTileDef, pieceUpgradeRegistry, type BeaconDef, type TrickDef } from './factories'
 import { pickRandom, rollChance } from './rng'
@@ -592,7 +593,7 @@ export function createPieceInstance(opts: {
   }
 }
 
-export function createStarterBag(run: RunState, config: GameConfig): PieceInstance[] {
+export function createStarterBag(run: RunState, config: GameConfig, setDef?: SetDefinition): PieceInstance[] {
   const bag: PieceInstance[] = []
   for (let i = 0; i < config.starterBagCount; i++) {
     bag.push(createPieceInstance({
@@ -600,6 +601,15 @@ export function createStarterBag(run: RunState, config: GameConfig): PieceInstan
       owner: 'player',
       baseValue: config.basePieceValue
     }))
+  }
+  if (setDef?.startingMaterials) {
+    let idx = 0
+    for (const [matId, count] of Object.entries(setDef.startingMaterials) as Array<[MaterialId, number | undefined]>) {
+      const n = count ?? 0
+      for (let i = 0; i < n && idx < bag.length; i += 1, idx += 1) {
+        bag[idx]!.material = matId
+      }
+    }
   }
   return bag
 }
