@@ -807,7 +807,11 @@ onMounted(() => {
           <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Board · Drag Beacons to Swap
           </span>
-          <UPopover v-if="playbackStore.scoreLogSessions.length > 0" v-model:open="scoreLogOpen">
+          <UPopover
+            v-if="playbackStore.scoreLogSessions.length > 0"
+            v-model:open="scoreLogOpen"
+            :ui="{ content: 'rounded-xl border border-slate-700 bg-slate-950/95 ring-0 shadow-2xl overflow-hidden' }"
+          >
             <UButton
               size="xs"
               color="neutral"
@@ -818,7 +822,7 @@ onMounted(() => {
               Log
             </UButton>
             <template #content>
-              <div class="w-80 max-h-80 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 shadow-2xl">
+              <div class="w-80 max-h-80 overflow-y-auto p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
                   Scoring Log (Last 3)
                 </div>

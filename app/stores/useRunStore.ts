@@ -478,11 +478,11 @@ export const useRunStore = defineStore('run', () => {
     checkpointIfStable()
   }
 
-  function reorderCharms(fromIndex: number, toIndex: number) {
+  function reorderCharms(fromIndex: number, toIndex: number, commit = true) {
     if (!run.value) return
     const res = engineReorderCharms(run.value, fromIndex, toIndex)
     if (!res.ok) setError(res.error ?? 'Cannot reorder charms')
-    else checkpointIfStable()
+    else if (commit) checkpointIfStable()
   }
 
   function reorderHand(fromIndex: number, toIndex: number) {
@@ -490,9 +490,31 @@ export const useRunStore = defineStore('run', () => {
     const list = run.value.combat ? run.value.combat.hand : run.value.shop?.previewHand
     if (!list) return
     if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length || fromIndex === toIndex) return
-    const tmp = list[fromIndex]
-    list[fromIndex] = list[toIndex]!
-    list[toIndex] = tmp!
+    const [moved] = list.splice(fromIndex, 1)
+    if (moved === undefined) return
+    list.splice(toIndex, 0, moved as never)
+  }
+
+  function reorderVolatiles(fromIndex: number, toIndex: number, commit = true) {
+    if (!run.value) return
+    const list = run.value.combat ? run.value.combat.volatileTray : run.value.volatileTray
+    if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length || fromIndex === toIndex) return
+    const [moved] = list.splice(fromIndex, 1)
+    if (!moved) return
+    list.splice(toIndex, 0, moved)
+    if (run.value.combat) run.value.volatileTray = [...run.value.combat.volatileTray]
+    if (commit) checkpointIfStable()
+  }
+
+  function reorderTricks(fromIndex: number, toIndex: number, commit = true) {
+    if (!run.value) return
+    const list = run.value.combat ? run.value.combat.tricks : run.value.tricks
+    if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length || fromIndex === toIndex) return
+    const [moved] = list.splice(fromIndex, 1)
+    if (!moved) return
+    list.splice(toIndex, 0, moved)
+    if (run.value.combat) run.value.tricks = [...run.value.combat.tricks]
+    if (commit) checkpointIfStable()
   }
 
   function swapBeacons(fromLine: LineId, toLine: LineId) {
@@ -1090,6 +1112,9 @@ export const useRunStore = defineStore('run', () => {
     discardAllHandAction,
     reorderCharms,
     reorderHand,
+    reorderVolatiles,
+    reorderTricks,
+    checkpointIfStable,
     swapBeacons,
     mergeBeacons,
     proceedFromRoundClear,

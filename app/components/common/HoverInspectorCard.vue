@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector, type InspectedTarget } from '~/composables/useHoverInspector'
-import { getItemGrowthBadges, getPieceGrowthBadges, getTileGrowthBadges } from '~/composables/useGrowthBadges'
+import { getItemGrowthBadges, getPieceGrowthBadges, getTileGrowthBadges, isXMultBadge } from '~/composables/useGrowthBadges'
 import { formatBeaconCategory, RARITY_LABEL, RARITY_TEXT_CLASS } from '~/composables/useItemDisplay'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
@@ -205,8 +205,10 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
           </span>
           <span
             v-else-if="pieceMeta.liveValue"
-            class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold"
-            :class="pieceMeta.visual.badgeColorClass ?? 'text-sky-400'"
+            class="shrink-0"
+            :class="isXMultBadge(pieceMeta.liveValue)
+              ? 'rounded-full bg-red-800 px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums shadow-sm'
+              : ['rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold', pieceMeta.visual.badgeColorClass ?? 'text-sky-400']"
           >
             {{ pieceMeta.liveValue }}
           </span>

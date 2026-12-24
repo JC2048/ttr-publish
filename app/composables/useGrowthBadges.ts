@@ -14,6 +14,10 @@ function formatXMult(multiplier: number): string {
   return `×${formatCompactGrowth(multiplier)}`
 }
 
+export function isXMultBadge(label: string | undefined): boolean {
+  return Boolean(label && /^×\d/.test(label))
+}
+
 /**
  * Permanent growth badges for a Piece (bonusBase / bonusMult).
  */

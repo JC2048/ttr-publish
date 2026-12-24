@@ -48,6 +48,56 @@ const shopHoveredKind = ref<'tile' | 'beacon' | null>(null)
 const shiftHeld = ref(false)
 const hoveredSellZone = ref<'volatile' | 'trick' | 'charm' | null>(null)
 
+export function unwrapComponentEl(target: unknown): HTMLElement | null {
+  if (!target) return null
+  if (target instanceof HTMLElement) return target
+  if (typeof target === 'object' && '$el' in target) {
+    const el = (target as { $el?: unknown }).$el
+    return el instanceof HTMLElement ? el : null
+  }
+  return null
+}
+
+/**
+ * Finds the nearest direct child item index horizontally using layout offsets (`offsetLeft`)
+ * so active FLIP `transform` animations never cause swap oscillation mid-drag.
+ * Returns null when the pointer is outside the container's padded band.
+ */
+export function findReorderIndexByPointer(
+  container: HTMLElement | null,
+  itemSelector: string,
+  clientX: number,
+  clientY: number,
+  padX = 32,
+  padY = 28
+): number | null {
+  if (!container) return null
+  const rect = container.getBoundingClientRect()
+  if (
+    clientX < rect.left - padX
+    || clientX > rect.right + padX
+    || clientY < rect.top - padY
+    || clientY > rect.bottom + padY
+  ) {
+    return null
+  }
+  const items = Array.from(container.querySelectorAll<HTMLElement>(itemSelector))
+  if (items.length <= 1) return null
+  const localX = clientX - rect.left - container.clientLeft
+  let bestIdx = 0
+  let bestDist = Infinity
+  for (let i = 0; i < items.length; i++) {
+    const el = items[i]!
+    const mid = el.offsetLeft + el.offsetWidth / 2
+    const dist = Math.abs(localX - mid)
+    if (dist < bestDist) {
+      bestDist = dist
+      bestIdx = i
+    }
+  }
+  return bestIdx
+}
+
 export function useBoardInteraction() {
   function selectPiece(source: 'hand' | 'volatile', uid: string) {
     cancelTrick()

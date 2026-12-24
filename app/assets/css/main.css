@@ -263,3 +263,7 @@ body,
 .ttr-chamfer-capsule > .absolute {
   z-index: 50;
 }
+
+.ttr-reorder-move {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}

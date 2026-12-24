@@ -8,6 +8,7 @@ import {
   type PolygonShapeKind
 } from '~/composables/usePolygonShape'
 import type { GrowthBadgeSegment } from '~/composables/useGrowthBadges'
+import { isXMultBadge } from '~/composables/useGrowthBadges'
 import { ITEM_TAG_META, type DetailIconKind, type ItemTag } from '~/composables/useItemDisplay'
 import type { TooltipSection } from '~/composables/usePieceTooltip'
 import { getSetDef } from '~/data/sets'
@@ -160,9 +161,17 @@ const polygonFill = computed(() =>
   tailwindColorToCss(props.visual.bgClass, 'bg', isPieceKind.value ? 'var(--color-slate-800)' : 'var(--color-slate-900)')
 )
 
+const isShapeGlowKind = computed(() =>
+  effectiveKind.value === 'charm' || effectiveKind.value === 'beacon'
+)
+
+const isShapePulseGlow = computed(() =>
+  isShapeGlowKind.value && props.activeGlow && !props.selected
+)
+
 const polygonStroke = computed(() => {
   if (props.selected) return 'var(--color-sky-400)'
-  if (props.activeGlow) return 'var(--color-amber-300)'
+  if (props.activeGlow && !isShapeGlowKind.value) return 'var(--color-amber-300)'
   if (props.locked) return 'var(--color-red-500)'
   if (activePieceShape.value === 'reuleaux_triangle' && isPieceKind.value && effectiveKind.value === 'piece') {
     return 'none'
@@ -202,6 +211,12 @@ const hoverBloomActive = computed(() => isHovered.value && !props.locked)
 const polygonFilterStyle = computed<Record<string, string>>(() => {
   if (props.selected) {
     return { filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.65))' }
+  }
+  if (isShapePulseGlow.value) {
+    return {
+      '--ttr-glow-color': itemBloomColor.value,
+      '--ttr-glow-brightness': hoverBloomActive.value ? '1.08' : '1'
+    }
   }
   if (props.activeGlow) {
     return { filter: 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.65))' }
@@ -380,6 +395,7 @@ onBeforeUnmount(() => {
           !isSvgSilhouette && hoverBloomActive ? 'brightness-110' : '',
           isSvgSilhouette && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
           isSvgSilhouette && selected && !(shouldEnlarge && isHovered) ? 'scale-105' : '',
+          isShapePulseGlow ? 'ttr-shape-glow-pulse' : '',
           !isSvgSilhouette && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
           !isSvgSilhouette && locked ? 'ring-1 ring-red-500/70' : ''
         ]"
@@ -519,8 +535,10 @@ onBeforeUnmount(() => {
     <!-- Fallback Top-Right: Non-growth live scaled stat badge -->
     <span
       v-else-if="liveValue || visual.badgeText"
-      class="pointer-events-none absolute -top-1.5 -right-1 z-20 px-1 py-0 text-[10px] font-bold leading-tight rounded bg-slate-950/95 border border-slate-700"
-      :class="visual.badgeColorClass ?? 'text-slate-100'"
+      class="pointer-events-none absolute -top-1.5 -right-1 z-20"
+      :class="isXMultBadge(liveValue ?? visual.badgeText)
+        ? 'rounded-full bg-red-800 px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums shadow-md'
+        : ['px-1 py-0 text-[10px] font-bold leading-tight rounded bg-slate-950/95 border border-slate-700', visual.badgeColorClass ?? 'text-slate-100']"
     >
       {{ liveValue ?? visual.badgeText }}
     </span>
@@ -581,3 +599,25 @@ onBeforeUnmount(() => {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+@keyframes ttr-shape-glow-pulse {
+  0%,
+  100% {
+    filter:
+      drop-shadow(0 0 3px color-mix(in srgb, var(--ttr-glow-color) 75%, transparent))
+      drop-shadow(0 0 8px color-mix(in srgb, var(--ttr-glow-color) 45%, transparent))
+      brightness(var(--ttr-glow-brightness, 1));
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 5px color-mix(in srgb, var(--ttr-glow-color) 100%, transparent))
+      drop-shadow(0 0 14px color-mix(in srgb, var(--ttr-glow-color) 75%, transparent))
+      brightness(var(--ttr-glow-brightness, 1));
+  }
+}
+
+.ttr-shape-glow-pulse {
+  animation: ttr-shape-glow-pulse 1.8s ease-in-out infinite;
+}
+</style>

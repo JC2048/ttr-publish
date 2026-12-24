@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { GrowthBadgeSegment } from '~/composables/useGrowthBadges'
+import { isXMultBadge, type GrowthBadgeSegment } from '~/composables/useGrowthBadges'
 import {
   ITEM_TAG_META,
   RARITY_LABEL,
@@ -74,8 +74,10 @@ const rarityClass = computed(() => (props.rarity ? (RARITY_TEXT_CLASS[props.rari
             </span>
             <span
               v-else-if="liveValue"
-              class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold"
-              :class="liveValueColorClass ?? 'text-sky-400'"
+              class="shrink-0"
+              :class="isXMultBadge(liveValue)
+                ? 'rounded-full bg-red-800 px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums shadow-sm'
+                : ['rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold', liveValueColorClass ?? 'text-sky-400']"
             >
               {{ liveValue }}
             </span>
@@ -114,8 +116,10 @@ const rarityClass = computed(() => (props.rarity ? (RARITY_TEXT_CLASS[props.rari
           </span>
           <span
             v-else-if="liveValue"
-            class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold"
-            :class="liveValueColorClass ?? 'text-sky-400'"
+            class="shrink-0"
+            :class="isXMultBadge(liveValue)
+              ? 'rounded-full bg-red-800 px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums shadow-sm'
+              : ['rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold', liveValueColorClass ?? 'text-sky-400']"
           >
             {{ liveValue }}
           </span>

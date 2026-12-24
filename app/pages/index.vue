@@ -252,16 +252,19 @@ onBeforeUnmount(() => {
 
       <!-- COMBAT (+ deferred ROUND_CLEAR / RUN_DEFEAT overlays until scoring finishes) -->
       <div v-else-if="activeScreenKey === 'combat'" key="combat" class="h-full w-full flex flex-col min-h-0">
-        <!-- Top Center: Compact Coins Pill + Charms Bar -->
-        <div class="shrink-0 flex items-center justify-center gap-3 pt-6">
-          <div
-            ref="coinsBoxRef"
-            class="rounded-full border border-amber-400/60 bg-amber-950/35 px-3 py-1 flex items-center gap-1.5 shadow"
-          >
-            <UIcon name="i-material-symbols-monetization-on" class="text-sm text-amber-400" />
-            <span class="text-sm font-black text-amber-400 tabular-nums">${{ displayedCoins }}</span>
-          </div>
-          <CombatCharmAndTrickBar />
+        <!-- Top Center: Charms centered, count on left, Coins on right -->
+        <div class="shrink-0 w-full pt-6">
+          <CombatCharmAndTrickBar>
+            <template #right>
+              <div
+                ref="coinsBoxRef"
+                class="rounded-full border border-amber-400/60 bg-amber-950/35 px-3 py-1 flex items-center gap-1.5 shadow"
+              >
+                <UIcon name="i-material-symbols-monetization-on" class="text-sm text-amber-400" />
+                <span class="text-sm font-black text-amber-400 tabular-nums">${{ displayedCoins }}</span>
+              </div>
+            </template>
+          </CombatCharmAndTrickBar>
         </div>
 
         <!-- Center 3-Column Stage -->
