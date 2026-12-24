@@ -161,6 +161,36 @@ async function onTriggerWipe() {
             {{ metaStore.testing.disableEverlasting ? 'ON' : 'OFF' }}
           </UButton>
         </div>
+
+        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-100">Lock Boss HP</div>
+            <div class="text-[10px] text-slate-400">Boss takes no HP reduction from lines or wipes</div>
+          </div>
+          <UButton
+            size="xs"
+            :color="metaStore.testing.lockBossHp ? 'warning' : 'neutral'"
+            variant="soft"
+            @click="metaStore.setLockBossHp(!metaStore.testing.lockBossHp)"
+          >
+            {{ metaStore.testing.lockBossHp ? 'LOCKED' : 'OFF' }}
+          </UButton>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-100">Lock Player HP</div>
+            <div class="text-[10px] text-slate-400">Player takes no damage from enemies or wipes</div>
+          </div>
+          <UButton
+            size="xs"
+            :color="metaStore.testing.lockPlayerHp ? 'warning' : 'neutral'"
+            variant="soft"
+            @click="metaStore.setLockPlayerHp(!metaStore.testing.lockPlayerHp)"
+          >
+            {{ metaStore.testing.lockPlayerHp ? 'LOCKED' : 'OFF' }}
+          </UButton>
+        </div>
       </div>
     </div>
 

@@ -82,6 +82,8 @@ export interface TestingFlags {
   unlockBeaconLockingInCombat: boolean
   disableBeaconShattering: boolean
   disableEverlasting: boolean
+  lockBossHp: boolean
+  lockPlayerHp: boolean
 }
 
 type LegacyMetaSaveData = MetaSaveData & {
@@ -164,7 +166,9 @@ function createDefaultTestingFlags(): TestingFlags {
     unlockAllSetsForPlaytest: false,
     unlockBeaconLockingInCombat: false,
     disableBeaconShattering: false,
-    disableEverlasting: false
+    disableEverlasting: false,
+    lockBossHp: false,
+    lockPlayerHp: false
   }
 }
 
@@ -330,6 +334,12 @@ export const useMetaStore = defineStore('meta', () => {
   if (typeof testing.value.disableEverlasting !== 'boolean') {
     testing.value.disableEverlasting = false
   }
+  if (typeof testing.value.lockBossHp !== 'boolean') {
+    testing.value.lockBossHp = false
+  }
+  if (typeof testing.value.lockPlayerHp !== 'boolean') {
+    testing.value.lockPlayerHp = false
+  }
 
   const effectiveUnlockAllCompendium = computed(() =>
     devModeEnabled.value && testing.value.unlockAllCompendiumEntries
@@ -348,6 +358,12 @@ export const useMetaStore = defineStore('meta', () => {
   )
   const effectiveDisableEverlasting = computed(() =>
     devModeEnabled.value && testing.value.disableEverlasting
+  )
+  const effectiveLockBossHp = computed(() =>
+    devModeEnabled.value && testing.value.lockBossHp
+  )
+  const effectiveLockPlayerHp = computed(() =>
+    devModeEnabled.value && testing.value.lockPlayerHp
   )
 
   watch(
@@ -406,6 +422,14 @@ export const useMetaStore = defineStore('meta', () => {
 
   function setDisableEverlasting(enabled: boolean) {
     testing.value.disableEverlasting = enabled
+  }
+
+  function setLockBossHp(enabled: boolean) {
+    testing.value.lockBossHp = enabled
+  }
+
+  function setLockPlayerHp(enabled: boolean) {
+    testing.value.lockPlayerHp = enabled
   }
 
   function isTierUnlocked(tier: number, setId: SetId = 'standard'): boolean {
@@ -574,6 +598,8 @@ export const useMetaStore = defineStore('meta', () => {
     effectiveUnlockBeaconLockingInCombat,
     effectiveDisableBeaconShattering,
     effectiveDisableEverlasting,
+    effectiveLockBossHp,
+    effectiveLockPlayerHp,
     compendiumCompletionPct,
     setPlaybackSpeed,
     setGridKeyLayout,
@@ -585,6 +611,8 @@ export const useMetaStore = defineStore('meta', () => {
     setUnlockBeaconLockingInCombat,
     setDisableBeaconShattering,
     setDisableEverlasting,
+    setLockBossHp,
+    setLockPlayerHp,
     isTierUnlocked,
     isSetUnlocked,
     getSetHighestTierCleared,

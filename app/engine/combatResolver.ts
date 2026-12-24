@@ -604,6 +604,10 @@ function applyPlayerDamage(
   opts: { isWipe?: boolean; aegisAbsorb?: number; aegisCap?: number } = {}
 ): number {
   let dmg = Math.max(0, rawAmount)
+  if (getDevCheats().lockPlayerHp) {
+    events.push({ type: 'PLAYER_DAMAGED', amount: 0, remainingHp: state.playerHp, source: `${source} (HP Locked)` })
+    return 0
+  }
   if (opts.isWipe && state.smokeActive) {
     state.smokeActive = false
     events.push({ type: 'PLAYER_DAMAGED', amount: 0, remainingHp: state.playerHp, source: `${source} (Smoke & Mirrors)`, blockedByAegis: true })
@@ -724,7 +728,9 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
   } else if (state.bossRule === 'chronophage') {
     events.push({ type: 'BOSS_EVENT', bossRule: 'chronophage', message: 'Speed reset on Wipe (0% boss dmg)' })
   } else if (preview.bossDamage > 0) {
-    state.enemyHp -= preview.bossDamage
+    if (!getDevCheats().lockBossHp) {
+      state.enemyHp -= preview.bossDamage
+    }
     events.push({ type: 'ENEMY_DAMAGED', amount: preview.bossDamage, remainingHp: Math.max(0, state.enemyHp), source: 'Board Wipe' })
   }
 
@@ -1453,7 +1459,9 @@ export function placePlayerPiece(
       }
     })
 
-    state.enemyHp -= combinedTotalDamage
+    if (!getDevCheats().lockBossHp) {
+      state.enemyHp -= combinedTotalDamage
+    }
     run.totalDamageDealt += combinedTotalDamage
     run.totalLinesScored += linesToScore.length
     state.bestSingleHit = Math.max(state.bestSingleHit, combinedTotalDamage)
