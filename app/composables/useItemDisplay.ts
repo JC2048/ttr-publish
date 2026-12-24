@@ -1,0 +1,66 @@
+import type { BeaconTag, CharmTag } from '~/engine/types'
+
+export type DetailIconKind = 'piece' | 'volatile' | 'tile' | 'beacon' | 'charm' | 'trick' | 'circle' | 'pack'
+export type ItemTag = CharmTag | BeaconTag
+
+export const BEACON_TYPE_LABEL: Record<string, string> = {
+  radiant: 'Radiant',
+  vanguard: 'Vanguard',
+  kinetic: 'Kinetic',
+  fortune: 'Fortune',
+  voltaic: 'Voltaic',
+  typeless: 'Typeless'
+}
+
+export function formatBeaconCategory(beacon: { beaconCategory: string }): string {
+  return `Beacon · ${BEACON_TYPE_LABEL[beacon.beaconCategory] ?? beacon.beaconCategory}`
+}
+
+export function stripCharmPrefix(category: string): string {
+  return category.replace(/^Charm\s*·\s*/i, '')
+}
+
+export const RARITY_LABEL: Record<string, string> = {
+  common: 'Common',
+  uncommon: 'Uncommon',
+  rare: 'Rare',
+  cursed: 'Cursed'
+}
+
+export const RARITY_TEXT_CLASS: Record<string, string> = {
+  common: 'text-slate-300',
+  uncommon: 'text-emerald-300',
+  rare: 'text-amber-300',
+  cursed: 'text-purple-300'
+}
+
+export const ITEM_TAG_META: Record<ItemTag, { label: string; icon: string; badgeClass: string; textClass: string; desc: string }> = {
+  everlasting: {
+    label: 'Everlasting',
+    icon: 'i-material-symbols-all-inclusive',
+    badgeClass: 'border-purple-400/80 bg-purple-950/95 text-purple-200',
+    textClass: 'text-purple-300',
+    desc: 'Cannot be sold or destroyed by any effect.'
+  },
+  rental: {
+    label: 'Rental',
+    icon: 'i-material-symbols-schedule',
+    badgeClass: 'border-amber-400/80 bg-amber-950/95 text-amber-200',
+    textClass: 'text-amber-300',
+    desc: 'Costs {coins:50%} upfront. Deducts {coins:-$2} upkeep per round before Interest and payouts.'
+  },
+  anchoring: {
+    label: 'Anchoring',
+    icon: 'i-material-symbols-anchor',
+    badgeClass: 'border-cyan-400/80 bg-cyan-950/95 text-cyan-200',
+    textClass: 'text-cyan-300',
+    desc: 'Cannot be moved, sold, or overwritten.'
+  },
+  fragile: {
+    label: 'Fragile',
+    icon: 'i-material-symbols-broken-image',
+    badgeClass: 'border-rose-400/80 bg-rose-950/95 text-rose-200',
+    textClass: 'text-rose-300',
+    desc: '{chance:1-in-5} hazardous chance to break whenever it scores or is triggered externally.'
+  }
+}

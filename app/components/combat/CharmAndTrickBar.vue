@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { getCharmDynamicValueSuffix, isCharmGlowing } from '~/composables/useCharmLiveInfo'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { getItemGrowthBadges } from '~/composables/useGrowthBadges'
+import { stripCharmPrefix } from '~/composables/useItemDisplay'
 import { POLYGON_POINTS } from '~/composables/usePolygonShape'
 import { canSellCharm, getSellValueForCharm } from '~/engine/effects'
 import { getCharmDef } from '~/engine/factories'
@@ -41,7 +42,8 @@ function getCharmMeta(item: OwnedItemState) {
   )
   return {
     name: def?.name ?? item.defId,
-    category: def ? formatCharmCategory(def) : 'Charm',
+    category: def ? stripCharmPrefix(formatCharmCategory(def)) : 'Charm',
+    rarity: def?.rarity,
     description: liveSuffix ? `${baseDesc}\n${liveSuffix}` : baseDesc,
     visual: def?.visual ?? fallbackVisual,
     liveValue: def?.getLiveBadge?.(item),
@@ -150,16 +152,27 @@ function sellActiveCharm() {
           :visual="getCharmMeta(item).visual"
           :name="getCharmMeta(item).name"
           :category="getCharmMeta(item).category"
+          :rarity="getCharmMeta(item).rarity"
           :description="getCharmMeta(item).description"
           :live-value="getCharmMeta(item).liveValue"
           :growth-badges="getCharmMeta(item).growthBadges"
+          :active-glow="charmIsGlowing(idx)"
           :locked="item.locked || lockedUids.includes(item.uid)"
           :selected="interaction.selectedCharmUid.value === item.uid"
           :item-tag="item.charmTag"
           :draggable="true"
           :pop-seq="charmPopSeq(idx)"
           size="sm"
-        />
+        >
+          <template #overlay>
+            <span
+              v-if="item.defId === 'solar_dial' && getCharmMeta(item).liveValue"
+              class="pointer-events-none absolute -bottom-1 -right-1 z-20 rounded bg-slate-950/95 border border-slate-600 px-1 py-0 text-[9px] font-black leading-tight text-slate-100 shadow"
+            >
+              {{ getCharmMeta(item).liveValue }}
+            </span>
+          </template>
+        </CommonAppIcon>
         <div
           v-for="pop in charmPopups(idx)"
           :key="pop.id"

@@ -51,7 +51,11 @@ function inspectActiveBoss() {
   hoverInspector.inspectInfo(
     bossDef.name,
     bossDef.description,
-    bossDef.bossClass === 'major' ? 'Major Boss' : 'Minor Boss'
+    bossDef.bossClass === 'major' ? 'Major Boss' : 'Minor Boss',
+    {
+      iconVisual: bossDef.visual,
+      iconKind: 'circle'
+    }
   )
 }
 
@@ -196,7 +200,7 @@ onBeforeUnmount(() => {
       >
         <span>R{{ runStore.run?.round ?? 1 }}/{{ runStore.effectiveConfig.totalRounds }}</span>
         <span class="mx-1.5 text-slate-600">·</span>
-        <span class="text-slate-100">{{ statusPhaseLabel }}</span>
+        <span :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'font-bold text-red-400' : 'text-slate-100'">{{ statusPhaseLabel }}</span>
       </div>
 
       <UButton
@@ -246,22 +250,28 @@ onBeforeUnmount(() => {
 
         <!-- Center: Enemy HP + Board + Live Tally -->
         <div class="flex flex-col items-center justify-center">
-          <div ref="enemyHpBarRef" class="w-full max-w-[340px] mb-2">
+          <div
+            ref="enemyHpBarRef"
+            class="w-full max-w-[340px] mb-2"
+            :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'cursor-help' : ''"
+            @mouseenter="inspectActiveBoss"
+            @mouseleave="hoverInspector.clearInspected()"
+          >
             <div class="flex items-baseline justify-between text-xs mb-1">
               <span
                 class="uppercase tracking-wider truncate"
-                :class="activeBossDef ? 'text-rose-500 font-bold' : 'font-extrabold text-slate-200'"
+                :class="activeBossDef ? 'text-red-400 font-bold' : 'font-extrabold text-slate-200'"
               >
                 {{ activeBossDef ? activeBossDef.name : roundSpec.label }}
               </span>
-              <span class="text-lg font-black text-sky-400 tabular-nums leading-none">
+              <span class="text-lg font-black text-red-400 tabular-nums leading-none">
                 {{ formatHp(playbackStore.displayedEnemyHp) }}
               </span>
             </div>
             <div class="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden border border-slate-700/80">
               <div
-                class="h-full bg-gradient-to-r from-rose-500 via-orange-400 to-amber-400 transition-all duration-300"
-                :style="{ width: `${enemyHpPercent}%` }"
+                class="h-full w-full bg-gradient-to-r from-red-800 to-red-400 transition-[clip-path] duration-300"
+                :style="{ clipPath: `inset(0 ${100 - enemyHpPercent}% 0 0)` }"
               />
             </div>
           </div>

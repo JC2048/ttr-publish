@@ -33,7 +33,6 @@ export type EngravingId =
   | 'blazing'
   | 'wandering'
   | 'vampiric'
-  | 'jagged'
   | 'anchored'
   | 'resonant'
   | 'spreading'
@@ -175,7 +174,7 @@ export const CHARM_EFFECT_META: Readonly<Record<CharmEffect, { label: string; ic
 } as const
 
 export function formatCharmCategory(def: { trigger: CharmTrigger; effect: CharmEffect }): string {
-  return `Charm · ${CHARM_TRIGGER_META[def.trigger].label} / ${CHARM_EFFECT_META[def.effect].label}`
+  return `Charm · ${CHARM_TRIGGER_META[def.trigger].label} · ${CHARM_EFFECT_META[def.effect].label}`
 }
 
 export interface OwnedItemState {
@@ -274,6 +273,7 @@ export interface CombatState {
   enemySlowActionsRemaining: number
   enemyChillStacks: number
   enemySlowPctUntilNextMove: number
+  spikeTileSlowActive?: boolean
   charge: number
   focalTriggeredCellsThisSession: CellIndex[]
   focalBatteryUsedThisSession: boolean
@@ -289,6 +289,7 @@ export interface CombatState {
   enemyTurnsTakenThisRound: number
   gaugeAdvanceUsedThisScore: number
   scoringSessions: number
+  focalTriggersThisRound: number
   forksThisRound: number
   runicTabletEngraving: EngravingId | null
   censorsSealUsedThisRound: boolean
@@ -393,6 +394,7 @@ export interface RoundClearSummary {
   interestReward: number
   sessionBonusReward: number
   bonusReward: number
+  staticCoinReward?: number
   totalReward: number
   overkillBanked: number
   isBossRound: boolean

@@ -1,5 +1,6 @@
 import { ref } from 'vue'
-import type { BeaconTag, CellIndex, CharmTag, FocalTileInfo, LineId, OwnedItemState, PieceInstance } from '~/engine/types'
+import type { BeaconTag, CellIndex, CharmTag, FocalTileInfo, LineId, OwnedItemState, PieceInstance, VisualToken } from '~/engine/types'
+import type { DetailIconKind } from './useItemDisplay'
 import type { TooltipSection } from './usePieceTooltip'
 import type { GrowthBadgeSegment } from './useGrowthBadges'
 
@@ -25,10 +26,13 @@ export type InspectedTarget =
       kind: 'info'
       title: string
       category?: string
+      rarity?: string
       description: string
       sections?: TooltipSection[]
       itemTag?: CharmTag | BeaconTag
       growthBadges?: GrowthBadgeSegment[]
+      iconVisual?: VisualToken
+      iconKind?: DetailIconKind
     }
 
 const inspected = ref<InspectedTarget | null>(null)
@@ -51,9 +55,12 @@ export function useHoverInspector() {
     description: string,
     category?: string,
     extra?: {
+      rarity?: string
       sections?: TooltipSection[]
       itemTag?: CharmTag | BeaconTag
       growthBadges?: GrowthBadgeSegment[]
+      iconVisual?: VisualToken
+      iconKind?: DetailIconKind
     }
   ) {
     inspected.value = { kind: 'info', title, description, category, ...extra }

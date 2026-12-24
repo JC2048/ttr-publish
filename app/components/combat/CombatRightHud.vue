@@ -135,16 +135,6 @@ const enemyStatuses = computed<StatusBadge[]>(() => {
       description: `Enemy Speed is halved for the next {count:${c.enemySlowActionsRemaining}} enemy action(s).`
     })
   }
-  if (c.enemySpeedPenaltyTurns > 0) {
-    list.push({
-      id: 'tar',
-      icon: 'i-material-symbols-water-drop',
-      colorClass: 'text-red-300',
-      bgClass: 'bg-red-950/80 border-red-400/60',
-      title: 'Tarred (-10 Spd)',
-      description: 'Enemy Speed reduced by {dmg:10} for 1 turn.'
-    })
-  }
   return list
 })
 

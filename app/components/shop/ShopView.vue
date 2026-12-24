@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { animateArriveFromTop, animateLeaveUpFade } from "~/composables/useFlyAnimation";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { useHoverInspector } from "~/composables/useHoverInspector";
+import { formatBeaconCategory, stripCharmPrefix } from "~/composables/useItemDisplay";
 import {
   buildTrickTooltip,
   type TooltipSection,
@@ -147,6 +148,7 @@ const fallbackVisual: VisualToken = {
 function getOfferMeta(offer: ShopItemOffer): {
   name: string;
   category: string;
+  rarity?: string;
   description: string;
   sections?: TooltipSection[];
   visual: VisualToken;
@@ -156,7 +158,8 @@ function getOfferMeta(offer: ShopItemOffer): {
     const def = getCharmDef(offer.defId);
     return {
       name: def?.name ?? offer.defId,
-      category: def ? formatCharmCategory(def) : "Charm",
+      category: def ? stripCharmPrefix(formatCharmCategory(def)) : "Charm",
+      rarity: def?.rarity,
       description: def?.description ?? "",
       visual: def?.visual ?? fallbackVisual,
       isMaterialImbue: false,
@@ -166,7 +169,8 @@ function getOfferMeta(offer: ShopItemOffer): {
     const def = getBeaconDef(offer.defId);
     return {
       name: def?.name ?? offer.defId,
-      category: def?.category ?? "Beacon",
+      category: def ? formatBeaconCategory(def) : "Beacon",
+      rarity: def?.rarity,
       description: def?.description ?? "",
       visual: def?.visual ?? fallbackVisual,
       isMaterialImbue: false,
@@ -185,6 +189,7 @@ function getOfferMeta(offer: ShopItemOffer): {
   const tip = buildTrickTooltip(def);
   return {
     ...tip,
+    rarity: def.rarity,
     isMaterialImbue: def.trickGroup === "material_imbue",
   };
 }
@@ -350,6 +355,12 @@ function canBuyOffer(offer: ShopItemOffer): boolean {
   if (offer.sold) return false;
   if ((runStore.run?.coins ?? 0) < offer.price) return false;
   if (offer.kind === "beacon" && !canPlaceBeaconOffer(offer)) return false;
+  if (
+    offer.kind === "charm" &&
+    (runStore.run?.charms.length ?? 0) >= runStore.effectiveConfig.charmCap
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -390,6 +401,7 @@ function onOfferEnter(offer: ShopItemOffer) {
   if (offer.kind === "beacon") interaction.setShopHoveredKind("beacon");
   const meta = getOfferMeta(offer);
   hoverInspector.inspectInfo(meta.name, meta.description, meta.category, {
+    rarity: meta.rarity,
     sections: meta.sections,
     itemTag: offer.charmTag ?? offer.beaconTag,
   });

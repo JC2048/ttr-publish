@@ -32,8 +32,8 @@ const bossHp = computed(() =>
             <div class="text-xs font-bold uppercase tracking-wider text-red-400">
               Round {{ bossRound }} · {{ bossDef.bossClass === 'major' ? 'Major' : 'Minor' }} Boss
             </div>
-            <div class="text-xl font-black text-slate-50">{{ bossDef.name }}</div>
-            <div class="text-xs font-bold text-sky-400">{{ bossHp }} HP</div>
+            <div class="text-xl font-bold text-red-400">{{ bossDef.name }}</div>
+            <div class="text-xs font-bold text-red-400">{{ bossHp }} HP</div>
           </div>
         </div>
         <p class="text-sm text-slate-300 leading-relaxed">

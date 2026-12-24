@@ -1,5 +1,5 @@
 import { advancePlayerGauge } from '../engine/actionGauge'
-import { addCoins, gainCharge } from '../engine/effects'
+import { addCoins, gainCharge, isCharmActive } from '../engine/effects'
 import { definePieceUpgrade } from '../engine/factories'
 import { rollChance } from '../engine/rng'
 
@@ -35,13 +35,17 @@ export const ENGRAVINGS = [
     },
     onScore(ctx) {
       if (!ctx.state.fatigueActive) {
-        ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + 2
+        const compassCount = ctx.state.charms.filter(
+          c => c.defId === 'drafting_compass' && isCharmActive(ctx.state, c.uid)
+        ).length
+        const gain = 2 * (1 + compassCount)
+        ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + gain
         ctx.events.push({
           type: 'TRIGGER_BADGE',
           source: 'Wandering',
-          label: 'Grew +2 Base',
+          label: `Grew +${gain} Base`,
           cell: ctx.cell,
-          value: 2,
+          value: gain,
           tone: 'base'
         })
       }
@@ -62,29 +66,6 @@ export const ENGRAVINGS = [
     },
     onScore(ctx) {
       ctx.healPlayer(1, 'Vampiric')
-    }
-  }),
-  definePieceUpgrade({
-    id: 'jagged',
-    slot: 'engraving',
-    name: 'Jagged',
-    category: 'Engraving · Follow-up',
-    description: 'Deals {dmg:25} flat follow-up damage when cleared (score or Wipe).',
-    visual: {
-      icon: 'i-material-symbols-electric-bolt',
-      bgClass: 'bg-np-sumi',
-      borderClass: 'border-np-ainezumi',
-      iconColorClass: 'text-np-kohaku'
-    },
-    onPieceCleared(ctx) {
-      ctx.state.enemyHp -= 25
-      ctx.events.push({
-        type: 'ENEMY_DAMAGED',
-        amount: 25,
-        remainingHp: Math.max(0, ctx.state.enemyHp),
-        source: 'Jagged',
-        cell: ctx.cell
-      })
     }
   }),
   definePieceUpgrade({
@@ -234,7 +215,7 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-fuji'
     },
     onScore(ctx) {
-      gainCharge(ctx.state, ctx.config, 1, ctx.events, 'Empowering', { cell: ctx.cell })
+      gainCharge(ctx.state, ctx.config, 1, ctx.events, 'Empowering', { cell: ctx.cell, run: ctx.run })
     }
   }),
   definePieceUpgrade({

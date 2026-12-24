@@ -1,6 +1,6 @@
 import { advancePlayerGauge } from '../engine/actionGauge'
 import { getEffectiveConfig } from '../engine/config'
-import { addAegis, addVolatileToTray, applyMaterialToPiece, createVolatilePiece, getEffectivePermanentBagSize, getVolatileTrayCap, notifyEnemyRemovedUnscored } from '../engine/effects'
+import { addAegis, addVolatileToTray, applyMaterialToPiece, createVolatilePiece, gainCharge, getEffectivePermanentBagSize, getVolatileTrayCap, notifyEnemyRemovedUnscored, spendCharge } from '../engine/effects'
 import { defineTrick } from '../engine/factories'
 import { pickRandom } from '../engine/rng'
 import type { EngravingId, MaterialId, VisualToken, VolatileId } from '../engine/types'
@@ -34,7 +34,6 @@ const MATERIAL_IMBUE_SPECS: readonly { id: MaterialId; name: string; visual: Vis
 const ENGRAVING_IMBUE_SPECS: readonly { id: EngravingId; name: string; visual: VisualToken }[] = [
   { id: 'blazing', name: 'Blazing', visual: { icon: 'i-material-symbols-local-fire-department', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-imayoh' } },
   { id: 'wandering', name: 'Wandering', visual: { icon: 'i-material-symbols-explore', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-sora' } },
-  { id: 'jagged', name: 'Jagged', visual: { icon: 'i-material-symbols-electric-bolt', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-kohaku' } },
   { id: 'resonant', name: 'Resonant', visual: { icon: 'i-material-symbols-waves', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-benimidori' } },
   { id: 'fated', name: 'Fated', visual: { icon: 'i-material-symbols-casino', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-fuji' } },
   { id: 'swift', name: 'Swift', visual: { icon: 'i-material-symbols-bolt', bgClass: 'bg-np-sumi', borderClass: 'border-np-ainezumi', iconColorClass: 'text-np-yamabuki' } },
@@ -179,7 +178,8 @@ const UTILITY_TRICKS = [
         const mat = pickRandom(BASE_MATERIAL_IDS, ctx.rngState) ?? 'steel'
         const piece = createVolatilePiece(ctx.run, ctx.config, {
           material: mat,
-          volatileTrait: trait
+          volatileTrait: trait,
+          rngState: ctx.rngState
         })
         addVolatileToTray(ctx.state, piece, ctx.events, ctx.config, 'Hat Trick')
       }
@@ -194,7 +194,8 @@ const UTILITY_TRICKS = [
         const mat = pickRandom(BASE_MATERIAL_IDS, run.rngState) ?? 'steel'
         const piece = createVolatilePiece(run, config, {
           material: mat,
-          volatileTrait: trait
+          volatileTrait: trait,
+          rngState: run.rngState
         })
         run.volatileTray.push(piece)
       }
@@ -498,6 +499,37 @@ const UTILITY_TRICKS = [
     execute(ctx) {
       const gained = addAegis(ctx.state, ctx.config, 1, ctx.events, 'Paper Talisman')
       if (gained <= 0) return { ok: false, error: 'Already at max Aegis' }
+      return { ok: true }
+    }
+  }),
+  defineTrick({
+    id: 'overclock',
+    name: 'Overclock',
+    category: 'Trick · Charge',
+    description: 'Spend all current Charge (up to cap) to Advance action {count:25%} per Charge spent, then gain {charge:+2 Charge}.',
+    rarity: 'rare',
+    cost: 5,
+    trickGroup: 'utility',
+    targetMode: 'NONE',
+    usableInShop: false,
+    visual: {
+      icon: 'i-material-symbols-electric-bolt',
+      bgClass: 'bg-np-tetsukon/90',
+      borderClass: 'border-np-fuji',
+      iconColorClass: 'text-np-yamabuki'
+    },
+    canUse(run) {
+      return run.combat ? { ok: true } : { ok: false, reason: 'Combat only' }
+    },
+    execute(ctx) {
+      const spent = spendCharge(ctx.run, ctx.state, ctx.config, ctx.state.charge, ctx.events, 'Overclock', {
+        duringScoring: false,
+        spendAllUpToCap: true
+      })
+      if (spent > 0) {
+        advancePlayerGauge(ctx.state, spent * 25, ctx.config, ctx.events, 'Overclock', { run: ctx.run })
+      }
+      gainCharge(ctx.state, ctx.config, 2, ctx.events, 'Overclock', { run: ctx.run })
       return { ok: true }
     }
   })

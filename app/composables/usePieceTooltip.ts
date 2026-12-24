@@ -1,5 +1,5 @@
 import { getPieceUpgrade, type TrickDef } from '~/engine/factories'
-import { formatScoreNumber, type PieceInstance, type VisualToken } from '~/engine/types'
+import { formatScoreNumber, type MaterialId, type PieceInstance, type VisualToken } from '~/engine/types'
 
 export interface TooltipSection {
   title: string
@@ -32,7 +32,7 @@ export function buildTrickTooltip(def: TrickDef): {
   }
 }
 
-export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
+export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: MaterialId | null): PieceTooltipMeta {
   if (piece.owner === 'enemy') {
     return {
       name: 'Enemy O',
@@ -80,6 +80,7 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
   const vol = getPieceUpgrade(piece.volatileTrait)
   const eng = getPieceUpgrade(piece.engraving)
   const mat = getPieceUpgrade(piece.tempMaterial ?? piece.material)
+  const mirroredMat = mirroredMaterial ? getPieceUpgrade(mirroredMaterial) : undefined
 
   const parts = [vol?.name, eng?.name, mat?.name].filter(Boolean)
   const descParts = [vol?.description, eng?.description, mat?.description].filter(Boolean)
@@ -111,6 +112,14 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
       tag: mat.volatileOnly ? 'Volatile Material' : 'Material',
       headerClass: mat.visual.iconColorClass || 'text-amber-300',
       description: mat.description
+    })
+  }
+  if (mirroredMat) {
+    sections.push({
+      title: `Mirrored: ${mirroredMat.name}`,
+      tag: 'Mirror Tile',
+      headerClass: mirroredMat.visual.iconColorClass || 'text-np-mizu',
+      description: mirroredMat.description
     })
   }
   if (piece.isVolatile) {
@@ -149,10 +158,12 @@ export function buildPieceTooltip(piece: PieceInstance): PieceTooltipMeta {
     liveValue: totalBonusMult > 0 ? `+${formatScoreNumber(totalBonusMult)}×` : (totalBonusBase > 0 ? `+${formatScoreNumber(totalBonusBase)}` : undefined),
     visual: {
       icon: eng?.visual.icon ?? vol?.visual.icon ?? 'i-material-symbols-close',
-      bgClass: mat?.visual.bgClass ?? 'bg-slate-800',
-      borderClass: piece.isVolatile ? 'border-orange-400 border-dashed' : (mat?.visual.borderClass ?? 'border-slate-300'),
+      bgClass: mirroredMat?.visual.bgClass ?? mat?.visual.bgClass ?? 'bg-slate-800',
+      borderClass: mirroredMat
+        ? mirroredMat.visual.borderClass
+        : (piece.isVolatile ? (vol?.visual.borderClass ?? 'border-orange-400 border-dashed') : (mat?.visual.borderClass ?? 'border-slate-300')),
       // Engraving symbols use their own distinct color independently of Material color.
-      iconColorClass: eng?.visual.iconColorClass ?? vol?.visual.iconColorClass ?? mat?.visual.iconColorClass ?? 'text-slate-50',
+      iconColorClass: eng?.visual.iconColorClass ?? vol?.visual.iconColorClass ?? mirroredMat?.visual.iconColorClass ?? mat?.visual.iconColorClass ?? 'text-slate-50',
       badgeColorClass: totalBonusMult > 0 ? 'text-rose-500' : (totalBonusBase > 0 ? 'text-sky-400' : 'text-slate-100')
     }
   }

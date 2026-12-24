@@ -148,44 +148,95 @@ body,
 
 .ttr-bloom-btn {
   cursor: pointer;
-  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+  box-shadow: 0 0 0 0 transparent;
+  transition: transform 200ms ease-out, box-shadow 200ms ease-out;
 }
 
 .ttr-bloom-btn:hover:not(:disabled) {
   transform: translateY(-4px);
 }
 
+.ttr-bloom-primary {
+  box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-primary) 0%, transparent);
+}
 .ttr-bloom-primary:hover:not(:disabled) {
   box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-primary) 55%, transparent);
 }
 
+.ttr-bloom-success {
+  box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-success) 0%, transparent);
+}
 .ttr-bloom-success:hover:not(:disabled) {
   box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-success) 55%, transparent);
 }
 
+.ttr-bloom-warning {
+  box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-warning) 0%, transparent);
+}
 .ttr-bloom-warning:hover:not(:disabled) {
   box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-warning) 55%, transparent);
 }
 
+.ttr-bloom-info {
+  box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-info) 0%, transparent);
+}
 .ttr-bloom-info:hover:not(:disabled) {
   box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-info) 55%, transparent);
 }
 
+.ttr-bloom-secondary {
+  box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-secondary) 0%, transparent);
+}
 .ttr-bloom-secondary:hover:not(:disabled) {
   box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-secondary) 55%, transparent);
 }
 
+.ttr-bloom-error {
+  box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-error) 0%, transparent);
+}
 .ttr-bloom-error:hover:not(:disabled) {
   box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-error) 55%, transparent);
 }
 
+.ttr-bloom-neutral {
+  box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-border-accented) 0%, transparent);
+}
 .ttr-bloom-neutral:hover:not(:disabled) {
   box-shadow: 0 0 11px 3px color-mix(in srgb, var(--ui-border-accented) 55%, transparent);
 }
 
+.ttr-bloom-tiny-warning {
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--ui-warning) 0%, transparent);
+}
 .ttr-bloom-tiny-warning:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--ui-warning) 50%, transparent);
+}
+
+/* Keep glowing UI button colors unchanged on hover across all Nuxt UI variants */
+.ttr-bloom-btn.bg-primary:hover:not(:disabled) { background-color: var(--ui-primary); }
+.ttr-bloom-btn.bg-primary\/10:hover:not(:disabled) { background-color: color-mix(in oklab, var(--ui-primary) 10%, transparent); }
+.ttr-bloom-btn.bg-secondary:hover:not(:disabled) { background-color: var(--ui-secondary); }
+.ttr-bloom-btn.bg-secondary\/10:hover:not(:disabled) { background-color: color-mix(in oklab, var(--ui-secondary) 10%, transparent); }
+.ttr-bloom-btn.bg-success:hover:not(:disabled) { background-color: var(--ui-success); }
+.ttr-bloom-btn.bg-success\/10:hover:not(:disabled) { background-color: color-mix(in oklab, var(--ui-success) 10%, transparent); }
+.ttr-bloom-btn.bg-info:hover:not(:disabled) { background-color: var(--ui-info); }
+.ttr-bloom-btn.bg-info\/10:hover:not(:disabled) { background-color: color-mix(in oklab, var(--ui-info) 10%, transparent); }
+.ttr-bloom-btn.bg-warning:hover:not(:disabled) { background-color: var(--ui-warning); }
+.ttr-bloom-btn.bg-warning\/10:hover:not(:disabled) { background-color: color-mix(in oklab, var(--ui-warning) 10%, transparent); }
+.ttr-bloom-btn.bg-error:hover:not(:disabled) { background-color: var(--ui-error); }
+.ttr-bloom-btn.bg-error\/10:hover:not(:disabled) { background-color: color-mix(in oklab, var(--ui-error) 10%, transparent); }
+.ttr-bloom-btn.bg-inverted:hover:not(:disabled) { background-color: var(--ui-bg-inverted); }
+.ttr-bloom-btn.bg-elevated:hover:not(:disabled) { background-color: var(--ui-bg-elevated); }
+.ttr-bloom-btn.bg-default:hover:not(:disabled) { background-color: var(--ui-bg); }
+.ttr-bloom-btn[class~="hover:bg-primary/10"]:not([class~="bg-primary/10"]):hover:not(:disabled),
+.ttr-bloom-btn[class~="hover:bg-secondary/10"]:not([class~="bg-secondary/10"]):hover:not(:disabled),
+.ttr-bloom-btn[class~="hover:bg-success/10"]:not([class~="bg-success/10"]):hover:not(:disabled),
+.ttr-bloom-btn[class~="hover:bg-info/10"]:not([class~="bg-info/10"]):hover:not(:disabled),
+.ttr-bloom-btn[class~="hover:bg-warning/10"]:not([class~="bg-warning/10"]):hover:not(:disabled),
+.ttr-bloom-btn[class~="hover:bg-error/10"]:not([class~="bg-error/10"]):hover:not(:disabled),
+.ttr-bloom-btn[class~="hover:bg-elevated"]:not(.bg-default):hover:not(:disabled) {
+  background-color: transparent;
 }
 
 .ttr-chamfer-capsule {

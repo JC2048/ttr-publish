@@ -108,7 +108,7 @@ export const MATERIALS = [
     name: "Amber",
     category: "Material · Support",
     description:
-      "Cannot trigger a line score when placed. A {count:3}-Amber line stays dormant. Excluded from Volatiles.",
+      "Cannot trigger a line score when placed. Retriggers its Engraving {count:1} extra time (cannot retrigger other retriggers). Excluded from Volatiles.",
     cannotCompleteLine: true,
     excludeFromVolatile: true,
     visual: {
@@ -139,16 +139,13 @@ export const MATERIALS = [
     name: "Neon",
     category: "Material · Wild",
     description:
-      "{mult:+2 Mult}; counts as any Material for Beacon and Charm conditions.",
+      "Counts as any Material for Beacon and Charm conditions.",
     isWildMaterial: true,
     visual: {
       icon: "i-material-symbols-bolt",
       bgClass: "bg-np-kuwazome/55",
       borderClass: "border-np-nadeshiko",
       iconColorClass: "text-np-nadeshiko",
-    },
-    onScore(ctx) {
-      ctx.addMult(2, "Neon");
     },
   }),
   definePieceUpgrade({

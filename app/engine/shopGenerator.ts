@@ -292,12 +292,13 @@ function populateShopOffers(run: RunState, guaranteeRare = false): { itemOffers:
   return { itemOffers, packOffers }
 }
 
-function rollUpgradedPermanentPiece(run: RunState, config: GameConfig): PieceInstance {
+function rollPiecePackPiece(run: RunState, config: GameConfig): PieceInstance {
   const mats = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'material' && !u.volatileOnly)
   const engs = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'engraving' && !u.volatileOnly)
-  const roll = nextInt(run.rngState, 5) // 0-1: Material, 2-3: Engraving, 4: Both
-  const mat = roll === 0 || roll === 1 || roll === 4 ? pickRandom(mats, run.rngState) : undefined
-  const eng = roll === 2 || roll === 3 || roll === 4 ? pickRandom(engs, run.rngState) : undefined
+  const hasMat = nextFloat(run.rngState) < 0.5
+  const hasEng = nextFloat(run.rngState) < 0.5
+  const mat = hasMat ? pickRandom(mats, run.rngState) : undefined
+  const eng = hasEng ? pickRandom(engs, run.rngState) : undefined
   return createPieceInstance({
     uid: createUid(run, 'piece'),
     owner: 'player',
@@ -485,11 +486,18 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
 
   if (pack.packKind === 'piece' || pack.packKind === 'large_piece') {
     const count = pack.packKind === 'large_piece' ? 5 : config.shop.packOfferCount
+    let plainCount = 0
     for (let i = 0; i < count; i++) {
-      const piece = rollUpgradedPermanentPiece(run, config)
+      let piece = rollPiecePackPiece(run, config)
+      let isPlain = !piece.material && !piece.engraving
+      while (isPlain && plainCount >= 1) {
+        piece = rollPiecePackPiece(run, config)
+        isPlain = !piece.material && !piece.engraving
+      }
+      if (isPlain) plainCount += 1
       const matDef = getPieceUpgrade(piece.material)
       const engDef = getPieceUpgrade(piece.engraving)
-      const label = [engDef?.name, matDef?.name].filter(Boolean).join(' ') || 'Upgraded X'
+      const label = [engDef?.name, matDef?.name].filter(Boolean).join(' ') || 'Plain X'
       options.push({
         uid: createUid(run, 'popt'),
         kind: 'new_permanent_piece',
@@ -511,7 +519,7 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     while (options.length < count && attempts < maxAttempts) {
       attempts += 1
       const mat = pickRandom(mats, run.rngState)
-      const eng = nextInt(run.rngState, 2) === 0 ? pickRandom(engs, run.rngState) : null
+      const eng = pickRandom(engs, run.rngState)
       const vol = pickRandom(vols, run.rngState)
       const key = `${vol?.id ?? ''}|${mat?.id ?? ''}|${eng?.id ?? ''}`
       if (seenKeys.has(key)) continue
@@ -519,7 +527,8 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
       const piece = createVolatilePiece(run, config, {
         material: mat?.id as MaterialId | undefined,
         engraving: eng?.id as EngravingId | undefined,
-        volatileTrait: vol?.id as VolatileId | undefined
+        volatileTrait: vol?.id as VolatileId | undefined,
+        rngState: run.rngState
       })
       const pMatDef = getPieceUpgrade(piece.material)
       const pEngDef = getPieceUpgrade(piece.engraving)
@@ -926,14 +935,32 @@ export function sellOwnedItem(
     return { ok: true, coinsGained: value, events }
   }
 
+  const findRecycleBin = () =>
+    charmList.find(
+      c => c.defId === 'recycle_bin'
+        && (!inCombat || isCharmActive(state!, c.uid))
+        && Number(c.runtime.usedThisRound ?? 0) < 2
+    )
+
   if (kind === 'trick') {
     const trickList = inCombat ? state!.tricks : run.tricks
     const idx = trickList.findIndex(t => t.uid === uid)
     if (idx < 0) return { ok: false, error: 'Trick not found', events: [] }
     const item = trickList[idx]!
     const def = getTrickDef(item.defId)
-    const value = getSellValueForTrick(def)
+    let value = getSellValueForTrick(def)
     trickList.splice(idx, 1)
+    const recycle = findRecycleBin()
+    if (recycle) {
+      recycle.runtime.usedThisRound = Number(recycle.runtime.usedThisRound ?? 0) + 1
+      value = 0
+      const allTricks = Array.from(trickRegistry.values())
+      const picked = pickRandom(allTricks, run.rngState)
+      if (picked) {
+        trickList.push({ uid: createUid(run, 'trick'), defId: picked.id, runtime: {} })
+        events.push({ type: 'TRIGGER_BADGE', source: 'Recycle Bin', label: `→ ${picked.name}`, tone: 'count' })
+      }
+    }
     if (inCombat) run.tricks = [...state!.tricks]
     creditCoins(value, def?.name ?? item.defId, 'trick')
     return { ok: true, coinsGained: value, events }
@@ -944,8 +971,19 @@ export function sellOwnedItem(
     const idx = tray.findIndex(v => v.uid === uid)
     if (idx < 0) return { ok: false, error: 'Volatile not found', events: [] }
     const item = tray[idx]!
-    const value = getSellValueForVolatile()
+    let value = getSellValueForVolatile()
     tray.splice(idx, 1)
+    const recycle = findRecycleBin()
+    if (recycle) {
+      recycle.runtime.usedThisRound = Number(recycle.runtime.usedThisRound ?? 0) + 1
+      value = 0
+      const replacement = createVolatilePiece(run, config, { rngState: run.rngState })
+      if (tray.length < getVolatileTrayCap({ charms: charmList }, config)) {
+        tray.push(replacement)
+      }
+      const rDef = getPieceUpgrade(replacement.volatileTrait)
+      events.push({ type: 'TRIGGER_BADGE', source: 'Recycle Bin', label: `→ ${rDef?.name ?? 'Volatile'}`, tone: 'count' })
+    }
     if (inCombat) run.volatileTray = [...state!.volatileTray]
     const vDef = getPieceUpgrade(item.volatileTrait)
     creditCoins(value, vDef?.name ?? 'Volatile', 'volatile')

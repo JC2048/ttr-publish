@@ -21,6 +21,7 @@ import {
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
   getEffectiveMaterial,
+  getMirroredMaterialForCell,
   getGuidingStarRollsForCell,
   hasActiveCharm,
   isBeaconMaxed,
@@ -31,6 +32,7 @@ import {
   notifyGlassShattered,
   resolveMergedBeaconTag,
   rollFragileBeaconBreak,
+  spendCharge,
   tryNegateBossSealCrackLock
 } from './effects'
 import {
@@ -66,7 +68,6 @@ import {
 const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   'blazing',
   'wandering',
-  'jagged',
   'resonant',
   'fated',
   'swift',
@@ -175,6 +176,12 @@ function syncRunFromCombat(run: RunState, state: CombatState): void {
   run.volatileTray = state.volatileTray
   run.solarDialLineId = state.solarDialLineId
   run.solarDialTurns = state.solarDialTurns
+  for (const charm of state.charms) {
+    if (charm.defId === 'solar_dial') {
+      charm.runtime.lineId = state.solarDialLineId
+      charm.runtime.bonusMultX = Number((0.5 * state.solarDialTurns).toFixed(2))
+    }
+  }
   // Rebuild permanentBag from surviving non-anchor, non-volatile player pieces.
   const onBoard = state.grid.filter(
     (p): p is PieceInstance => p !== null && p.owner === 'player' && !p.isAnchor && !p.isVolatile && !p.isVanishing
@@ -314,6 +321,12 @@ export function finishCombatVictory(run: RunState, state: CombatState, events: G
   const sessionBonus = state.scoringSessions <= 0
     ? 0
     : Math.max(0, config.economy.fastRoundBaseBonus - state.scoringSessions)
+  const staticCoinCount = state.charms.filter(
+    c => c.defId === 'static_coin' && isCharmActive(state, c.uid)
+  ).length
+  const staticCoinReward = state.charge > 0 && staticCoinCount > 0
+    ? state.charge * staticCoinCount
+    : 0
   run.lastRoundClear = {
     round: run.round,
     rentalUpkeep,
@@ -321,7 +334,8 @@ export function finishCombatVictory(run: RunState, state: CombatState, events: G
     interestReward: interest,
     sessionBonusReward: sessionBonus,
     bonusReward: bossBonus,
-    totalReward: config.economy.baseClearReward + interest + sessionBonus + bossBonus,
+    ...(staticCoinReward > 0 ? { staticCoinReward } : {}),
+    totalReward: config.economy.baseClearReward + interest + sessionBonus + bossBonus + staticCoinReward,
     overkillBanked: overkill,
     isBossRound: spec.isBoss,
     bossRuleCleared: state.bossRule,
@@ -391,6 +405,7 @@ export function initCombat(run: RunState): EngineActionResult {
     enemySlowActionsRemaining: 0,
     enemyChillStacks: 0,
     enemySlowPctUntilNextMove: 0,
+    spikeTileSlowActive: false,
     charge: 0,
     focalTriggeredCellsThisSession: [],
     focalBatteryUsedThisSession: false,
@@ -404,6 +419,7 @@ export function initCombat(run: RunState): EngineActionResult {
     enemyTurnsTakenThisRound: 0,
     gaugeAdvanceUsedThisScore: 0,
     scoringSessions: 0,
+    focalTriggersThisRound: 0,
     forksThisRound: 0,
     runicTabletEngraving: null,
     censorsSealUsedThisRound: false,
@@ -443,6 +459,12 @@ export function initCombat(run: RunState): EngineActionResult {
     if (!tile) continue
     tile.runtime.usedThisRound = false
     if (tile.defId === 'kiln_tile') tile.runtime.placeGrows = 0
+    if (tile.defId === 'capacitor_tile') {
+      tile.runtime.roundBase = 0
+    }
+    if (tile.defId === 'lightning_rod_tile') {
+      tile.runtime.used = false
+    }
     if (tile.defId === 'conveyor_tile') {
       const cellIdx = state.tiles.indexOf(tile) as CellIndex
       const { row, col } = getCellCoords(cellIdx)
@@ -455,6 +477,12 @@ export function initCombat(run: RunState): EngineActionResult {
     }
   }
   // Reset per-round beacon runtime flags (Bastion Lamp, Anvil Beacon, Siphon Flare, Chrono Lighthouse)
+  for (const charm of state.charms) {
+    if (charm.defId === 'solar_dial') {
+      charm.runtime.lineId = state.solarDialLineId
+      charm.runtime.bonusMultX = Number((0.5 * state.solarDialTurns).toFixed(2))
+    }
+  }
   for (const lineId of LINE_ORDER) {
     const b = state.beacons[lineId]
     if (!b) continue
@@ -566,6 +594,7 @@ function isBoardFull(state: CombatState): boolean {
 }
 
 function applyPlayerDamage(
+  run: RunState,
   state: CombatState,
   rawAmount: number,
   events: GameEvent[],
@@ -590,12 +619,14 @@ function applyPlayerDamage(
     if (damageTaken <= 0) return
     const cfg = getEffectiveConfig(state.difficultyTier)
     const dmgSnapshots = resolveCopySnapshots(state)
-    for (let i = 0; i < state.charms.length; i++) {
-      const charm = state.charms[i]!
+    const charmSnapshot = [...state.charms]
+    for (let i = 0; i < charmSnapshot.length; i++) {
+      const charm = charmSnapshot[i]!
+      if (!state.charms.includes(charm)) continue
       if (!isCharmActive(state, charm.uid)) continue
       getCharmDef(charm.defId)?.onPlayerDamaged?.({ state, config: cfg, events, item: charm, damageTaken, actorUid: charm.uid, isPrismCopy: false })
       const copied = dmgSnapshots.charmCopies.get(i)
-      if (copied) {
+      if (copied && state.charms.includes(copied)) {
         getCharmDef(copied.defId)?.onPlayerDamaged?.({ state, config: cfg, events, item: copied, damageTaken, actorUid: charm.uid, isPrismCopy: true })
       }
     }
@@ -607,13 +638,50 @@ function applyPlayerDamage(
     const cap = opts.aegisCap ?? 0
     const finalDmg = Math.min(cap, Math.max(0, dmg - absorb))
     if (finalDmg > 0) {
-      state.playerHp = Math.max(0, state.playerHp - finalDmg)
-      events.push({ type: 'PLAYER_DAMAGED', amount: finalDmg, remainingHp: state.playerHp, source: `${source} (Aegis cap ${cap})`, blockedByAegis: true })
-      notifyDamaged(finalDmg)
-      return finalDmg
+      dmg = finalDmg
+      // Apply Grounding Rod below before deducting HP
+      if (dmg > 0) {
+        const cfg = getEffectiveConfig(state.difficultyTier)
+        for (const charm of state.charms) {
+          if (dmg <= 0) break
+          if (charm.defId !== 'grounding_rod' || !isCharmActive(state, charm.uid)) continue
+          const key = `grounding_rod_${charm.uid}`
+          while (dmg > 0 && state.charge >= 2 && (state.capUsage[key] ?? 0) < 2) {
+            const spent = spendCharge(run, state, cfg, 2, events, 'Grounding Rod', { duringScoring: false })
+            if (spent < 2) break
+            state.capUsage[key] = (state.capUsage[key] ?? 0) + 1
+            dmg -= 1
+            events.push({ type: 'TRIGGER_BADGE', source: 'Grounding Rod', label: 'Negated 1 Dmg', tone: 'hp' })
+          }
+        }
+      }
+      if (dmg > 0) {
+        state.playerHp = Math.max(0, state.playerHp - dmg)
+        events.push({ type: 'PLAYER_DAMAGED', amount: dmg, remainingHp: state.playerHp, source: `${source} (Aegis cap ${cap})`, blockedByAegis: true })
+        notifyDamaged(dmg)
+        return dmg
+      }
+      events.push({ type: 'PLAYER_DAMAGED', amount: 0, remainingHp: state.playerHp, source: `${source} (Grounding Rod)`, blockedByAegis: true })
+      return 0
     }
     events.push({ type: 'PLAYER_DAMAGED', amount: 0, remainingHp: state.playerHp, source: `${source} (Aegis)`, blockedByAegis: true })
     return 0
+  }
+
+  if (dmg > 0) {
+    const cfg = getEffectiveConfig(state.difficultyTier)
+    for (const charm of state.charms) {
+      if (dmg <= 0) break
+      if (charm.defId !== 'grounding_rod' || !isCharmActive(state, charm.uid)) continue
+      const key = `grounding_rod_${charm.uid}`
+      while (dmg > 0 && state.charge >= 2 && (state.capUsage[key] ?? 0) < 2) {
+        const spent = spendCharge(run, state, cfg, 2, events, 'Grounding Rod', { duringScoring: false })
+        if (spent < 2) break
+        state.capUsage[key] = (state.capUsage[key] ?? 0) + 1
+        dmg -= 1
+        events.push({ type: 'TRIGGER_BADGE', source: 'Grounding Rod', label: 'Negated 1 Dmg', tone: 'hp' })
+      }
+    }
   }
 
   if (dmg > 0) {
@@ -661,7 +729,7 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
   // Compute raw pre-Aegis wipe damage so applyPlayerDamage consumes Aegis and applies Absorb + Cap cleanly.
   const basePlayerDmg = state.wipeBasePlayerOverride ?? config.defaultWipeBasePlayerDmg
   const rawWipePlayerDmg = basePlayerDmg * Math.pow(2, wipeNumber - 1)
-  const actualPlayerDmg = applyPlayerDamage(state, rawWipePlayerDmg, events, 'Board Wipe', {
+  const actualPlayerDmg = applyPlayerDamage(run, state, rawWipePlayerDmg, events, 'Board Wipe', {
     isWipe: true,
     aegisAbsorb: config.aegisAbsorb,
     aegisCap: config.aegisCap
@@ -672,7 +740,7 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
   state.lockedCharmUids = []
   state.chronophageStacks = 0
 
-  // Clear all pieces (including X*; excluding Obsidian 1-wipe survival and Stasis Tile)
+  // Clear all pieces (including X*; excluding Obsidian 1-wipe survival)
   const baseCtx = makeBaseCtx(run, state, events)
   for (let i = 0; i < 9; i++) {
     const cell = i as CellIndex
@@ -680,15 +748,9 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
     if (!piece) continue
 
     if (piece.owner === 'player') {
-      const tile = state.tiles[cell]
-      const tileDef = tile ? getTileDef(tile.defId) : undefined
-      if (tileDef?.preventsWipe && !piece.isVolatile) {
-        events.push({ type: 'TRIGGER_BADGE', source: tileDef.name, label: 'Stasis Kept', cell, tone: 'count' })
-        continue
-      }
-
       const matDef = getPieceUpgrade(getEffectiveMaterial(piece))
-      if (matDef?.survivesFirstClearOrWipe && !piece.obsidianSurviveUsed) {
+      const mirrorMatDef = getPieceUpgrade(getMirroredMaterialForCell(state, cell) ?? undefined)
+      if ((matDef?.survivesFirstClearOrWipe || mirrorMatDef?.survivesFirstClearOrWipe) && !piece.obsidianSurviveUsed) {
         piece.obsidianSurviveUsed = true
         events.push({ type: 'TRIGGER_BADGE', source: 'Obsidian', label: 'Survived Wipe', cell, tone: 'count' })
         continue
@@ -703,10 +765,18 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
       getPieceUpgrade(piece.engraving)?.onPieceCleared?.({ ...baseCtx, cell, piece, reason: 'wipe' })
       getPieceUpgrade(piece.volatileTrait)?.onPieceCleared?.({ ...baseCtx, cell, piece, reason: 'wipe' })
 
-      if (!piece.isAnchor && !piece.isVolatile && !piece.isVanishing) {
-        piece.tempMaterial = undefined
-        piece.obsidianSurviveUsed = false
-        state.discardPile.push(piece)
+      if (!piece.isAnchor && !piece.isVolatile) {
+        if (piece.isVanishing && state.tiles[cell]?.defId === 'annealing_tile') {
+          if (nextFloat(run.rngState) < 0.5) {
+            piece.isVanishing = false
+            events.push({ type: 'TRIGGER_BADGE', source: 'Annealing Tile', label: 'Annealing: Kept!', cell, tone: 'count' })
+          }
+        }
+        if (!piece.isVanishing) {
+          piece.tempMaterial = undefined
+          piece.obsidianSurviveUsed = false
+          state.discardPile.push(piece)
+        }
       }
     } else {
       // Enemy O removed by Board Wipe (unscored) -> Vulture Claw hook
@@ -920,23 +990,20 @@ export function placePlayerPiece(
     }
   }
 
-  // Helper to update Solar Dial tracking when player scores a line
-  const recordSolarDialLineScored = (lineId: string) => {
-    if (state.solarDialLineId === null) {
-      state.solarDialLineId = lineId
-      state.solarDialTurns = 0
-    } else if (state.solarDialLineId !== lineId) {
-      state.solarDialLineId = lineId
-      state.solarDialTurns = 0
-    }
-  }
-
   // Helper to wipe & post-process a set of cleared cells for a scored/shattered line
   const cleanupLineRecords = (
     linesToClean: CompletedLine[],
     includeEnemyOs: boolean
   ): boolean => {
     const uniqueCells = Array.from(new Set(linesToClean.flatMap(l => l.cells))).sort((a, b) => a - b) as CellIndex[]
+    const trojanEnemyCells = new Set<CellIndex>()
+    for (const l of linesToClean) {
+      if (l.isTrojan) {
+        for (const c of l.cells) {
+          if (state.grid[c]?.owner === 'enemy') trojanEnemyCells.add(c)
+        }
+      }
+    }
     const clearedRecords: { cell: CellIndex; piece: PieceInstance }[] = []
     let rewindTriggered = false
 
@@ -949,10 +1016,11 @@ export function placePlayerPiece(
     for (const cell of uniqueCells) {
       const p = state.grid[cell]
       if (!p) continue
-      if (p.owner === 'enemy' && !includeEnemyOs) continue
+      if (p.owner === 'enemy' && !includeEnemyOs && !trojanEnemyCells.has(cell)) continue
       if (p.owner === 'player') {
         const matDef = getPieceUpgrade(getEffectiveMaterial(p))
-        if (matDef?.survivesFirstClearOrWipe && !p.obsidianSurviveUsed) {
+        const mirrorMatDef = getPieceUpgrade(getMirroredMaterialForCell(state, cell) ?? undefined)
+        if ((matDef?.survivesFirstClearOrWipe || mirrorMatDef?.survivesFirstClearOrWipe) && !p.obsidianSurviveUsed) {
           p.obsidianSurviveUsed = true
           events.push({ type: 'TRIGGER_BADGE', source: 'Obsidian', label: 'Survived Clear', cell, tone: 'count' })
           continue
@@ -1019,14 +1087,29 @@ export function placePlayerPiece(
       const tileItem = state.tiles[cell]
       const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
       const matDef = getPieceUpgrade(effMat)
-      if (effMat === 'glass' && !tileDef?.preventsGlassShatter && !matDef?.cannotShatter) {
+      const forceShatter = Boolean(clearedPiece.runtime?.forceShatterByQuicksilver)
+      if (clearedPiece.runtime && 'forceShatterByQuicksilver' in clearedPiece.runtime) {
+        delete clearedPiece.runtime.forceShatterByQuicksilver
+      }
+      if ((effMat === 'glass' || forceShatter) && !tileDef?.preventsGlassShatter && !matDef?.cannotShatter) {
         const currentPermCount = countPermanentBagPieces(run)
         if (currentPermCount > config.minBagFloor) {
-          if (rollChance(1, 3, state, run.rngState, { isHazard: true, hasGuidingStar, rabbitsFootMode: 'prevent_hazard' })) {
+          if (forceShatter) {
+            shattered = true
+            events.push({ type: 'PIECE_SHATTERED', pieceUid: clearedPiece.uid, reason: 'Quicksilver shattered Glass!' })
+            notifyGlassShattered(run, state, config, events)
+          } else if (rollChance(1, 3, state, run.rngState, { isHazard: true, hasGuidingStar, rabbitsFootMode: 'prevent_hazard' })) {
             shattered = true
             events.push({ type: 'PIECE_SHATTERED', pieceUid: clearedPiece.uid, reason: 'Glass shattered!' })
             notifyGlassShattered(run, state, config, events)
           }
+        }
+      }
+
+      if (!shattered && clearedPiece.isVanishing && tileItem?.defId === 'annealing_tile') {
+        if (nextFloat(run.rngState) < 0.5) {
+          clearedPiece.isVanishing = false
+          events.push({ type: 'TRIGGER_BADGE', source: 'Annealing Tile', label: 'Annealing: Kept!', cell, tone: 'count' })
         }
       }
 
@@ -1180,7 +1263,9 @@ export function placePlayerPiece(
       const bCharge = b.beaconLineId ? isChargeGainingBeacon(state.beacons[b.beaconLineId]) : false
       return Number(bCharge) - Number(aCharge)
     })
+    let activeSnapshots = snapshots
     for (const line of orderedCompletedLines) {
+      const prevCharmLen = state.charms.length
       const result = scoreCompletedLine({
         run,
         state,
@@ -1189,15 +1274,31 @@ export function placePlayerPiece(
         events,
         line,
         lineCount: linesToScore.length,
-        snapshots
+        snapshots: activeSnapshots
       })
+      if (state.charms.length !== prevCharmLen) {
+        activeSnapshots = resolveCopySnapshots(state)
+      }
       scoredLines.push(line)
       lineResults.push(result)
       state.lastScoredLineId = line.id
       state.scoredLineCountsThisRound[line.id] = (state.scoredLineCountsThisRound[line.id] ?? 0) + 1
-      recordSolarDialLineScored(line.id)
-      for (const charm of state.charms) {
-        if (charm.defId === 'solar_dial') charm.runtime.lineId = state.solarDialLineId
+    }
+
+    const hadSelectedLine = state.solarDialLineId !== null
+      && scoredLines.some(l => l.id === state.solarDialLineId)
+    if (hadSelectedLine) {
+      if (!state.fatigueActive) {
+        state.solarDialTurns += 1
+      }
+    } else {
+      state.solarDialLineId = scoredLines[0]?.id ?? null
+      state.solarDialTurns = 0
+    }
+    for (const charm of state.charms) {
+      if (charm.defId === 'solar_dial') {
+        charm.runtime.lineId = state.solarDialLineId
+        charm.runtime.bonusMultX = Number((0.5 * state.solarDialTurns).toFixed(2))
       }
     }
 
@@ -1358,8 +1459,8 @@ export function placePlayerPiece(
       lineLabel: opts.labelSuffix
         ? `${primaryLine.id} ${opts.labelSuffix}`
         : (linesToScore.length > 1
-          ? `FORK (${linesToScore.map(l => l.isTorus ? 'TORUS' : l.id).join('+')})`
-          : (primaryLine.isTorus ? 'TORUS WRAP' : primaryLine.id)),
+          ? `FORK (${linesToScore.map(l => l.isTorus ? 'TORUS' : l.isRefracted ? 'BENT' : l.isTrojan ? `${l.id}*` : l.id).join('+')})`
+          : (primaryLine.isTorus ? 'TORUS WRAP' : primaryLine.isRefracted ? 'BENT LINE' : primaryLine.isTrojan ? `TROJAN (${primaryLine.id})` : primaryLine.id)),
       lineCount: linesToScore.length,
       base: lineResults.reduce((acc, r) => acc + r.base, 0),
       mult: lineResults.reduce((acc, r) => acc + r.mult, 0),
@@ -1634,6 +1735,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   }
 
   // AI Counterplay Order: Tile (Spike Tile + immediate enemy lethal check) -> Beacons (Toll Lantern)
+  state.spikeTileSlowActive = false
   const baseCtx = makeBaseCtx(run, state, events)
   const enemyCtx = { ...baseCtx, cell: aiCell, piece: oPiece }
 
@@ -1648,20 +1750,23 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   }
 
   // Beacons watching lines containing aiCell (charge-gaining beacons first)
-  const enemyBeaconLines = [...LINE_ORDER].sort(
-    (a, b) => Number(isChargeGainingBeacon(state.beacons[b])) - Number(isChargeGainingBeacon(state.beacons[a]))
-  )
-  for (const lineId of enemyBeaconLines) {
-    const beacon = state.beacons[lineId]
-    if (!beacon) continue
-    if (!STANDARD_LINES[lineId].includes(aiCell)) continue
-    const bDef = getBeaconDef(beacon.defId)
-    if (!bDef?.onEnemyPlaced) continue
-    const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
-    const beforeEvents = events.length
-    bDef.onEnemyPlaced(enemyCtx, lineId, beacon, effLvl)
-    if (events.length > beforeEvents) {
-      rollFragileBeaconBreak(state, lineId, run.rngState, events)
+  // Skip if a counterplay Tile (e.g., Lightning Rod Tile) destroyed the incoming enemy piece.
+  if (state.grid[aiCell]) {
+    const enemyBeaconLines = [...LINE_ORDER].sort(
+      (a, b) => Number(isChargeGainingBeacon(state.beacons[b])) - Number(isChargeGainingBeacon(state.beacons[a]))
+    )
+    for (const lineId of enemyBeaconLines) {
+      const beacon = state.beacons[lineId]
+      if (!beacon) continue
+      if (!STANDARD_LINES[lineId].includes(aiCell)) continue
+      const bDef = getBeaconDef(beacon.defId)
+      if (!bDef?.onEnemyPlaced) continue
+      const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+      const beforeEvents = events.length
+      bDef.onEnemyPlaced(enemyCtx, lineId, beacon, effLvl)
+      if (events.length > beforeEvents) {
+        rollFragileBeaconBreak(state, lineId, run.rngState, events)
+      }
     }
   }
 
@@ -1686,7 +1791,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   if (aiLines.length > 0) {
     const lineDmg = state.bossRule ? config.bossLineDamage : config.enemyLineDamage
     for (const line of aiLines) {
-      applyPlayerDamage(state, lineDmg, events, `Enemy Line (${line.id})`, {
+      applyPlayerDamage(run, state, lineDmg, events, `Enemy Line (${line.id})`, {
         aegisAbsorb: config.aegisAbsorb,
         aegisCap: config.aegisCap
       })
@@ -1697,6 +1802,10 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
         events.push({ type: 'PIECE_CLEARED', cell, pieceUid: p.uid, reason: 'score' })
       }
       getBossRuleDef(state.bossRule)?.onEnemyLineScored?.(baseCtx)
+      for (const charm of state.charms) {
+        if (!isCharmActive(state, charm.uid)) continue
+        getCharmDef(charm.defId)?.onEnemyLineScored?.(baseCtx, charm)
+      }
       state.enemyScoredLastTurn = true
       if (state.playerHp <= 0) {
         finishCombatDefeat(run, state, events, 'Defeated by Enemy line')
@@ -1790,10 +1899,12 @@ export function discardAllHand(run: RunState): EngineActionResult {
   state.discardsRemaining -= 1
 
   const discardedUids: string[] = []
+  const discardedPieces: PieceInstance[] = []
   for (let i = 0; i < state.hand.length; i++) {
     const p = state.hand[i]
     if (p) {
       discardedUids.push(p.uid)
+      discardedPieces.push(p)
       p.tempMaterial = undefined
       state.discardPile.push(p)
       state.hand[i] = null
@@ -1804,6 +1915,12 @@ export function discardAllHand(run: RunState): EngineActionResult {
   for (let i = 0; i < config.handSize; i++) {
     const drawn = drawOnePiece(state, run, events, i)
     if (drawn) drawnUids.push(drawn.uid)
+  }
+
+  const baseCtx = makeBaseCtx(run, state, events)
+  for (const charm of state.charms) {
+    if (!isCharmActive(state, charm.uid)) continue
+    getCharmDef(charm.defId)?.onDiscardAll?.({ ...baseCtx, discardedPieces }, charm)
   }
 
   events.push({ type: 'HAND_DISCARDED_ALL', discardedUids, drawnUids })

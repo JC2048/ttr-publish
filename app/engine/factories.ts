@@ -153,13 +153,13 @@ export interface TileDef {
   rarity: Rarity
   cost: number
   visual: VisualToken
-  preventsWipe?: boolean
   preventsGlassShatter?: boolean
   initRuntime?: () => JsonRecord
   onPiecePlaced?: (ctx: PiecePlacedCtx, item: OwnedItemState) => void
   onScorePiece?: (ctx: ScorePieceCtx, item: OwnedItemState) => void
   onEnemyPlaced?: (ctx: EnemyPlacedCtx, item: OwnedItemState) => void
   onLineCleared?: (ctx: LineClearedCtx, item: OwnedItemState) => void
+  onFullChargeReached?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState; cell: CellIndex }) => void
   getLiveBadge?: (item: OwnedItemState) => string | undefined
 }
 
@@ -202,6 +202,8 @@ export interface CharmDef {
   copyable: boolean
   blacklistedForCopy?: boolean
   enablesTorus?: boolean
+  enablesBentPrism?: boolean
+  enablesDoubleAgent?: boolean
   trayCapBonus?: number
   discardBonus?: number
   forkBonusAdd?: number
@@ -223,6 +225,7 @@ export interface CharmDef {
   onCombatStart?: (ctx: HookBaseCtx, item: OwnedItemState) => void
   onPiecePlaced?: (ctx: PiecePlacedCtx, item: OwnedItemState) => void
   onEnemyTurnTaken?: (ctx: HookBaseCtx, item: OwnedItemState) => void
+  onEnemyLineScored?: (ctx: HookBaseCtx, item: OwnedItemState) => void
   onTurnElapsed?: (ctx: HookBaseCtx, item: OwnedItemState, actor: 'player' | 'enemy') => void
   onTrickPlayed?: (ctx: HookBaseCtx, item: OwnedItemState) => void
   onEngravingApplied?: (ctx: { run: RunState; state: CombatState | null; item: OwnedItemState; events?: GameEvent[] }) => void
@@ -238,7 +241,8 @@ export interface CharmDef {
   onBeaconTriggered?: (ctx: ScoreLineCtx, beaconItem: OwnedItemState, beaconDef: BeaconDef, effectiveLevel: number, charmItem: OwnedItemState) => void
   onFocalTriggered?: (ctx: ScoreLineCtx, focal: FocalTileInfo, charmItem: OwnedItemState) => void
   onChargeSpent?: (ctx: HookBaseCtx, amount: number, duringScoring: boolean, charmItem: OwnedItemState) => void
-  onFullChargeReached?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState }) => void
+  onFullChargeReached?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState; run?: RunState }) => void
+  onDiscardAll?: (ctx: HookBaseCtx & { discardedPieces: PieceInstance[] }, item: OwnedItemState) => void
   onPlayerDamaged?: (ctx: { state: CombatState; config: GameConfig; events: GameEvent[]; item: OwnedItemState; damageTaken: number; actorUid?: string; isPrismCopy?: boolean }) => void
   onActionAdvance?: (ctx: HookBaseCtx, charmItem: OwnedItemState) => void
   onFortuneBeaconCoins?: (ctx: HookBaseCtx, coinsGained: number, charmItem: OwnedItemState) => void
@@ -247,6 +251,7 @@ export interface CharmDef {
   onBoardWipe?: (ctx: BoardWipeCtx, item: OwnedItemState) => void
   onRoundEnd?: (ctx: RoundEndCtx) => void
   onShopEnter?: (ctx: ShopEnterCtx) => void
+  onShopExit?: (ctx: ShopEnterCtx) => void
   onPackSkipped?: (ctx: ShopEnterCtx) => void
   getLiveBadge?: (item: OwnedItemState) => string | undefined
 }

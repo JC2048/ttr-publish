@@ -28,7 +28,10 @@ const bossDef = computed(() => getBossRuleDef(runStore.run?.bossSchedule[round.v
         <div class="text-xs font-bold uppercase tracking-widest text-slate-400">
           Round {{ round }}
         </div>
-        <h2 class="text-3xl font-black text-slate-50 mt-0.5">
+        <h2
+          class="text-3xl mt-0.5"
+          :class="bossDef ? 'font-bold text-red-400' : 'font-black text-slate-50'"
+        >
           {{ bossDef ? bossDef.name : spec.label }}
         </h2>
         <div

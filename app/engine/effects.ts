@@ -1,5 +1,5 @@
 import type { GameConfig } from './config'
-import { getBeaconDef, getBossRuleDef, getCharmDef, type BeaconDef, type TrickDef } from './factories'
+import { getBeaconDef, getBossRuleDef, getCharmDef, getTileDef, pieceUpgradeRegistry, type BeaconDef, type TrickDef } from './factories'
 import { pickRandom, rollChance } from './rng'
 import type {
   CellIndex,
@@ -46,15 +46,38 @@ export function substituteForVolatile(opts: {
 }
 
 export function createVolatilePiece(
-  run: { uidCounter: number },
+  run: { uidCounter: number; rngState?: RngState },
   config: GameConfig,
   opts: {
     material?: MaterialId
     engraving?: EngravingId
     volatileTrait?: VolatileId
-  }
+    rngState?: RngState
+  } = {}
 ): PieceInstance {
-  const sub = substituteForVolatile({ material: opts.material, engraving: opts.engraving })
+  const rng = opts.rngState ?? run.rngState
+  let matId = opts.material
+  let engId = opts.engraving
+  let volId = opts.volatileTrait
+
+  if (!matId && rng) {
+    const mats = Array.from(pieceUpgradeRegistry.values()).filter(
+      u => u.slot === 'material' && !u.volatileOnly && !u.excludeFromVolatile
+    )
+    matId = pickRandom(mats, rng)?.id as MaterialId | undefined
+  }
+  if (!engId && rng) {
+    const engs = Array.from(pieceUpgradeRegistry.values()).filter(
+      u => u.slot === 'engraving' && !u.volatileOnly
+    )
+    engId = pickRandom(engs, rng)?.id as EngravingId | undefined
+  }
+  if (!volId && rng) {
+    const vols = Array.from(pieceUpgradeRegistry.values()).filter(u => u.slot === 'volatile')
+    volId = pickRandom(vols, rng)?.id as VolatileId | undefined
+  }
+
+  const sub = substituteForVolatile({ material: matId, engraving: engId })
   return createPieceInstance({
     uid: createUid(run, 'vpiece'),
     owner: 'player',
@@ -62,7 +85,7 @@ export function createVolatilePiece(
     isVolatile: true,
     material: sub.material,
     engraving: sub.engraving,
-    volatileTrait: opts.volatileTrait
+    volatileTrait: volId
   })
 }
 
@@ -85,6 +108,36 @@ export function getMaterialMatches(piece: PieceInstance, targets: readonly Mater
   if (eff === 'neon') return true
   if (targets.includes(eff)) return true
   if (eff === 'fiberglass' && targets.includes('glass')) return true
+  return false
+}
+
+export function getMirroredMaterialForCell(
+  state: Pick<CombatState, 'grid' | 'tiles'>,
+  cell: CellIndex
+): MaterialId | null {
+  if (cell === 4) return null
+  if (state.tiles[cell]?.defId !== 'mirror_tile') return null
+  const occupant = state.grid[cell]
+  if (!occupant || occupant.owner !== 'player') return null
+  const center = state.grid[4]
+  if (!center || center.owner !== 'player') return null
+  const rawMat = getEffectiveMaterial(center)
+  if (!rawMat) return null
+  return rawMat
+}
+
+export function getMaterialMatchesAt(
+  state: Pick<CombatState, 'grid' | 'tiles'>,
+  cell: CellIndex,
+  piece: PieceInstance,
+  targets: readonly MaterialId[]
+): boolean {
+  if (getMaterialMatches(piece, targets)) return true
+  const mirrored = getMirroredMaterialForCell(state, cell)
+  if (!mirrored) return false
+  if (mirrored === 'neon') return true
+  if (targets.includes(mirrored)) return true
+  if (mirrored === 'fiberglass' && targets.includes('glass')) return true
   return false
 }
 
@@ -275,7 +328,7 @@ export function gainCharge(
   amount: number,
   events: GameEvent[],
   source: string,
-  opts: { cell?: CellIndex; overchargeBonus?: number; fillToCap?: boolean } = {}
+  opts: { cell?: CellIndex; overchargeBonus?: number; fillToCap?: boolean; run?: RunState } = {}
 ): number {
   const baseCap = getBaseChargeCap(state, config)
   const maxCap = getMaxChargeCap(state, config)
@@ -315,7 +368,18 @@ export function gainCharge(
     if (before < baseCap && state.charge >= baseCap) {
       for (const charm of state.charms) {
         if (!isCharmActive(state, charm.uid)) continue
-        getCharmDef(charm.defId)?.onFullChargeReached?.({ state, config, events, item: charm })
+        getCharmDef(charm.defId)?.onFullChargeReached?.({ state, config, events, item: charm, run: opts.run })
+      }
+      for (let i = 0; i < state.tiles.length; i++) {
+        const tile = state.tiles[i]
+        if (!tile) continue
+        getTileDef(tile.defId)?.onFullChargeReached?.({
+          state,
+          config,
+          events,
+          item: tile,
+          cell: i as CellIndex
+        })
       }
     }
   }
@@ -387,7 +451,9 @@ export function hasChargeRelatedGear(run: RunState | null | undefined): boolean 
     if (def && (def.usesCharge || def.chargeCapBonus || def.allowsOverchargeMult)) return true
   }
   const tiles = run.combat ? run.combat.tiles : run.tiles
-  if (tiles.some(t => t?.defId === 'battery_tile')) return true
+  if (tiles.some(t => t && (t.defId === 'battery_tile' || t.defId === 'capacitor_tile' || t.defId === 'lightning_rod_tile'))) return true
+  const tricks = run.combat ? run.combat.tricks : run.tricks
+  if (tricks.some(t => t.defId === 'overclock')) return true
   const pieces = run.combat
     ? [
         ...run.combat.drawPile,
@@ -577,6 +643,7 @@ export function tryNegateBossSealCrackLock(
   if (!seal) return false
   state.censorsSealUsedThisRound = true
   addCoins(state, 3, events, "Censor's Seal")
+  addAegis(state, config, 1, events, "Censor's Seal")
   events.push({
     type: 'TRIGGER_BADGE',
     source: "Censor's Seal",
@@ -669,7 +736,7 @@ export function getConnectedCopperTileCells(state: CombatState, startCell: CellI
       if (visited.has(next)) continue
       const p = state.grid[next]
       if (!p || p.owner !== 'player') continue
-      if (!getMaterialMatches(p, ['copper'])) continue
+      if (!getMaterialMatchesAt(state, next, p, ['copper'])) continue
       visited.add(next)
       queue.push(next)
       if (state.tiles[next] !== null) {

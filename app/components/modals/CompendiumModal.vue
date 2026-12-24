@@ -11,6 +11,7 @@ import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
 import { getKeywordColorClass, resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import { formatBeaconCategory, RARITY_LABEL, stripCharmPrefix } from '~/composables/useItemDisplay'
 import {
   CHARM_EFFECT_META,
   CHARM_EFFECT_ORDER,
@@ -42,6 +43,7 @@ interface CompendiumInspectedEntry {
   visual: VisualToken
   iconKind: AppIconKind
   price?: number
+  rarity?: string
   masteryTier?: number
 }
 
@@ -69,19 +71,6 @@ const tabBarRef = ref<HTMLElement | null>(null)
 const searchBarRef = ref<HTMLElement | null>(null)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 
-const BEACON_TYPE_LABEL: Record<string, string> = {
-  radiant: 'Radiant',
-  vanguard: 'Vanguard',
-  kinetic: 'Kinetic',
-  fortune: 'Fortune',
-  voltaic: 'Voltaic',
-  typeless: 'Typeless'
-}
-
-function formatBeaconCategory(beacon: { beaconCategory: string }): string {
-  return `Beacon · ${BEACON_TYPE_LABEL[beacon.beaconCategory] ?? beacon.beaconCategory}`
-}
-
 const SEARCHABLE_KEYWORDS: readonly string[] = [
   'piece', 'material', 'engraving', 'volatile', 'tile', 'beacon', 'charm', 'trick', 'boss',
   'common', 'uncommon', 'rare', 'cursed',
@@ -105,13 +94,6 @@ const RARITY_ORDER: Record<string, number> = {
   uncommon: 1,
   rare: 2,
   cursed: 3
-}
-
-const RARITY_LABEL: Record<string, string> = {
-  common: 'Common',
-  uncommon: 'Uncommon',
-  rare: 'Rare',
-  cursed: 'Cursed'
 }
 
 const TRIGGER_ORDER_INDEX: Record<CharmTrigger, number> = Object.fromEntries(
@@ -174,6 +156,13 @@ function compareCharms(
   if (mode === 'rarity') return byRarity() || byTrigger() || byEffect() || byName()
   return byCost() || byRarity() || byTrigger() || byEffect() || byName()
 }
+
+const sortedTiles = computed(() =>
+  [...TILES].sort((a, b) =>
+    (RARITY_ORDER[a.rarity] ?? 9) - (RARITY_ORDER[b.rarity] ?? 9)
+    || a.name.localeCompare(b.name)
+  )
+)
 
 const beaconSections = computed<CompendiumSection<(typeof BEACONS)[number]>[]>(() => {
   const mode = beaconSortMode.value
@@ -294,7 +283,8 @@ function hoverEntry(
   visual: VisualToken,
   iconKind: AppIconKind,
   masteryTier?: number,
-  price?: number
+  price?: number,
+  rarity?: string
 ) {
   if (!unlocked) {
     const hiddenCategory =
@@ -313,7 +303,7 @@ function hoverEntry(
     }
     return
   }
-  hoveredEntry.value = { key, title, category, description, unlocked: true, visual, iconKind, price, masteryTier }
+  hoveredEntry.value = { key, title, category, description, unlocked: true, visual, iconKind, price, rarity, masteryTier }
 }
 
 function clearHover() {
@@ -419,6 +409,7 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       visual: t.visual,
       iconKind: 'tile',
       price: t.cost,
+      rarity: t.rarity,
       masteryTier: metaStore.meta.compendium.mastery.tiles[t.id],
       tags: ['tile', t.rarity, t.category.toLowerCase(), ...extractDescKeywords(t.description)]
     })
@@ -436,6 +427,7 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       visual: b.visual,
       iconKind: 'beacon',
       price: b.cost,
+      rarity: b.rarity,
       masteryTier: metaStore.meta.compendium.mastery.beacons[b.id],
       tags: ['beacon', b.rarity, b.beaconCategory, formatBeaconCategory(b).toLowerCase(), ...extractDescKeywords(b.description)]
     })
@@ -453,6 +445,7 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       visual: c.visual,
       iconKind: 'charm',
       price: c.cost,
+      rarity: c.rarity,
       masteryTier: metaStore.meta.compendium.mastery.charms[c.id],
       tags: ['charm', c.rarity, c.trigger, c.effect, ...extractDescKeywords(c.description)]
     })
@@ -470,6 +463,7 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       visual: t.visual,
       iconKind: 'trick',
       price: t.cost,
+      rarity: t.rarity,
       tags: ['trick', t.rarity, t.trickGroup, t.category.toLowerCase(), ...extractDescKeywords(t.description)]
     })
   }
@@ -657,54 +651,21 @@ async function toggleSearchMode() {
     <template #body>
       <div class="flex items-stretch gap-4 h-[64vh] min-h-0 select-none">
         <!-- Left Details Panel: Stretched to top of Compendium container -->
-        <aside class="w-64 shrink-0 h-full flex flex-col gap-2 overflow-y-auto rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg">
-          <template v-if="hoveredEntry">
-            <div class="flex items-center gap-2.5">
-              <CommonAppIcon
-                :kind="hoveredEntry.iconKind"
-                size="sm"
-                :visual="hoveredEntry.visual"
-                :name="hoveredEntry.title"
-                :description="hoveredEntry.description"
-                :mastery-tier="hoveredEntry.masteryTier"
-                suppress-floating-tooltip
-              />
-              <div class="min-w-0">
-                <div class="font-bold text-sm text-slate-50 leading-tight truncate">
-                  {{ hoveredEntry.title }}
-                </div>
-                <div class="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <span>{{ hoveredEntry.category }}</span>
-                  <span v-if="hoveredEntry.unlocked && hoveredEntry.price !== undefined && hoveredEntry.iconKind !== 'tile'" class="text-amber-400 font-black tabular-nums">
-                    ${{ hoveredEntry.price }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div class="mt-2 pt-2.5 border-t border-slate-800/80 text-xs leading-relaxed">
-              <CommonSemanticText :text="hoveredEntry.description" :chance-context="null" />
-            </div>
-
-            <div v-if="referencedCards.length" class="mt-2 space-y-2">
-              <div
-                v-for="card in referencedCards"
-                :key="card.title"
-                class="rounded-lg border border-slate-800/90 bg-slate-900/75 p-2.5"
-              >
-                <div class="flex items-center gap-1.5">
-                  <span class="font-bold text-[11px]" :class="card.headerClass">{{ card.title }}</span>
-                  <span v-if="card.tag" class="rounded bg-slate-800 px-1 py-0 text-[9px] font-semibold uppercase text-slate-400">
-                    {{ card.tag }}
-                  </span>
-                </div>
-                <div class="mt-1 text-[11px] leading-snug text-slate-300">
-                  <CommonSemanticText :text="card.description" :chance-context="null" />
-                </div>
-              </div>
-            </div>
-          </template>
-          <div v-else class="flex flex-col items-start justify-start text-left gap-2">
+        <aside class="w-64 shrink-0 h-full flex flex-col gap-2 overflow-y-auto">
+          <CommonUpgradeDetailCard
+            v-if="hoveredEntry"
+            :title="hoveredEntry.title"
+            :category="stripCharmPrefix(hoveredEntry.category)"
+            :description="hoveredEntry.description"
+            :rarity="hoveredEntry.unlocked ? hoveredEntry.rarity : undefined"
+            :price="hoveredEntry.unlocked && hoveredEntry.price !== undefined && hoveredEntry.iconKind !== 'tile' ? hoveredEntry.price : undefined"
+            :icon-visual="hoveredEntry.visual"
+            :icon-kind="hoveredEntry.iconKind"
+            :mastery-tier="hoveredEntry.masteryTier"
+            :chance-context="null"
+            :referenced-cards="referencedCards"
+          />
+          <div v-else class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg h-full flex flex-col items-start justify-start text-left gap-2">
             <div class="text-[11px] font-black uppercase tracking-wider text-sky-400">
               {{ searchMode ? 'Search All Entries' : activeTabMeta.label }}
             </div>
@@ -804,7 +765,7 @@ async function toggleSearchMode() {
                   v-for="entry in filteredSearchEntries"
                   :key="entry.key"
                   :class="itemSlotClass"
-                  @pointerenter="hoverEntry(entry.key, entry.title, entry.category, entry.description, entry.unlocked, entry.visual, entry.iconKind, entry.masteryTier, entry.price)"
+                  @pointerenter="hoverEntry(entry.key, entry.title, entry.category, entry.description, entry.unlocked, entry.visual, entry.iconKind, entry.masteryTier, entry.price, entry.rarity)"
                   @pointerleave="clearHover"
                 >
                   <CommonAppIcon
@@ -934,10 +895,10 @@ async function toggleSearchMode() {
               </h3>
               <div class="flex flex-wrap gap-2">
                 <div
-                  v-for="t in TILES"
+                  v-for="t in sortedTiles"
                   :key="t.id"
                   :class="itemSlotClass"
-                  @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost)"
+                  @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost, t.rarity)"
                   @pointerleave="clearHover"
                 >
                   <CommonAppIcon
@@ -1000,7 +961,7 @@ async function toggleSearchMode() {
                       v-for="b in section.items"
                       :key="b.id"
                       :class="itemSlotClass"
-                      @pointerenter="hoverEntry(`beacons:${b.id}`, b.name, formatBeaconCategory(b), b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost)"
+                      @pointerenter="hoverEntry(`beacons:${b.id}`, b.name, formatBeaconCategory(b), b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost, b.rarity)"
                       @pointerleave="clearHover"
                     >
                       <CommonAppIcon
@@ -1074,7 +1035,7 @@ async function toggleSearchMode() {
                       v-for="c in section.items"
                       :key="c.id"
                       :class="itemSlotClass"
-                      @pointerenter="hoverEntry(`charms:${c.id}`, c.name, formatCharmCategory(c), c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id], c.cost)"
+                      @pointerenter="hoverEntry(`charms:${c.id}`, c.name, formatCharmCategory(c), c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id], c.cost, c.rarity)"
                       @pointerleave="clearHover"
                     >
                       <CommonAppIcon
@@ -1103,7 +1064,7 @@ async function toggleSearchMode() {
                   v-for="t in TRICKS"
                   :key="t.id"
                   :class="itemSlotClass"
-                  @pointerenter="hoverEntry(`tricks:${t.id}`, t.name, t.category, t.description, isUnlocked('tricks', t.id), t.visual, 'trick', undefined, t.cost)"
+                  @pointerenter="hoverEntry(`tricks:${t.id}`, t.name, t.category, t.description, isUnlocked('tricks', t.id), t.visual, 'trick', undefined, t.cost, t.rarity)"
                   @pointerleave="clearHover"
                 >
                   <CommonAppIcon

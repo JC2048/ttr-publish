@@ -196,6 +196,7 @@ function trickMeta(item: OwnedItemState) {
     def,
     name: tip?.name ?? item.defId,
     category: tip?.category ?? 'Trick',
+    rarity: def?.rarity,
     description: tip?.description ?? '',
     sections: tip?.sections,
     visual: tip?.visual ?? fallbackVisual,
@@ -636,6 +637,7 @@ onBeforeUnmount(() => {
           :visual="trickMeta(item).visual"
           :name="trickMeta(item).name"
           :category="trickMeta(item).category"
+          :rarity="trickMeta(item).rarity"
           :description="trickMeta(item).description"
           :sections="trickMeta(item).sections"
           :selected="interaction.selectedTrickUid.value === item.uid || (mode === 'combat' && interaction.activeTrickUid.value === item.uid)"

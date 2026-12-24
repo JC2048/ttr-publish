@@ -117,10 +117,10 @@ const upcomingBosses = computed(() => {
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <span class="font-bold text-slate-100">
-                    R{{ b.round }} · {{ b.name }}
+                    R{{ b.round }} · <span class="font-bold text-red-400">{{ b.name }}</span>
                     <span class="ml-1 text-[9px] uppercase text-amber-400/90">{{ b.bossClass }}</span>
                   </span>
-                  <span class="font-extrabold text-sky-400">{{ b.hp }} HP</span>
+                  <span class="font-extrabold text-red-400">{{ b.hp }} HP</span>
                 </div>
                 <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">
                   <CommonSemanticText :text="b.description" />

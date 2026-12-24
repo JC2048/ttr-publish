@@ -186,13 +186,14 @@ export function completeRoundClear(run: RunState): { ok: boolean; error?: string
       Math.floor(Math.max(0, run.coins) / interestStep)
     )
     summary.interestReward = postUpkeepInterest
-    summary.totalReward = summary.baseReward + summary.interestReward + (summary.sessionBonusReward ?? 0) + summary.bonusReward
+    summary.totalReward = summary.baseReward + summary.interestReward + (summary.sessionBonusReward ?? 0) + summary.bonusReward + (summary.staticCoinReward ?? 0)
     run.coins += summary.totalReward
     run.mostCoinsHeld = Math.max(run.mostCoinsHeld, run.coins)
   }
 
-  // Fire onRoundEnd hooks (e.g., Abyssal Kiln, Brass Piggybank)
-  for (const charm of run.charms) {
+  // Fire onRoundEnd hooks (e.g., Abyssal Kiln, Brass Piggybank, Ice Cube)
+  // Snapshot array so decaying Charms can safely remove themselves mid-iteration.
+  for (const charm of [...run.charms]) {
     getCharmDef(charm.defId)?.onRoundEnd?.({
       run,
       config,
@@ -239,6 +240,10 @@ export function exitShopToNextRound(run: RunState): { ok: boolean; error?: strin
   }
   if (run.shop?.pendingBeaconDefId) {
     return { ok: false, error: 'Install your pending Beacon first' }
+  }
+  const config = getEffectiveConfig(run.difficultyTier)
+  for (const charm of run.charms) {
+    getCharmDef(charm.defId)?.onShopExit?.({ run, config, rngState: run.rngState, item: charm })
   }
   run.shop = null
   run.round += 1

@@ -40,7 +40,7 @@ export const VOLATILES = [
     visual: {
       icon: "i-material-symbols-whatshot",
       bgClass: "bg-np-kuwazome/75",
-      borderClass: "border-np-usugaki border-dashed",
+      borderClass: "border-np-imayoh border-dashed",
       iconColorClass: "text-np-imayoh",
     },
     onScore(ctx) {
@@ -98,7 +98,7 @@ export const VOLATILES = [
     visual: {
       icon: "i-material-symbols-replay",
       bgClass: "bg-np-noshime/75",
-      borderClass: "border-np-usugaki border-dashed",
+      borderClass: "border-np-benimidori border-dashed",
       iconColorClass: "text-np-benimidori",
     },
     onScore(ctx) {
@@ -115,7 +115,7 @@ export const VOLATILES = [
     visual: {
       icon: "i-material-symbols-auto-awesome",
       bgClass: "bg-np-tetsukon/75",
-      borderClass: "border-np-usugaki border-dashed",
+      borderClass: "border-np-nadeshiko border-dashed",
       iconColorClass: "text-np-nadeshiko",
     },
     onPieceCleared(ctx) {
@@ -124,6 +124,7 @@ export const VOLATILES = [
         pickRandom(NON_SPLINTERING_VOLATILES, ctx.rngState) ?? "smoldering";
       const spawned = createVolatilePiece(ctx.run, ctx.config, {
         volatileTrait: trait,
+        rngState: ctx.rngState,
       });
       addVolatileToTray(
         ctx.state,
@@ -144,7 +145,7 @@ export const VOLATILES = [
     visual: {
       icon: "i-material-symbols-fast-forward",
       bgClass: "bg-np-noshime/75",
-      borderClass: "border-np-usugaki border-dashed",
+      borderClass: "border-np-sora border-dashed",
       iconColorClass: "text-np-sora",
     },
   }),
@@ -158,7 +159,7 @@ export const VOLATILES = [
     visual: {
       icon: "i-material-symbols-cleaning-services",
       bgClass: "bg-np-chitose/75",
-      borderClass: "border-np-usugaki border-dashed",
+      borderClass: "border-np-rokusyoh border-dashed",
       iconColorClass: "text-np-wakatake",
     },
     onPiecePlaced(ctx) {

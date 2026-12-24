@@ -62,7 +62,8 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
     const slowMotionPct = state.enemySlowActionsRemaining > 0 ? 0.5 : 0
     const chillPct = state.enemyChillStacks > 0 ? state.enemyChillStacks * 0.1 : 0
     const pctSlow = state.enemySlowPctUntilNextMove ?? 0
-    enemySlowPct = Math.min(globalSlowCap, flatPenaltyPct + slowMotionPct + chillPct + pctSlow)
+    const spikeSlowPct = state.spikeTileSlowActive ? 0.15 : 0
+    enemySlowPct = Math.min(globalSlowCap, flatPenaltyPct + slowMotionPct + chillPct + pctSlow + spikeSlowPct)
     enemySpeed = Math.max(1, Math.round(baseEnemyBeforeSlow * (1 - enemySlowPct)))
   }
 

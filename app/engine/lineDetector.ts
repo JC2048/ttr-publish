@@ -3,6 +3,7 @@ import { getEffectiveBossRuleId, getEffectiveMaterial, isCharmActive } from './e
 import { getBossRuleDef, getCharmDef } from './factories'
 import { resolveCopySnapshots } from './scoringPipeline'
 import {
+  EDGE_CELLS,
   LINE_ORDER,
   STANDARD_LINES,
   type CellIndex,
@@ -21,11 +22,34 @@ const TORUS_WRAP_LINES: readonly { id: string; cells: readonly [CellIndex, CellI
   { id: 'TORUS_3', cells: [1, 5, 6] }
 ] as const
 
+const BENT_PRISM_LINES: readonly { id: string; cells: readonly [CellIndex, CellIndex, CellIndex] }[] = [
+  { id: 'BENT_0', cells: [1, 4, 5] }, // Top -> Center -> Right
+  { id: 'BENT_1', cells: [5, 4, 7] }, // Right -> Center -> Bottom
+  { id: 'BENT_2', cells: [3, 4, 7] }, // Left -> Center -> Bottom
+  { id: 'BENT_3', cells: [1, 4, 3] }  // Top -> Center -> Left
+] as const
+
 export function hasTorusLens(state: CombatState): boolean {
   return state.charms.some(c => {
     if (!isCharmActive(state, c.uid)) return false
     const def = getCharmDef(c.defId)
     return Boolean(def?.enablesTorus)
+  })
+}
+
+export function hasBentPrism(state: CombatState): boolean {
+  return state.charms.some(c => {
+    if (!isCharmActive(state, c.uid)) return false
+    const def = getCharmDef(c.defId)
+    return Boolean(def?.enablesBentPrism)
+  })
+}
+
+export function hasDoubleAgent(state: CombatState): boolean {
+  return state.charms.some(c => {
+    if (!isCharmActive(state, c.uid)) return false
+    const def = getCharmDef(c.defId)
+    return Boolean(def?.enablesDoubleAgent)
   })
 }
 
@@ -48,6 +72,8 @@ export function detectPlayerLines(
     }
   }
 
+  const doubleAgent = hasDoubleAgent(state)
+
   for (const lineId of LINE_ORDER) {
     const [a, b, c] = STANDARD_LINES[lineId]
     if (
@@ -69,6 +95,50 @@ export function detectPlayerLines(
         cells: [a, b, c],
         isDiagonal: lineId === 'D0' || lineId === 'D1'
       })
+    } else if (doubleAgent) {
+      const cells = [a, b, c] as const
+      const playerCells = cells.filter(cell => grid[cell]?.owner === 'player')
+      const enemyEdgeCells = cells.filter(
+        cell => grid[cell]?.owner === 'enemy' && EDGE_CELLS.includes(cell)
+      )
+      if (playerCells.length === 2 && enemyEdgeCells.length === 1) {
+        if (playerCells.every(cell => getEffectiveMaterial(grid[cell]!) === 'amber')) {
+          continue
+        }
+        lines.push({
+          id: lineId,
+          beaconLineId: lineId,
+          cells: [a, b, c],
+          isDiagonal: lineId === 'D0' || lineId === 'D1',
+          isTrojan: true
+        })
+      }
+    }
+  }
+
+  if (hasBentPrism(state)) {
+    for (const bent of BENT_PRISM_LINES) {
+      const [a, b, c] = bent.cells
+      if (
+        grid[a]?.owner === 'player'
+        && grid[b]?.owner === 'player'
+        && grid[c]?.owner === 'player'
+      ) {
+        if (
+          getEffectiveMaterial(grid[a]!) === 'amber'
+          && getEffectiveMaterial(grid[b]!) === 'amber'
+          && getEffectiveMaterial(grid[c]!) === 'amber'
+        ) {
+          continue
+        }
+        lines.push({
+          id: bent.id,
+          beaconLineId: null,
+          cells: [a, b, c],
+          isDiagonal: false,
+          isRefracted: true
+        })
+      }
     }
   }
 

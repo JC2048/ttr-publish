@@ -7,6 +7,8 @@ import {
   gainCharge,
   getEffectiveMaterial,
   getMaterialMatches,
+  getMaterialMatchesAt,
+  getMirroredMaterialForCell,
   isFullCharge,
   notifyFortuneBeaconCoins,
   spendCharge,
@@ -85,33 +87,19 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On piece scored on line: {mult:+2 / +3 / +4 / +5 Mult}. Once: If Charge ≥ {count:2}, spend {count:2} Charge to double this scoring session's bonus. (Reset: Scoring)",
+      "On Neon piece scored on line: {mult:+4 / +6 / +8 / +10 Mult}.",
     rarity: "common",
     cost: 2,
     copyable: true,
-    usesCharge: true,
     visual: {
       icon: "i-material-symbols-flare",
       bgClass: RADIANT_STYLE.bgClass,
       borderClass: RADIANT_STYLE.borderClass,
       iconColorClass: "text-np-yamabuki",
     },
-    onPieceScoredOnLine(ctx, _lineId, _item, level) {
-      if (!ctx.state.momentumFlareDoubledThisSession && ctx.state.charge >= 2) {
-        const spent = spendCharge(
-          ctx.run,
-          ctx.state,
-          ctx.config,
-          2,
-          ctx.events,
-          "Momentum Flare",
-          { duringScoring: true },
-        );
-        if (spent >= 2) ctx.state.momentumFlareDoubledThisSession = true;
-      }
-      let bonus = pickLevelValue([2, 3, 4, 5], level);
-      if (ctx.state.momentumFlareDoubledThisSession) bonus *= 2;
-      ctx.addMult(bonus, "Momentum Flare");
+    onPieceScoredOnLine(ctx, _lineId, _item, level, _cell, piece) {
+      if (getEffectiveMaterial(piece) !== "neon") return;
+      ctx.addMult(pickLevelValue([4, 6, 8, 10], level), "Momentum Flare");
     },
   }),
   defineBeacon({
@@ -119,7 +107,8 @@ export const BEACONS = [
     name: "Ember Sconce",
     beaconCategory: "radiant",
     category: "Radiant · Mult",
-    description: "On piece scored: {mult:+1 / +2 / +3 / +4 Mult}.",
+    description:
+      "On piece scored: {mult:+1 / +1.5 / +2 / +2.5 Mult} per enhancement (Material or Engraving) on that piece.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -130,7 +119,12 @@ export const BEACONS = [
       iconColorClass: "text-np-usugaki",
     },
     onScorePiece(ctx, _lineId, _item, level) {
-      ctx.addMult(pickLevelValue([1, 2, 3, 4], level), "Ember Sconce");
+      const enhCount =
+        (getEffectiveMaterial(ctx.piece) ? 1 : 0) +
+        (ctx.piece.engraving ? 1 : 0);
+      if (enhCount <= 0) return;
+      const perEnh = pickLevelValue([1, 1.5, 2, 2.5], level);
+      ctx.addMult(Number((perEnh * enhCount).toFixed(2)), "Ember Sconce");
     },
   }),
   defineBeacon({
@@ -139,7 +133,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On piece scored on line: {mult:+0.5 / +1 / +1.5 / +2 Mult} per Charge held.",
+      "On piece scored on line: {mult:+0.5 / +1 / +1.5 / +2 Mult} per {count:2} Charge held (floored).",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -152,7 +146,9 @@ export const BEACONS = [
     },
     onPieceScoredOnLine(ctx, _lineId, _item, level) {
       const perCharge = pickLevelValue([0.5, 1, 1.5, 2], level);
-      const total = Number((perCharge * ctx.state.charge).toFixed(2));
+      const total = Number(
+        (perCharge * Math.floor(ctx.state.charge / 2)).toFixed(2),
+      );
       if (total > 0) ctx.addMult(total, "Capacitor Beam");
     },
   }),
@@ -162,7 +158,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On line trigger: If all {count:3} pieces have a Material OR all {count:3} pieces have an Engraving: Permanently gains {mult:+2 / +3 / +4 / +5 Mult}.",
+      "On piece scored: {mult:+X Mult} (from growth). On line trigger: If all {count:3} pieces have a Material OR all {count:3} pieces have an Engraving, permanently gain {mult:+1 / +1.5 / +2 / +2.5 Mult}.",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -174,15 +170,19 @@ export const BEACONS = [
       iconColorClass: "text-np-nadeshiko",
       badgeColorClass: "text-rose-400",
     },
-    onScoreLine(ctx, item, level) {
+    onScorePiece(ctx, _lineId, item) {
       const m =
         typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
       if (m > 0) ctx.addMult(m, "Harmonic Lantern");
+    },
+    onScoreLine(ctx, item, level) {
+      const m =
+        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
       const allMat = ctx.pieces.every((p) => Boolean(getEffectiveMaterial(p.piece)));
       const allEng = ctx.pieces.every((p) => Boolean(p.piece.engraving));
       if (!ctx.state.fatigueActive && ctx.pieces.length === 3 && (allMat || allEng)) {
-        const gain = pickLevelValue([2, 3, 4, 5], level);
-        item.runtime.bonusMult = m + gain;
+        const gain = pickLevelValue([1, 1.5, 2, 2.5], level);
+        item.runtime.bonusMult = Number((m + gain).toFixed(2));
         ctx.events.push({
           type: "TRIGGER_BADGE",
           source: "Harmonic Lantern",
@@ -261,46 +261,37 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "Once: On piece played on this line: Spend {count:1} Charge to permanently add {base:+5 / +10 / +15 / +20 Base} to that piece. (Reset: Scoring)",
+      "On piece scored: Spend {count:1} Charge (once per piece per line) to grant {base:+10 / +20 / +30 / +40 Base} on every trigger of that piece.",
     rarity: "common",
     cost: 2,
     copyable: false,
     usesCharge: true,
-    initRuntime: () => ({ usedSinceScore: false }),
     visual: {
       icon: "i-material-symbols-hardware",
       bgClass: VANGUARD_STYLE.bgClass,
       borderClass: VANGUARD_STYLE.borderClass,
       iconColorClass: "text-np-usugaki",
     },
-    onPiecePlaced(ctx, _lineId, item, level) {
-      if (item.runtime.usedSinceScore) return;
-      if (ctx.state.charge < 1) return;
-      const spent = spendCharge(
-        ctx.run,
-        ctx.state,
-        ctx.config,
-        1,
-        ctx.events,
-        "Anvil Beacon",
-        {
-          duringScoring: false,
-          cell: ctx.cell,
-        },
-      );
-      if (spent < 1) return;
-      item.runtime.usedSinceScore = true;
-      if (!ctx.state.fatigueActive) {
-        const gain = pickLevelValue([5, 10, 15, 20], level);
-        ctx.piece.bonusBase += gain;
-        ctx.events.push({
-          type: "PIECE_MUTATED",
-          cell: ctx.cell,
-          pieceUid: ctx.piece.uid,
-          label: `+${gain} Base`,
-          bonusBase: ctx.piece.bonusBase,
-        });
+    onScorePiece(ctx, lineId, item, level) {
+      const paidKey = `anvil_paid_${item.uid}_${lineId}_c${ctx.cell}_s${ctx.state.scoringSessions}`;
+      if (!ctx.state.capUsage[paidKey]) {
+        if (ctx.state.charge < 1) return;
+        const spent = spendCharge(
+          ctx.run,
+          ctx.state,
+          ctx.config,
+          1,
+          ctx.events,
+          "Anvil Beacon",
+          {
+            duringScoring: true,
+            cell: ctx.cell,
+          },
+        );
+        if (spent < 1) return;
+        ctx.state.capUsage[paidKey] = 1;
       }
+      ctx.addBase(pickLevelValue([10, 20, 30, 40], level), "Anvil Beacon");
     },
   }),
   defineBeacon({
@@ -793,7 +784,7 @@ export const BEACONS = [
       const cap = pickLevelValue([1, 2, 3, 4], level);
       const key = `dynamo_beam_${item.uid}_s${ctx.state.scoringSessions}`;
       withPerRoundCap(ctx.state, key, cap, () => {
-        gainCharge(ctx.state, ctx.config, 1, ctx.events, "Dynamo Beam");
+        gainCharge(ctx.state, ctx.config, 1, ctx.events, "Dynamo Beam", { run: ctx.run });
       });
     },
   }),
@@ -819,6 +810,7 @@ export const BEACONS = [
       withPerRoundCap(ctx.state, `static_lantern_${item.uid}`, cap, () => {
         gainCharge(ctx.state, ctx.config, 1, ctx.events, "Static Lantern", {
           cell: ctx.cell,
+          run: ctx.run,
         });
       });
     },
@@ -846,6 +838,7 @@ export const BEACONS = [
       const amount = level >= 3 ? 2 : 1;
       gainCharge(ctx.state, ctx.config, amount, ctx.events, "Siphon Flare", {
         cell: ctx.cell,
+        run: ctx.run,
       });
       if (level <= 1) {
         item.runtime.usedSinceScore = true;
@@ -870,39 +863,46 @@ export const BEACONS = [
       iconColorClass: "text-np-usugaki",
     },
     onScorePiece(ctx, lineId, item, level) {
-      if (!getMaterialMatches(ctx.piece, ["copper"])) return;
+      if (!getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["copper"])) return;
       const cap = pickLevelValue([2, 3, 4], level);
       const key = `arc_spire_${item.uid}_${lineId}_s${ctx.state.scoringSessions}`;
       withPerRoundCap(ctx.state, key, cap, () => {
         gainCharge(ctx.state, ctx.config, 1, ctx.events, "Arc Spire", {
           cell: ctx.cell,
+          run: ctx.run,
         });
       });
     },
   }),
   defineBeacon({
-    id: "surge_conduit",
-    name: "Surge Conduit",
-    beaconCategory: "voltaic",
-    category: "Voltaic · Charge",
+    id: "vesper_beacon",
+    name: "Vesper Beacon",
+    beaconCategory: "vanguard",
+    category: "Vanguard · Base",
     description:
-      "On Board Wipe: Fill Charge to cap, with extra {charge:+0 / +2 / +4} overcharge.",
-    rarity: "rare",
-    cost: 4,
-    copyable: false,
-    usesCharge: true,
+      "On piece scored on line: {base:+10 / +15 / +20 / +25 Base} for each piece in Hand sharing its Material.",
+    rarity: "uncommon",
+    cost: 3,
+    copyable: true,
     visual: {
-      icon: "i-material-symbols-power",
-      bgClass: VOLTAIC_STYLE.bgClass,
-      borderClass: VOLTAIC_STYLE.borderClass,
-      iconColorClass: "text-np-fuji",
+      icon: "i-material-symbols-nightlight",
+      bgClass: VANGUARD_STYLE.bgClass,
+      borderClass: VANGUARD_STYLE.borderClass,
+      iconColorClass: "text-np-mizu",
     },
-    onBoardWipe(ctx, _lineId, _item, level) {
-      const overchargeBonus = pickLevelValue([0, 2, 4], level);
-      gainCharge(ctx.state, ctx.config, 0, ctx.events, "Surge Conduit", {
-        fillToCap: true,
-        overchargeBonus,
-      });
+    onPieceScoredOnLine(ctx, _lineId, _item, level, cell, piece) {
+      const mats: MaterialId[] = [];
+      const mat = getEffectiveMaterial(piece);
+      if (mat) mats.push(mat);
+      const mirrored = getMirroredMaterialForCell(ctx.state, cell);
+      if (mirrored && !mats.includes(mirrored)) mats.push(mirrored);
+      if (mats.length === 0) return;
+      const matchingInHand = ctx.state.hand.filter(
+        (h) => h !== null && getMaterialMatches(h, mats),
+      ).length;
+      if (matchingInHand <= 0) return;
+      const perMatch = pickLevelValue([10, 15, 20, 25], level);
+      ctx.addBase(perMatch * matchingInHand, "Vesper Beacon");
     },
   }),
 ];

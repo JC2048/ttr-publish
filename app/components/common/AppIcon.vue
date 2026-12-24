@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { animate, createScope, spring } from 'animejs'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   isDashedBorder,
   POLYGON_POINTS,
@@ -8,44 +8,13 @@ import {
   type PolygonShapeKind
 } from '~/composables/usePolygonShape'
 import type { GrowthBadgeSegment } from '~/composables/useGrowthBadges'
+import { ITEM_TAG_META, type DetailIconKind, type ItemTag } from '~/composables/useItemDisplay'
 import type { TooltipSection } from '~/composables/usePieceTooltip'
-import { useTooltipFormatter } from '~/composables/useTooltipFormatter'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
-import type { BeaconTag, CharmTag, VisualToken } from '~/engine/types'
+import type { VisualToken } from '~/engine/types'
 
-export type AppIconKind = 'piece' | 'volatile' | 'tile' | 'beacon' | 'charm' | 'trick' | 'circle' | 'pack'
-export type ItemTag = CharmTag | BeaconTag
-
-const TAG_META: Record<ItemTag, { label: string; icon: string; badgeClass: string; textClass: string; desc: string }> = {
-  everlasting: {
-    label: 'Everlasting',
-    icon: 'i-material-symbols-all-inclusive',
-    badgeClass: 'border-purple-400/80 bg-purple-950/95 text-purple-200',
-    textClass: 'text-purple-300',
-    desc: 'Cannot be sold or destroyed by any effect.'
-  },
-  rental: {
-    label: 'Rental',
-    icon: 'i-material-symbols-schedule',
-    badgeClass: 'border-amber-400/80 bg-amber-950/95 text-amber-200',
-    textClass: 'text-amber-300',
-    desc: 'Costs {coins:50%} upfront. Deducts {coins:-$2} upkeep per round before Interest and payouts.'
-  },
-  anchoring: {
-    label: 'Anchoring',
-    icon: 'i-material-symbols-anchor',
-    badgeClass: 'border-cyan-400/80 bg-cyan-950/95 text-cyan-200',
-    textClass: 'text-cyan-300',
-    desc: 'Cannot be moved, sold, or overwritten.'
-  },
-  fragile: {
-    label: 'Fragile',
-    icon: 'i-material-symbols-broken-image',
-    badgeClass: 'border-rose-400/80 bg-rose-950/95 text-rose-200',
-    textClass: 'text-rose-300',
-    desc: '{chance:1-in-5} hazardous chance to break whenever it scores or is triggered externally.'
-  }
-}
+export type AppIconKind = DetailIconKind
+export type { ItemTag }
 
 const props = withDefaults(defineProps<{
   visual: VisualToken
@@ -71,6 +40,7 @@ const props = withDefaults(defineProps<{
   hoverEnlarge?: boolean
   hoverHighlight?: boolean
   itemTag?: ItemTag
+  rarity?: string
   masteryTier?: number
   activeLevel?: number
 }>(), {
@@ -89,10 +59,7 @@ const props = withDefaults(defineProps<{
   hoverHighlight: false
 })
 
-const { parseSemanticTooltip } = useTooltipFormatter()
-const segments = computed(() => parseSemanticTooltip(props.description, true, undefined, props.activeLevel))
-
-const tagInfo = computed(() => (props.itemTag ? TAG_META[props.itemTag] : null))
+const tagInfo = computed(() => (props.itemTag ? ITEM_TAG_META[props.itemTag] : null))
 
 // Depth-1 referenced keyword/upgrade cards rendered as separate boxes
 const extraCards = computed<KeywordTooltipCard[]>(() => {
@@ -117,6 +84,7 @@ const effectiveKind = computed<AppIconKind>(() => {
 
 const rootRef = ref<HTMLElement | null>(null)
 const buttonRef = ref<HTMLElement | null>(null)
+const tooltipRef = ref<HTMLElement | null>(null)
 let scope: ReturnType<typeof createScope> | null = null
 
 const tooltipVisible = ref(false)
@@ -204,10 +172,17 @@ const polygonFilterStyle = computed<Record<string, string>>(() => {
 })
 
 const hoverBloomStyle = computed<Record<string, string>>(() => {
-  if (!hoverBloomActive.value) return {}
-  return {
-    boxShadow: `0 0 12px 3px color-mix(in srgb, ${itemBloomColor.value} 70%, transparent)`
+  if (hoverBloomActive.value) {
+    return {
+      boxShadow: `0 0 12px 3px color-mix(in srgb, ${itemBloomColor.value} 70%, transparent)`
+    }
   }
+  if (effectiveKind.value === 'volatile') {
+    return {
+      boxShadow: `0 0 12px color-mix(in srgb, ${itemBloomColor.value} 38%, transparent)`
+    }
+  }
+  return {}
 })
 
 const silhouetteClass = computed(() => {
@@ -216,7 +191,7 @@ const silhouetteClass = computed(() => {
     case 'piece':
       return 'rounded-full border-2 border-solid'
     case 'volatile':
-      return 'rounded-full border-2 border-dashed border-orange-400 shadow-[0_0_12px_rgba(251,146,60,0.38)]'
+      return 'rounded-full border-2 border-dashed'
     case 'trick':
       return 'rounded-md border-2'
     case 'pack':
@@ -232,25 +207,57 @@ function updateTooltipPosition() {
   if (!buttonRef.value) return
   const rect = buttonRef.value.getBoundingClientRect()
   const vw = window.innerWidth
+  const vh = window.innerHeight
   const tipWidth = 240
-  let left = rect.left + rect.width / 2 - tipWidth / 2
-  left = Math.max(8, Math.min(vw - tipWidth - 8, left))
+  const gap = 8
+  const pad = 8
+  const tipHeight = tooltipRef.value?.getBoundingClientRect().height ?? 140
 
-  const placeBelow = rect.top < 150
-  const top = placeBelow ? rect.bottom + 8 : rect.top - 8
+  const spaceAbove = rect.top - gap - pad
+  const spaceBelow = vh - rect.bottom - gap - pad
+  const canFitAbove = tipHeight <= spaceAbove
+  const canFitBelow = tipHeight <= spaceBelow
+
+  if (canFitAbove || canFitBelow) {
+    const placeBelow = rect.top < 150 ? canFitBelow : !canFitAbove
+    let left = rect.left + rect.width / 2 - tipWidth / 2
+    left = Math.max(pad, Math.min(vw - tipWidth - pad, left))
+    const top = placeBelow ? rect.bottom + gap : rect.top - gap
+    tooltipStyle.value = {
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${tipWidth}px`,
+      transform: placeBelow ? 'translateY(0)' : 'translateY(-100%)'
+    }
+    return
+  }
+
+  // Too tall for above or below — place on the right or left side of the icon.
+  const spaceRight = vw - rect.right - gap - pad
+  const spaceLeft = rect.left - gap - pad
+  const placeRight = spaceRight >= tipWidth || spaceRight >= spaceLeft
+  let left = placeRight ? rect.right + gap : rect.left - gap - tipWidth
+  left = Math.max(pad, Math.min(vw - tipWidth - pad, left))
+
+  let top = rect.top + rect.height / 2 - tipHeight / 2
+  top = Math.max(pad, Math.min(vh - tipHeight - pad, top))
   tooltipStyle.value = {
     left: `${left}px`,
     top: `${top}px`,
     width: `${tipWidth}px`,
-    transform: placeBelow ? 'translateY(0)' : 'translateY(-100%)'
+    transform: 'translateY(0)'
   }
 }
 
-function onPointerEnter() {
+async function onPointerEnter() {
   isHovered.value = true
   if (props.suppressFloatingTooltip) return
-  updateTooltipPosition()
   tooltipVisible.value = true
+  updateTooltipPosition()
+  await nextTick()
+  if (tooltipVisible.value) {
+    updateTooltipPosition()
+  }
 }
 
 function onPointerLeave() {
@@ -418,68 +425,24 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="tooltipVisible"
-        class="pointer-events-none fixed z-[9999] flex flex-col gap-1.5"
+        ref="tooltipRef"
+        class="pointer-events-none fixed z-[9999]"
         :style="tooltipStyle"
       >
-        <!-- Main Item Tooltip Box (no price row) -->
-        <div class="rounded-xl border border-slate-700/90 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-md">
-          <div class="flex items-start justify-between gap-2">
-            <div class="font-bold text-sm text-slate-50 leading-tight">{{ name }}</div>
-            <span
-              v-if="liveValue"
-              class="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold"
-              :class="visual.badgeColorClass ?? 'text-sky-400'"
-            >
-              {{ liveValue }}
-            </span>
-          </div>
-          <div v-if="category || tagInfo" class="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            <span v-if="category">{{ category }}</span>
-            <span
-              v-if="tagInfo"
-              class="rounded border px-1 py-0 text-[9px] font-bold normal-case"
-              :class="tagInfo.badgeClass"
-            >
-              {{ tagInfo.label }}
-            </span>
-          </div>
-          <div v-if="sections && sections.length > 0" class="mt-2 space-y-2 border-t border-slate-800/80 pt-2">
-            <div v-for="(sec, sIdx) in sections" :key="sIdx">
-              <div class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight" :class="sec.headerClass">
-                <span>{{ sec.title }}</span>
-                <span
-                  v-if="sec.tag"
-                  class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300"
-                >
-                  {{ sec.tag }}
-                </span>
-              </div>
-              <div class="mt-0.5 text-[11px] leading-snug">
-                <CommonSemanticText :text="sec.description" />
-              </div>
-            </div>
-          </div>
-          <div v-else class="mt-1.5 text-xs leading-relaxed whitespace-pre-line">
-            <CommonSemanticText :text="description" />
-          </div>
-        </div>
-
-        <!-- Separate Boxes for Depth-1 Referenced Effects / Keywords -->
-        <div
-          v-for="card in extraCards"
-          :key="card.key"
-          class="rounded-xl border border-slate-700/80 bg-slate-950/95 p-2.5 shadow-2xl backdrop-blur-md"
-        >
-          <div class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight" :class="card.headerClass">
-            <span>{{ card.title }}</span>
-            <span class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300">
-              {{ card.tag }}
-            </span>
-          </div>
-          <div class="mt-0.5 text-[11px] leading-snug">
-            <CommonSemanticText :text="card.description" :highlight-keywords="false" />
-          </div>
-        </div>
+        <CommonUpgradeDetailCard
+          :title="name"
+          :category="category"
+          :description="description"
+          :sections="sections"
+          :rarity="rarity"
+          :item-tag="itemTag"
+          :live-value="liveValue"
+          :live-value-color-class="visual.badgeColorClass"
+          :growth-badges="growthBadges"
+          :active-level="activeLevel"
+          :referenced-cards="extraCards"
+          card-class="border-slate-700/90 bg-slate-950/95 shadow-2xl backdrop-blur-md"
+        />
       </div>
     </Teleport>
   </div>

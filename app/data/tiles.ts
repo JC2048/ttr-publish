@@ -1,16 +1,19 @@
-import { advancePlayerGauge, delayEnemyGauge } from '../engine/actionGauge'
+import { advancePlayerGauge } from '../engine/actionGauge'
 import {
   addCoins,
   addVolatileToTray,
   createVolatilePiece,
   gainCharge,
+  getBaseChargeCap,
   getCellCoords,
   getEffectiveMaterial,
-  getMaterialMatches,
+  getMaterialMatchesAt,
+  getMirroredMaterialForCell,
   notifyEnemyRemovedUnscored,
+  spendCharge,
   withPerRoundCap
 } from '../engine/effects'
-import { defineTile } from '../engine/factories'
+import { defineTile, getPieceUpgrade } from '../engine/factories'
 import { pickRandom, rollChance } from '../engine/rng'
 import type { CellIndex, VolatileId } from '../engine/types'
 
@@ -43,7 +46,7 @@ export const TILES = [
       iconColorClass: 'text-np-fuji'
     },
     onScorePiece(ctx) {
-      gainCharge(ctx.state, ctx.config, 1, ctx.events, 'Battery Tile', { cell: ctx.cell })
+      gainCharge(ctx.state, ctx.config, 1, ctx.events, 'Battery Tile', { cell: ctx.cell, run: ctx.run })
     }
   }),
   defineTile({
@@ -108,7 +111,7 @@ export const TILES = [
     id: 'spike_tile',
     name: 'Spike Tile',
     category: 'Tile · Counterplay',
-    description: 'On Enemy piece played here: Deal {dmg:25} damage and gain {coins:+$1}.',
+    description: 'On Enemy piece played here: Gain {coins:+$1} and reduce Enemy speed by {dmg:15%} until next Enemy action (cannot stack).',
     rarity: 'common',
     cost: 4,
     visual: {
@@ -118,15 +121,15 @@ export const TILES = [
       iconColorClass: 'text-np-kohaku'
     },
     onEnemyPlaced(ctx) {
-      ctx.state.enemyHp -= 25
-      ctx.events.push({
-        type: 'ENEMY_DAMAGED',
-        amount: 25,
-        remainingHp: Math.max(0, ctx.state.enemyHp),
-        source: 'Spike Tile',
-        cell: ctx.cell
-      })
       addCoins(ctx.state, 1, ctx.events, 'Spike Tile')
+      ctx.state.spikeTileSlowActive = true
+      ctx.events.push({
+        type: 'TRIGGER_BADGE',
+        source: 'Spike Tile',
+        label: 'Slow -15%',
+        cell: ctx.cell,
+        tone: 'dmg'
+      })
     }
   }),
   defineTile({
@@ -237,7 +240,7 @@ export const TILES = [
     onLineCleared(ctx, item) {
       withPerRoundCap(ctx.state, `fab_${item.uid}`, 1, () => {
         const trait = pickRandom(ALL_VOLATILE_IDS, ctx.rngState) ?? 'smoldering'
-        const piece = createVolatilePiece(ctx.run, ctx.config, { volatileTrait: trait })
+        const piece = createVolatilePiece(ctx.run, ctx.config, { volatileTrait: trait, rngState: ctx.rngState })
         addVolatileToTray(ctx.state, piece, ctx.events, ctx.config, 'Fabricator Tile')
       })
     }
@@ -265,19 +268,6 @@ export const TILES = [
     }
   }),
   defineTile({
-    id: 'stasis_tile',
-    name: 'Stasis Tile',
-    category: 'Tile · Lock',
-    description: 'Passive: Permanent pieces here survive Board Wipes.',
-    rarity: 'rare',
-    cost: 7,
-    preventsWipe: true,
-    visual: {
-      icon: 'i-material-symbols-hourglass-bottom',
-      bgClass: 'bg-np-kachi/70', borderClass: 'border-np-mizu/75', iconColorClass: 'text-np-mizu'
-    }
-  }),
-  defineTile({
     id: 'tempo_tile',
     name: 'Tempo Tile',
     category: 'Tile · Tempo',
@@ -297,29 +287,10 @@ export const TILES = [
     }
   }),
   defineTile({
-    id: 'tar_tile',
-    name: 'Tar Tile',
-    category: 'Tile · Counterplay',
-    description: 'On Enemy piece played here: Delay Enemy action {dmg:30%} and reduce Enemy speed by {dmg:10} for {count:1} turn.',
-    rarity: 'uncommon',
-    cost: 5,
-    visual: {
-      icon: 'i-material-symbols-slow-motion-video',
-      bgClass: 'bg-np-keshizumi/55',
-      borderClass: 'border-np-enji/70',
-      iconColorClass: 'text-np-imayoh'
-    },
-    onEnemyPlaced(ctx) {
-      delayEnemyGauge(ctx.state, 30, ctx.events, 'Tar Tile', ctx.cell)
-      ctx.state.enemySpeedPenaltyTurns = Math.max(ctx.state.enemySpeedPenaltyTurns, 1)
-      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Tar Tile', label: '-10 Enemy Spd', cell: ctx.cell, tone: 'dmg' })
-    }
-  }),
-  defineTile({
     id: 'foundry_tile',
     name: 'Foundry Tile',
     category: 'Tile · Growth',
-    description: 'On Steel or Copper piece scored here: Permanently gain {base:+4 Base} on this Tile.',
+    description: 'On Steel or Copper piece scored here: Permanently gain {base:+5 Base} on this Tile.',
     rarity: 'uncommon',
     cost: 5,
     initRuntime: () => ({ bonusBase: 0 }),
@@ -333,15 +304,15 @@ export const TILES = [
     onScorePiece(ctx, item) {
       const cur = typeof item.runtime.bonusBase === 'number' ? item.runtime.bonusBase : 0
       if (cur > 0) ctx.addBase(cur, 'Foundry Tile')
-      if (getMaterialMatches(ctx.piece, ['steel', 'copper']) && !ctx.state.fatigueActive) {
-        const next = cur + 4
+      if (getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ['steel', 'copper']) && !ctx.state.fatigueActive) {
+        const next = cur + 5
         item.runtime.bonusBase = next
         ctx.events.push({
           type: 'TRIGGER_BADGE',
           source: 'Foundry Tile',
-          label: `Grew +4 Base`,
+          label: `Grew +5 Base`,
           cell: ctx.cell,
-          value: 4,
+          value: 5,
           tone: 'base'
         })
       }
@@ -386,7 +357,7 @@ export const TILES = [
       badgeColorClass: 'text-np-nadeshiko'
     },
     onPiecePlaced(ctx, item) {
-      const qualifies = Boolean(ctx.piece.isVolatile) || getMaterialMatches(ctx.piece, ['obsidian'])
+      const qualifies = Boolean(ctx.piece.isVolatile) || getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ['obsidian'])
       if (!qualifies) return
       if (ctx.state.fatigueActive) return
       const grows = typeof item.runtime.placeGrows === 'number' ? item.runtime.placeGrows : 0
@@ -416,13 +387,139 @@ export const TILES = [
     id: 'annealing_tile',
     name: 'Annealing Tile',
     category: 'Tile · Protection',
-    description: 'Passive: Glass pieces scored here cannot shatter.',
+    description: 'Passive: Glass pieces scored here cannot shatter. Vanishing pieces have a fixed {chance:1 / 2} chance to lose Vanishing when leaving the board.',
     rarity: 'uncommon',
     cost: 5,
     preventsGlassShatter: true,
     visual: {
       icon: 'i-material-symbols-health-and-safety',
       bgClass: 'bg-np-onando/45', borderClass: 'border-np-mizu/70', iconColorClass: 'text-np-byakuroku'
+    }
+  }),
+  defineTile({
+    id: 'mirror_tile',
+    name: 'Mirror Tile',
+    category: 'Tile · Spatial',
+    description: 'Passive: Player piece here dynamically mimics the Material effect of the player piece in Center without modifying the piece (no Material growth).',
+    rarity: 'uncommon',
+    cost: 5,
+    visual: {
+      icon: 'i-material-symbols-flip',
+      bgClass: 'bg-np-noshime/45',
+      borderClass: 'border-np-mizu/70',
+      iconColorClass: 'text-np-mizu'
+    },
+    onPiecePlaced(ctx) {
+      const mirrored = getMirroredMaterialForCell(ctx.state, ctx.cell)
+      if (!mirrored) return
+      const matDef = getPieceUpgrade(mirrored)
+      ctx.events.push({
+        type: 'TRIGGER_BADGE',
+        source: 'Mirror Tile',
+        label: `Mirrors ${matDef?.name ?? mirrored}`,
+        cell: ctx.cell,
+        tone: 'count'
+      })
+    }
+  }),
+  defineTile({
+    id: 'capacitor_tile',
+    name: 'Capacitor Tile',
+    category: 'Tile · Charge',
+    description: 'Once: On piece scored here: Spend {count:1} Charge to gain {base:+30 Base} for the rest of the round (doubles if Overcharged). (Reset: Scoring)',
+    rarity: 'common',
+    cost: 4,
+    initRuntime: () => ({ roundBase: 0 }),
+    visual: {
+      icon: 'i-material-symbols-bolt',
+      bgClass: 'bg-np-tetsukon/45',
+      borderClass: 'border-np-fuji/70',
+      iconColorClass: 'text-np-sora',
+      badgeColorClass: 'text-sky-400'
+    },
+    onScorePiece(ctx, item) {
+      const key = `cap_tile_${item.uid}_s${ctx.state.scoringSessions}`
+      withPerRoundCap(ctx.state, key, 1, () => {
+        if (ctx.state.charge < 1) return
+        const wasOvercharged = ctx.state.charge > getBaseChargeCap(ctx.state, ctx.config)
+        const spent = spendCharge(ctx.run, ctx.state, ctx.config, 1, ctx.events, 'Capacitor Tile', {
+          duringScoring: true,
+          cell: ctx.cell
+        })
+        if (spent >= 1) {
+          const gain = wasOvercharged ? 60 : 30
+          const cur = typeof item.runtime.roundBase === 'number' ? item.runtime.roundBase : 0
+          item.runtime.roundBase = cur + gain
+          ctx.events.push({
+            type: 'TRIGGER_BADGE',
+            source: 'Capacitor Tile',
+            label: `+${gain} Base (Round)`,
+            cell: ctx.cell,
+            value: gain,
+            tone: 'base'
+          })
+        }
+      })
+      const rb = typeof item.runtime.roundBase === 'number' ? item.runtime.roundBase : 0
+      if (rb > 0) ctx.addBase(rb, 'Capacitor Tile')
+    },
+    getLiveBadge(item) {
+      const rb = typeof item.runtime.roundBase === 'number' ? item.runtime.roundBase : 0
+      return rb > 0 ? `+${rb}` : undefined
+    }
+  }),
+  defineTile({
+    id: 'lightning_rod_tile',
+    name: 'Lightning Rod Tile',
+    category: 'Tile · Counterplay',
+    description: 'Once: On Enemy piece played here: Spend {count:1} Charge to destroy it. (Reset: Full Charge)',
+    rarity: 'uncommon',
+    cost: 5,
+    initRuntime: () => ({ used: false }),
+    visual: {
+      icon: 'i-material-symbols-flash-on',
+      bgClass: 'bg-np-kuwazome/45',
+      borderClass: 'border-np-fuji/70',
+      iconColorClass: 'text-np-yamabuki'
+    },
+    onEnemyPlaced(ctx, item) {
+      if (item.runtime.used || ctx.state.charge < 1) return
+      const spent = spendCharge(ctx.run, ctx.state, ctx.config, 1, ctx.events, 'Lightning Rod Tile', {
+        duringScoring: false,
+        cell: ctx.cell
+      })
+      if (spent >= 1) {
+        item.runtime.used = true
+        ctx.state.grid[ctx.cell] = null
+        ctx.events.push({
+          type: 'ENEMY_PIECE_DESTROYED',
+          cell: ctx.cell,
+          pieceUid: ctx.piece.uid,
+          source: 'Lightning Rod Tile'
+        })
+        ctx.events.push({
+          type: 'PIECE_CLEARED',
+          cell: ctx.cell,
+          pieceUid: ctx.piece.uid,
+          reason: 'score'
+        })
+        notifyEnemyRemovedUnscored(ctx.run, ctx.state, ctx.config, ctx.events)
+      }
+    },
+    onFullChargeReached(ctx) {
+      if (ctx.item.runtime.used) {
+        ctx.item.runtime.used = false
+        ctx.events.push({
+          type: 'TRIGGER_BADGE',
+          source: 'Lightning Rod Tile',
+          label: 'Recharged!',
+          cell: ctx.cell,
+          tone: 'chance'
+        })
+      }
+    },
+    getLiveBadge(item) {
+      return item.runtime.used ? '0/1' : '1/1'
     }
   })
 ]

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick } from 'vue'
 import { animateArriveFromTop, animateBagCountBump, animateLeaveUpFade } from '~/composables/useFlyAnimation'
+import { useHoverInspector } from '~/composables/useHoverInspector'
+import { formatBeaconCategory, stripCharmPrefix } from '~/composables/useItemDisplay'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
 import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
@@ -12,6 +14,7 @@ const props = defineProps<{
 }>()
 
 const runStore = useRunStore()
+const hoverInspector = useHoverInspector()
 const openPack = computed(() => runStore.run?.shop?.openPack ?? null)
 const pendingTileDefId = computed(() => runStore.run?.shop?.pendingTileDefId ?? null)
 const isAnySectionFull = computed(() => Boolean(openPack.value?.options.some(o => isOptionSlotFull(o))))
@@ -36,6 +39,7 @@ const fallbackVisual: VisualToken = {
 function optionMeta(opt: PackOption): {
   name: string
   category: string
+  rarity?: string
   description: string
   sections?: TooltipSection[]
   visual: VisualToken
@@ -47,6 +51,7 @@ function optionMeta(opt: PackOption): {
     return {
       name: def?.name ?? opt.label,
       category: def?.category ?? 'Tile',
+      rarity: def?.rarity,
       description: def?.description ?? '',
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'tile'
@@ -56,7 +61,8 @@ function optionMeta(opt: PackOption): {
     const def = getBeaconDef(opt.defId)
     return {
       name: def?.name ?? opt.label,
-      category: def?.category ?? 'Beacon',
+      category: def ? formatBeaconCategory(def) : 'Beacon',
+      rarity: def?.rarity,
       description: def?.description ?? '',
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'beacon'
@@ -66,7 +72,8 @@ function optionMeta(opt: PackOption): {
     const def = getCharmDef(opt.defId)
     return {
       name: def?.name ?? opt.label,
-      category: def ? formatCharmCategory(def) : 'Charm',
+      category: def ? stripCharmPrefix(formatCharmCategory(def)) : 'Charm',
+      rarity: def?.rarity,
       description: def?.description ?? '',
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'charm'
@@ -78,6 +85,7 @@ function optionMeta(opt: PackOption): {
       const tip = buildTrickTooltip(def)
       return {
         ...tip,
+        rarity: def.rarity,
         iconKind: 'trick',
         plainRect: def.trickGroup === 'material_imbue'
       }
@@ -104,6 +112,26 @@ function optionMeta(opt: PackOption): {
     visual: fallbackVisual,
     iconKind: 'piece'
   }
+}
+
+function onOptionEnter(opt: PackOption) {
+  if (opt.piece && !isOptionSlotFull(opt)) {
+    hoverInspector.inspectPiece(opt.piece)
+    return
+  }
+  const meta = optionMeta(opt)
+  const desc = isOptionSlotFull(opt)
+    ? `${meta.description} (Section full — sell an item or Skip)`
+    : meta.description
+  hoverInspector.inspectInfo(meta.name, desc, meta.category, {
+    rarity: meta.rarity,
+    sections: meta.sections,
+    itemTag: opt.charmTag ?? opt.beaconTag
+  })
+}
+
+function onOptionLeave() {
+  hoverInspector.clearInspected()
 }
 
 function onSelectOption(opt: PackOption, ev: MouseEvent) {
@@ -183,6 +211,8 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
             opt.kind === 'tile' && pendingTileDefId === opt.defId ? 'ring-2 ring-amber-400 bg-amber-500/15 scale-105' : '',
             isOptionSlotFull(opt) ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
           ]"
+          @pointerenter="onOptionEnter(opt)"
+          @pointerleave="onOptionLeave"
           @click="onSelectOption(opt, $event)"
         >
           <CommonAppIcon
@@ -190,12 +220,14 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
             :visual="optionMeta(opt).visual"
             :name="optionMeta(opt).name"
             :category="optionMeta(opt).category"
+            :rarity="optionMeta(opt).rarity"
             :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Section full — sell an item or Skip)` : optionMeta(opt).description"
             :sections="optionMeta(opt).sections"
             :volatile="opt.kind === 'volatile_piece'"
             :plain-rect="optionMeta(opt).plainRect"
             :item-tag="opt.charmTag ?? opt.beaconTag"
             :disabled="isOptionSlotFull(opt)"
+            :suppress-floating-tooltip="true"
             :size="props.anchored ? 'md' : 'lg'"
           />
           <span

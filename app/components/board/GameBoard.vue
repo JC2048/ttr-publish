@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { animate, createScope, spring, stagger } from "animejs";
-import { animateArriveFromTop, animateLeaveUpFade } from "~/composables/useFlyAnimation";
+import {
+  animateArriveFromTop,
+  animateLeaveUpFade,
+} from "~/composables/useFlyAnimation";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
-import { getItemGrowthBadges, getPieceGrowthBadges } from "~/composables/useGrowthBadges";
+import {
+  getItemGrowthBadges,
+  getPieceGrowthBadges,
+} from "~/composables/useGrowthBadges";
 import { useGridKeyMap } from "~/composables/useGridKeyMap";
 import { useHoverInspector } from "~/composables/useHoverInspector";
 import { buildPieceTooltip } from "~/composables/usePieceTooltip";
@@ -17,6 +23,7 @@ import {
   getBeaconLevel,
   getBeaconStepsToNextLevel,
   getEffectiveBeaconLevel,
+  getMirroredMaterialForCell,
   getSellValueForBeacon,
   isBeaconMaxed,
   isCharmActive,
@@ -28,6 +35,7 @@ import { useRunStore } from "~/stores/useRunStore";
 import type {
   CellIndex,
   LineId,
+  MaterialId,
   OwnedItemState,
   PieceInstance,
   VisualToken,
@@ -70,13 +78,22 @@ function flashTransformCell(cell: CellIndex) {
 const topBeacons: readonly LineId[] = ["D0", "C0", "C1", "C2", "D1"];
 const leftBeacons: readonly LineId[] = ["R0", "R1", "R2"];
 
-function solarDialHighlightsLine(lineId: LineId): boolean {
-  const combat = runStore.run?.combat;
-  if (!combat || runStore.run?.phase !== "COMBAT") return false;
-  if (combat.solarDialLineId !== lineId) return false;
-  return combat.charms.some(
-    (c) => c.defId === "solar_dial" && isCharmActive(combat, c.uid),
-  );
+const hasSolarDial = computed(() => {
+  const run = runStore.run;
+  if (!run) return false;
+  if (run.combat) {
+    return run.combat.charms.some(
+      (c) => c.defId === "solar_dial" && isCharmActive(run.combat!, c.uid),
+    );
+  }
+  return run.charms.some((c) => c.defId === "solar_dial");
+});
+
+function isSolarDialTarget(lineId: LineId): boolean {
+  const run = runStore.run;
+  if (!run || !hasSolarDial.value) return false;
+  const targetLine = run.combat?.solarDialLineId ?? run.solarDialLineId;
+  return targetLine === lineId;
 }
 
 const activeTiles = computed<(OwnedItemState | null)[]>(() => {
@@ -110,22 +127,26 @@ const FOCAL_STYLES: Readonly<
 > = {
   radiant: {
     label: "Radiant",
-    glowClass: "border-np-imayoh/80 shadow-[inset_0_0_16px_rgba(232,121,150,0.55),0_0_12px_rgba(232,121,150,0.45)]",
+    glowClass:
+      "border-np-imayoh/80 shadow-[inset_0_0_16px_rgba(232,121,150,0.55),0_0_12px_rgba(232,121,150,0.45)]",
     borderColor: "var(--color-np-imayoh)",
   },
   vanguard: {
     label: "Vanguard",
-    glowClass: "border-np-sora/80 shadow-[inset_0_0_16px_rgba(105,176,172,0.55),0_0_12px_rgba(105,176,172,0.45)]",
+    glowClass:
+      "border-np-sora/80 shadow-[inset_0_0_16px_rgba(105,176,172,0.55),0_0_12px_rgba(105,176,172,0.45)]",
     borderColor: "var(--color-np-sora)",
   },
   kinetic: {
     label: "Kinetic",
-    glowClass: "border-np-rokusyoh/80 shadow-[inset_0_0_16px_rgba(58,143,183,0.55),0_0_12px_rgba(58,143,183,0.45)]",
+    glowClass:
+      "border-np-rokusyoh/80 shadow-[inset_0_0_16px_rgba(58,143,183,0.55),0_0_12px_rgba(58,143,183,0.45)]",
     borderColor: "var(--color-np-rokusyoh)",
   },
   fortune: {
     label: "Fortune",
-    glowClass: "border-np-yamabuki/80 shadow-[inset_0_0_16px_rgba(255,177,27,0.55),0_0_12px_rgba(255,177,27,0.45)]",
+    glowClass:
+      "border-np-yamabuki/80 shadow-[inset_0_0_16px_rgba(255,177,27,0.55),0_0_12px_rgba(255,177,27,0.45)]",
     borderColor: "var(--color-np-yamabuki)",
   },
 };
@@ -402,8 +423,42 @@ function getTileIcon(cell: CellIndex): string {
   return meta.def.visual.icon;
 }
 
-function getPieceMeta(piece: PieceInstance) {
-  return buildPieceTooltip(piece);
+const MIRROR_GLOW_CLASSES: Partial<Record<MaterialId, string>> = {
+  steel:
+    "ring-2 ring-sky-400/90 shadow-[0_0_16px_rgba(56,189,248,0.85)] rounded-full",
+  gold: "ring-2 ring-amber-400/90 shadow-[0_0_16px_rgba(251,191,36,0.85)] rounded-full",
+  glass:
+    "ring-2 ring-cyan-300/90 shadow-[0_0_16px_rgba(103,232,249,0.85)] rounded-full",
+  fiberglass:
+    "ring-2 ring-cyan-300/90 shadow-[0_0_16px_rgba(103,232,249,0.85)] rounded-full",
+  jade: "ring-2 ring-emerald-400/90 shadow-[0_0_16px_rgba(52,211,153,0.85)] rounded-full",
+  clear_jade:
+    "ring-2 ring-emerald-400/90 shadow-[0_0_16px_rgba(52,211,153,0.85)] rounded-full",
+  obsidian:
+    "ring-2 ring-purple-400/90 shadow-[0_0_16px_rgba(192,132,252,0.85)] rounded-full",
+  amber:
+    "ring-2 ring-orange-400/90 shadow-[0_0_16px_rgba(251,146,60,0.85)] rounded-full",
+  copper:
+    "ring-2 ring-teal-400/90 shadow-[0_0_16px_rgba(45,212,191,0.85)] rounded-full",
+  neon: "ring-2 ring-pink-400/90 shadow-[0_0_16px_rgba(244,114,182,0.85)] rounded-full",
+};
+
+function getMirroredMat(cell: CellIndex): MaterialId | null {
+  const combat = runStore.run?.combat;
+  if (!combat) return null;
+  return getMirroredMaterialForCell(combat, cell);
+}
+
+function getMirrorGlowClass(cell: CellIndex): string {
+  const mat = getMirroredMat(cell);
+  return mat ? (MIRROR_GLOW_CLASSES[mat] ?? "") : "";
+}
+
+function getPieceMeta(piece: PieceInstance, cell?: CellIndex) {
+  return buildPieceTooltip(
+    piece,
+    cell !== undefined ? getMirroredMat(cell) : null,
+  );
 }
 
 function isCellHighlighted(cell: CellIndex): boolean {
@@ -456,7 +511,9 @@ function cellQuickCompareGlow(cell: CellIndex): boolean {
 
 function onCellClick(cell: CellIndex) {
   if (props.tileInstallMode) {
-    const srcEl = document.querySelector("[data-pack-opt-active-tile]") as HTMLElement | null;
+    const srcEl = document.querySelector(
+      "[data-pack-opt-active-tile]",
+    ) as HTMLElement | null;
     animateLeaveUpFade(srcEl, () => {
       runStore.shopInstallPendingTile(cell);
     });
@@ -508,13 +565,17 @@ function onBeaconLeave(lineId: LineId) {
 
 function onCellEnter(cell: CellIndex) {
   interaction.setHoveredCell(cell);
-  hoverInspector.inspectCell(
-    cell,
-    grid.value[cell] ?? null,
-    activeTiles.value[cell] ?? null,
-    isCellBlocked(cell),
-    focalTiles.value[cell] ?? null,
-  );
+  const piece = grid.value[cell] ?? null;
+  const tile = activeTiles.value[cell] ?? null;
+  const locked = isCellBlocked(cell);
+  const focal = focalTiles.value[cell] ?? null;
+  if (!piece && !tile && !locked && !focal) {
+    if (hoverInspector.inspected.value?.kind === "cell") {
+      hoverInspector.clearInspected();
+    }
+    return;
+  }
+  hoverInspector.inspectCell(cell, piece, tile, locked, focal);
 }
 
 function onCellLeave(cell: CellIndex) {
@@ -798,9 +859,6 @@ onBeforeUnmount(() => {
         :class="[
           idx === 0 || idx === 4 ? (compact ? 'w-10' : 'w-12') : 'w-full',
           idx === 0 ? 'translate-y-1' : idx === 4 ? 'translate-y-1' : '',
-          solarDialHighlightsLine(lineId)
-            ? 'ring-2 ring-white/90 shadow-[0_0_12px_rgba(255,255,255,0.85)]'
-            : '',
         ]"
         @click="onBeaconClick(lineId)"
         @mouseenter="onBeaconEnter(lineId)"
@@ -837,7 +895,14 @@ onBeforeUnmount(() => {
               class="text-base font-black"
             />
           </button>
-          <div class="relative">
+          <div
+            class="relative rounded-xl"
+            :class="
+              isSolarDialTarget(lineId)
+                ? 'ring-2 ring-white/95 shadow-[0_0_14px_rgba(255,255,255,0.9)]'
+                : ''
+            "
+          >
             <CommonAppIcon
               kind="beacon"
               :visual="getBeaconVisual(lineId).visual"
@@ -858,13 +923,14 @@ onBeforeUnmount(() => {
               :pop-seq="beaconPopSeq(lineId)"
               :active-glow="
                 beaconActiveGlow(lineId) ||
-                (props.mode === 'shop' && canAcceptPendingOrDraggedBeacon(lineId))
+                (props.mode === 'shop' &&
+                  canAcceptPendingOrDraggedBeacon(lineId))
               "
               :suppress-floating-tooltip="true"
             />
             <span
               v-if="getBeaconLevelLabel(lineId)"
-              class="pointer-events-none absolute -top-1 -right-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
+              class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
             >
               {{ getBeaconLevelLabel(lineId) }}
             </span>
@@ -915,12 +981,7 @@ onBeforeUnmount(() => {
         <!-- Row Beacon -->
         <div
           class="relative flex items-center justify-end pr-1"
-          :class="[
-            compact ? 'w-10' : 'w-12',
-            solarDialHighlightsLine(rowLine)
-              ? 'ring-2 ring-white/90 shadow-[0_0_12px_rgba(255,255,255,0.85)]'
-              : '',
-          ]"
+          :class="[compact ? 'w-10' : 'w-12']"
           @click="onBeaconClick(rowLine)"
           @mouseenter="onBeaconEnter(rowLine)"
           @mouseleave="onBeaconLeave(rowLine)"
@@ -953,7 +1014,14 @@ onBeforeUnmount(() => {
               class="text-base font-black"
             />
           </button>
-          <div class="relative flex flex-col items-center">
+          <div
+            class="relative flex flex-col items-center rounded-xl"
+            :class="
+              isSolarDialTarget(rowLine)
+                ? 'ring-2 ring-white/95 shadow-[0_0_14px_rgba(255,255,255,0.9)]'
+                : ''
+            "
+          >
             <CommonAppIcon
               kind="beacon"
               :visual="getBeaconVisual(rowLine).visual"
@@ -981,7 +1049,7 @@ onBeforeUnmount(() => {
             />
             <span
               v-if="getBeaconLevelLabel(rowLine)"
-              class="pointer-events-none absolute -top-1 -right-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
+              class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
             >
               {{ getBeaconLevelLabel(rowLine) }}
             </span>
@@ -1148,20 +1216,51 @@ onBeforeUnmount(() => {
           <div
             v-if="grid[rIdx * 3 + cIdx - 1]"
             class="placed-piece-wrap relative z-10"
-            :class="grid[rIdx * 3 + cIdx - 1]!.isVanishing ? 'opacity-50' : ''"
+            :class="[
+              grid[rIdx * 3 + cIdx - 1]!.isVanishing ? 'opacity-50' : '',
+              getMirrorGlowClass((rIdx * 3 + cIdx - 1) as CellIndex),
+            ]"
           >
             <CommonAppIcon
               :kind="
                 grid[rIdx * 3 + cIdx - 1]!.isVolatile ? 'volatile' : 'piece'
               "
-              :visual="getPieceMeta(grid[rIdx * 3 + cIdx - 1]!).visual"
-              :name="getPieceMeta(grid[rIdx * 3 + cIdx - 1]!).name"
-              :category="getPieceMeta(grid[rIdx * 3 + cIdx - 1]!).category"
-              :description="
-                getPieceMeta(grid[rIdx * 3 + cIdx - 1]!).description
+              :visual="
+                getPieceMeta(
+                  grid[rIdx * 3 + cIdx - 1]!,
+                  (rIdx * 3 + cIdx - 1) as CellIndex,
+                ).visual
               "
-              :sections="getPieceMeta(grid[rIdx * 3 + cIdx - 1]!).sections"
-              :live-value="getPieceMeta(grid[rIdx * 3 + cIdx - 1]!).liveValue"
+              :name="
+                getPieceMeta(
+                  grid[rIdx * 3 + cIdx - 1]!,
+                  (rIdx * 3 + cIdx - 1) as CellIndex,
+                ).name
+              "
+              :category="
+                getPieceMeta(
+                  grid[rIdx * 3 + cIdx - 1]!,
+                  (rIdx * 3 + cIdx - 1) as CellIndex,
+                ).category
+              "
+              :description="
+                getPieceMeta(
+                  grid[rIdx * 3 + cIdx - 1]!,
+                  (rIdx * 3 + cIdx - 1) as CellIndex,
+                ).description
+              "
+              :sections="
+                getPieceMeta(
+                  grid[rIdx * 3 + cIdx - 1]!,
+                  (rIdx * 3 + cIdx - 1) as CellIndex,
+                ).sections
+              "
+              :live-value="
+                getPieceMeta(
+                  grid[rIdx * 3 + cIdx - 1]!,
+                  (rIdx * 3 + cIdx - 1) as CellIndex,
+                ).liveValue
+              "
               :growth-badges="getPieceGrowthBadges(grid[rIdx * 3 + cIdx - 1]!)"
               :volatile="grid[rIdx * 3 + cIdx - 1]!.isVolatile"
               :size="compact ? 'sm' : 'lg'"
@@ -1172,8 +1271,10 @@ onBeforeUnmount(() => {
                 <!-- V6 Obsidian Hourglass Charge Indicator (hidden once spent) -->
                 <span
                   v-if="
-                    (grid[rIdx * 3 + cIdx - 1]!.tempMaterial ??
-                      grid[rIdx * 3 + cIdx - 1]!.material) === 'obsidian' &&
+                    ((grid[rIdx * 3 + cIdx - 1]!.tempMaterial ??
+                      grid[rIdx * 3 + cIdx - 1]!.material) === 'obsidian' ||
+                      getMirroredMat((rIdx * 3 + cIdx - 1) as CellIndex) ===
+                        'obsidian') &&
                     !grid[rIdx * 3 + cIdx - 1]!.obsidianSurviveUsed
                   "
                   class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
@@ -1208,8 +1309,8 @@ onBeforeUnmount(() => {
               <template #overlay>
                 <span
                   v-if="
-                    (ex.piece.tempMaterial ?? ex.piece.material) === 'obsidian' &&
-                    !ex.piece.obsidianSurviveUsed
+                    (ex.piece.tempMaterial ?? ex.piece.material) ===
+                      'obsidian' && !ex.piece.obsidianSurviveUsed
                   "
                   class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
                 >
