@@ -61,7 +61,7 @@ export type VolatileId =
 export type ActionActor = 'player' | 'enemy'
 export type GridKeyLayout = 'default' | 'numpad' | 'magic_square' | 'chaotic'
 
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'cursed'
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'mythic' | 'cursed'
 
 export type JsonPrimitive = string | number | boolean | null
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue }
@@ -250,6 +250,29 @@ export type SetPieceShape =
   | 'checker_square'
   | 'reuleaux_triangle'
 
+export interface ScoredLineSnapshot {
+  lineId: LineId | null
+  cells: CellIndex[]
+  pieceMaterials: (MaterialId | null)[]
+  allHaveMaterial: boolean
+  allHaveEngraving: boolean
+  pieceCount: number
+  allVolatile: boolean
+  allPlain: boolean
+  engravedAmberCount: number
+  allResonantOnAmplifying: boolean
+  goldOnMintWithFortuneFocal: boolean
+  allThreeTilesWatchedByVanguard: boolean
+  engravingTriggersCount: number
+  chargeAtStart: number
+  chargeAtEnd: number
+  upgradedInHandCount: number
+  finishingMaterial: MaterialId | null
+  handMaterials: (MaterialId | null)[]
+  nonEmptyHandCount: number
+  radiantLv3BeaconTriggers: number
+}
+
 export interface CombatState {
   setId: SetId
   round: number
@@ -264,8 +287,11 @@ export interface CombatState {
   playerMaxHp: number
   aegisStacks: number
   smokeActive: boolean
-  misdirectionActive: boolean
-  misdirectionUsedLastTurn: boolean
+  misdirectionStacks: number
+  /** @deprecated Migrated to misdirectionStacks on load. */
+  misdirectionActive?: boolean
+  /** @deprecated No longer restricts back-to-back Misdirection. */
+  misdirectionUsedLastTurn?: boolean
   enemyScoredLastTurn: boolean
   enemyHp: number
   enemyMaxHp: number
@@ -274,7 +300,7 @@ export interface CombatState {
   enemyGauge: number
   queuedPlayerTurns: number
   playerSpeedSurgeRemaining: number
-  instantAdvanceUsedThisSession: boolean
+  instantAdvancesUsedThisSession: number
   extraTurnsFromAdvanceThisSession: number
   playerBaseSpeed: number
   playerBonusSpeedThisRound: number
@@ -307,7 +333,6 @@ export interface CombatState {
   wipeBasePlayerOverride: number | null
   wipeBossPctOverride: number | null
   fatigueActive: boolean
-  weightedCoinPity: number
   lastScoredLineId: string | null
   lastPlacedCell: CellIndex | null
   lastPlacedBy: 'player' | 'enemy' | null
@@ -328,6 +353,32 @@ export interface CombatState {
   guaranteedRareShopSlot: boolean
   bestSingleHit: number
   lastLine: LastLineBreakdown | null
+  usedOnlyPlainPiecesThisFight?: boolean
+  usedOnlyVolatilesThisFight?: boolean
+  obsidianSurvivesThisCombat?: number
+  damageBlockedThisCombat?: number
+  goldCoinsEarnedThisCombat?: number
+  fullChargeReachedThisCombat?: number
+  friendlyRollsPassedThisCombat?: number
+  friendlyRollsFailedThisCombat?: number
+  friendlyRollsPassedAccounted?: number
+  friendlyRollsFailedAccounted?: number
+  discardsUsedThisRound?: number
+  volatilesPlayedThisTurn?: number
+  tricksPlayedThisTurn?: number
+  retriggersThisSession?: number
+  coinsEarnedThisRound?: number
+  paperLanternBurnedThisSession?: boolean
+  copperOutOfLineTileTriggered?: boolean
+  copperChainTilesThisScore?: number
+  conveyorToConveyorTriggered?: boolean
+  fossilizedNineAmberTriggered?: boolean
+  liveWireTriggered?: boolean
+  machGridTriggered?: boolean
+  maxChargeHeldThisCombat?: number
+  maxRadiantLv3TriggersInSession?: number
+  defeatedDuringAiTurn?: boolean
+  lineSnapshotsThisAction?: ScoredLineSnapshot[]
 }
 
 export interface ShopItemOffer {
@@ -395,6 +446,9 @@ export interface ShopState {
   pendingBeaconTag: BeaconTag | null
   pendingBeaconOfferUid?: string | null
   pendingBeaconPrice?: number | null
+  consecutiveRerolls?: number
+  spentThisVisit?: number
+  seenPackCharmIds?: string[]
 }
 
 export interface RoundClearSummary {
@@ -452,6 +506,15 @@ export interface RunState {
   solarDialLineId?: string | null
   solarDialTurns?: number
   victoryRecorded?: boolean
+  tookHpDamageThisRun?: boolean
+  maxCharmsHeldThisRun?: number
+  tilesInstalledThisRun?: boolean
+  enemyPiecesDestroyedUnscoredThisRun?: number
+  piecesDestroyedOrVanishedThisRun?: number
+  engravingImbuesThisRun?: number
+  scoredStandardLinesThisRun?: LineId[]
+  focalTypesTriggeredThisRun?: FocalCategory[]
+  friendlyRollsPassedThisRun?: number
   combat: CombatState | null
   shop: ShopState | null
   lastRoundClear: RoundClearSummary | null
@@ -528,6 +591,8 @@ export interface ScoreLogNode {
   sideEffects?: string[]
   snapshotBase?: number
   snapshotMult?: number
+  balancedFromBase?: number
+  balancedFromMult?: number
   totalDamage?: number
   defaultExpanded?: boolean
   children?: ScoreLogNode[]

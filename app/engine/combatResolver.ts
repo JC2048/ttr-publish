@@ -388,8 +388,7 @@ export function initCombat(run: RunState): EngineActionResult {
     playerMaxHp: run.playerMaxHp,
     aegisStacks: 0,
     smokeActive: false,
-    misdirectionActive: false,
-    misdirectionUsedLastTurn: false,
+    misdirectionStacks: 0,
     enemyScoredLastTurn: false,
     enemyHp: enemyMaxHp,
     enemyMaxHp,
@@ -398,7 +397,7 @@ export function initCombat(run: RunState): EngineActionResult {
     enemyGauge: 0,
     queuedPlayerTurns: 0,
     playerSpeedSurgeRemaining: 0,
-    instantAdvanceUsedThisSession: false,
+    instantAdvancesUsedThisSession: 0,
     extraTurnsFromAdvanceThisSession: 0,
     playerBaseSpeed: config.playerBaseSpeed,
     playerBonusSpeedThisRound: 0,
@@ -429,7 +428,6 @@ export function initCombat(run: RunState): EngineActionResult {
     wipeBasePlayerOverride: bossDef?.wipeBasePlayerOverride ?? null,
     wipeBossPctOverride: bossDef?.wipeBossPctOverride ?? null,
     fatigueActive: false,
-    weightedCoinPity: 0,
     lastScoredLineId: null,
     lastPlacedCell: null,
     lastPlacedBy: null,
@@ -449,7 +447,33 @@ export function initCombat(run: RunState): EngineActionResult {
     pendingHomingMaterial: null,
     guaranteedRareShopSlot: false,
     bestSingleHit: 0,
-    lastLine: null
+    lastLine: null,
+    usedOnlyPlainPiecesThisFight: true,
+    usedOnlyVolatilesThisFight: true,
+    obsidianSurvivesThisCombat: 0,
+    damageBlockedThisCombat: 0,
+    goldCoinsEarnedThisCombat: 0,
+    fullChargeReachedThisCombat: 0,
+    friendlyRollsPassedThisCombat: 0,
+    friendlyRollsFailedThisCombat: 0,
+    friendlyRollsPassedAccounted: 0,
+    friendlyRollsFailedAccounted: 0,
+    discardsUsedThisRound: 0,
+    volatilesPlayedThisTurn: 0,
+    tricksPlayedThisTurn: 0,
+    retriggersThisSession: 0,
+    coinsEarnedThisRound: 0,
+    paperLanternBurnedThisSession: false,
+    copperOutOfLineTileTriggered: false,
+    copperChainTilesThisScore: 0,
+    conveyorToConveyorTriggered: false,
+    fossilizedNineAmberTriggered: false,
+    liveWireTriggered: false,
+    machGridTriggered: false,
+    maxChargeHeldThisCombat: 0,
+    maxRadiantLv3TriggersInSession: 0,
+    defeatedDuringAiTurn: false,
+    lineSnapshotsThisAction: []
   }
 
   run.combat = state
@@ -547,7 +571,7 @@ function dispatchNextActor(run: RunState, state: CombatState, events: GameEvent[
   }
 
   const { playerSpeed, enemySpeed } = getEffectiveSpeeds(state, config.globalEnemySlowCap)
-  const step = advanceToNextActor(
+  let step = advanceToNextActor(
     state.playerGauge,
     state.enemyGauge,
     playerSpeed,
@@ -556,6 +580,23 @@ function dispatchNextActor(run: RunState, state: CombatState, events: GameEvent[
     state.playerSpeedSurgeRemaining,
     config.actionAdvanceSurgeMult
   )
+
+  while (step.actor === 'enemy' && (state.misdirectionStacks ?? 0) > 0) {
+    state.misdirectionStacks -= 1
+    state.playerGauge = step.nextPlayerGauge
+    state.enemyGauge = step.nextEnemyGauge
+    state.playerSpeedSurgeRemaining = step.nextPlayerSpeedSurgeRemaining
+    events.push({ type: 'TRIGGER_BADGE', source: 'Misdirection', label: 'Enemy Turn Skipped', tone: 'count' })
+    step = advanceToNextActor(
+      state.playerGauge,
+      state.enemyGauge,
+      playerSpeed,
+      enemySpeed,
+      config.actionGaugeGoal,
+      state.playerSpeedSurgeRemaining,
+      config.actionAdvanceSurgeMult
+    )
+  }
 
   state.playerGauge = step.nextPlayerGauge
   state.enemyGauge = step.nextEnemyGauge
@@ -610,6 +651,7 @@ function applyPlayerDamage(
   }
   if (opts.isWipe && state.smokeActive) {
     state.smokeActive = false
+    state.damageBlockedThisCombat = (state.damageBlockedThisCombat ?? 0) + dmg
     events.push({ type: 'PLAYER_DAMAGED', amount: 0, remainingHp: state.playerHp, source: `${source} (Smoke & Mirrors)`, blockedByAegis: true })
     return 0
   }
@@ -643,6 +685,10 @@ function applyPlayerDamage(
     const absorb = opts.aegisAbsorb ?? Infinity
     const cap = opts.aegisCap ?? 0
     const finalDmg = Math.min(cap, Math.max(0, dmg - absorb))
+    const aegisBlocked = Math.max(0, dmg - finalDmg)
+    if (aegisBlocked > 0) {
+      state.damageBlockedThisCombat = (state.damageBlockedThisCombat ?? 0) + aegisBlocked
+    }
     if (finalDmg > 0) {
       dmg = finalDmg
       // Apply Grounding Rod below before deducting HP
@@ -663,6 +709,7 @@ function applyPlayerDamage(
       }
       if (dmg > 0) {
         state.playerHp = Math.max(0, state.playerHp - dmg)
+        run.tookHpDamageThisRun = true
         events.push({ type: 'PLAYER_DAMAGED', amount: dmg, remainingHp: state.playerHp, source: `${source} (Aegis cap ${cap})`, blockedByAegis: true })
         notifyDamaged(dmg)
         return dmg
@@ -692,10 +739,36 @@ function applyPlayerDamage(
 
   if (dmg > 0) {
     state.playerHp = Math.max(0, state.playerHp - dmg)
+    run.tookHpDamageThisRun = true
     events.push({ type: 'PLAYER_DAMAGED', amount: dmg, remainingHp: state.playerHp, source })
     notifyDamaged(dmg)
   }
   return dmg
+}
+
+function notifyPlayerPieceRemovedFromBoard(state: CombatState, events: GameEvent[]): void {
+  for (const charm of state.charms) {
+    if (charm.defId !== 'ossuary' || !isCharmActive(state, charm.uid)) continue
+    let removed = Number(charm.runtime.piecesRemoved ?? 0) + 1
+    let bonusMultX = Number(charm.runtime.bonusMultX ?? 1)
+    let grew = false
+    while (removed >= 6) {
+      removed -= 6
+      bonusMultX = Number((bonusMultX + 0.1).toFixed(2))
+      grew = true
+      events.push({
+        type: 'TRIGGER_BADGE',
+        source: 'Ossuary',
+        label: 'Ossuary +×0.1',
+        value: 0.1,
+        tone: 'mult'
+      })
+    }
+    charm.runtime.piecesRemoved = removed
+    if (grew) {
+      charm.runtime.bonusMultX = bonusMultX
+    }
+  }
 }
 
 export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): EngineActionResult {
@@ -749,6 +822,9 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
   state.chronophageStacks = 0
 
   // Clear all pieces (including X*; excluding Obsidian 1-wipe survival)
+  if (state.grid.every(p => p !== null && p.owner === 'player' && getEffectiveMaterial(p) === 'amber')) {
+    state.fossilizedNineAmberTriggered = true
+  }
   const baseCtx = makeBaseCtx(run, state, events)
   for (let i = 0; i < 9; i++) {
     const cell = i as CellIndex
@@ -760,6 +836,7 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
       const mirrorMatDef = getPieceUpgrade(getMirroredMaterialForCell(state, cell) ?? undefined)
       if ((matDef?.survivesFirstClearOrWipe || mirrorMatDef?.survivesFirstClearOrWipe) && !piece.obsidianSurviveUsed) {
         piece.obsidianSurviveUsed = true
+        state.obsidianSurvivesThisCombat = (state.obsidianSurvivesThisCombat ?? 0) + 1
         events.push({ type: 'TRIGGER_BADGE', source: 'Obsidian', label: 'Survived Wipe', cell, tone: 'count' })
         continue
       }
@@ -784,6 +861,8 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
           piece.tempMaterial = undefined
           piece.obsidianSurviveUsed = false
           state.discardPile.push(piece)
+        } else {
+          run.piecesDestroyedOrVanishedThisRun = (run.piecesDestroyedOrVanishedThisRun ?? 0) + 1
         }
       }
     } else {
@@ -791,6 +870,9 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
       notifyEnemyRemovedUnscored(run, state, config, events)
     }
 
+    if (piece.owner === 'player') {
+      notifyPlayerPieceRemovedFromBoard(state, events)
+    }
     state.grid[cell] = null
     events.push({ type: 'PIECE_CLEARED', cell, pieceUid: piece.uid, reason: 'wipe' })
   }
@@ -804,7 +886,8 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
     if (!beacon) continue
     const bDef = getBeaconDef(beacon.defId)
     if (!bDef?.onBoardWipe) continue
-    const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+    const astrolabeBonus = hasActiveCharm(state, 'astrolabe') ? 1 : 0
+  const effLvl = getEffectiveBeaconLevel(beacon, bDef, false, astrolabeBonus)
     const beforeEvents = events.length
     bDef.onBoardWipe({ ...baseCtx, wipeNumber, playerDamageTaken: actualPlayerDmg }, lineId, beacon, effLvl)
     if (events.length > beforeEvents) {
@@ -836,31 +919,17 @@ export function resolveBoardWipe(run: RunState, placedBy: 'player' | 'enemy'): E
     return { ok: true, events }
   }
   if (state.enemyHp <= 0) {
+    if (placedBy === 'enemy') state.defeatedDuringAiTurn = true
     finishCombatVictory(run, state, events, 'Boss defeated by Board Wipe')
     return { ok: true, events }
   }
 
-  // Advance Action Gauge to determine next actor (respecting Misdirection bonus turn)
-  if (placedBy === 'player' && state.misdirectionActive) {
-    state.misdirectionActive = false
-    state.misdirectionUsedLastTurn = true
-    state.subPhase = 'PLAYER_INPUT'
-    state.consecutivePlayerActions += 1
-    events.push({
-      type: 'GAUGE_ADVANCED',
-      playerGauge: state.playerGauge,
-      enemyGauge: state.enemyGauge,
-      nextActor: 'player',
-      nextQueue: predictNextActors(state, 3, config.actionGaugeGoal)
-    })
-    events.push({ type: 'TURN_CHANGED', turn: state.turn, next: 'player' })
-  } else {
-    if (placedBy === 'enemy') {
-      state.turn += 1
-      checkFatigue(state, run, events)
-    }
-    dispatchNextActor(run, state, events)
+  // Advance Action Gauge to determine next actor
+  if (placedBy === 'enemy') {
+    state.turn += 1
+    checkFatigue(state, run, events)
   }
+  dispatchNextActor(run, state, events)
 
   return { ok: true, events }
 }
@@ -896,6 +965,7 @@ export function placePlayerPiece(
     piece = state.hand[handSlotIdx] ?? undefined
     if (!piece) return { ok: false, error: 'Missing piece', events: [] }
     state.hand[handSlotIdx] = null
+    state.usedOnlyVolatilesThisFight = false
   } else {
     const pieceIdx = state.volatileTray.findIndex(p => p.uid === pieceUid)
     if (pieceIdx < 0) {
@@ -904,6 +974,7 @@ export function placePlayerPiece(
     ;[piece] = state.volatileTray.splice(pieceIdx, 1)
     if (!piece) return { ok: false, error: 'Missing piece', events: [] }
     run.volatilesConsumed += 1
+    state.volatilesPlayedThisTurn = (state.volatilesPlayedThisTurn ?? 0) + 1
   }
   run.piecesPlaced += 1
 
@@ -951,11 +1022,14 @@ export function placePlayerPiece(
   if (finalCell >= 0) {
     state.lastPlacedCell = finalCell as CellIndex
   }
+  if (state.grid.every(p => p !== null && p.owner === 'player' && getEffectiveMaterial(p) === 'amber')) {
+    state.fossilizedNineAmberTriggered = true
+  }
   const placedCellFinal = (finalCell >= 0 ? finalCell : targetCell) as CellIndex
   const finalPlacedCtx = { ...placedCtx, cell: placedCellFinal }
 
   // Reset per-turn advance flags when not in a scoring session
-  state.instantAdvanceUsedThisSession = false
+  state.instantAdvancesUsedThisSession = 0
   state.extraTurnsFromAdvanceThisSession = 0
 
   // V8 Placement Beacon hooks (charge-gaining beacons first, e.g. Static Lantern before Anvil/Chrono)
@@ -969,7 +1043,8 @@ export function placePlayerPiece(
       if (!beacon) continue
       const bDef = getBeaconDef(beacon.defId)
       if (!bDef?.onPiecePlaced) continue
-      const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+      const astrolabeBonus = hasActiveCharm(state, 'astrolabe') ? 1 : 0
+  const effLvl = getEffectiveBeaconLevel(beacon, bDef, false, astrolabeBonus)
       const beforeEvents = events.length
       bDef.onPiecePlaced(finalPlacedCtx, lineId, beacon, effLvl)
       if (events.length > beforeEvents) {
@@ -990,9 +1065,6 @@ export function placePlayerPiece(
   }
   const skipsTurn = Boolean(getPieceUpgrade(piece.volatileTrait)?.skipsTurnConsumption)
   const triggersShatter = Boolean(getPieceUpgrade(piece.volatileTrait)?.triggersShatterLineOnPlace)
-
-  // Reset misdirectionUsedLastTurn for this turn cycle
-  state.misdirectionUsedLastTurn = false
 
   // Helper to fire onTurnElapsed across active Charms (e.g., Solar Dial)
   const fireTurnElapsed = (actor: 'player' | 'enemy') => {
@@ -1034,6 +1106,7 @@ export function placePlayerPiece(
         const mirrorMatDef = getPieceUpgrade(getMirroredMaterialForCell(state, cell) ?? undefined)
         if ((matDef?.survivesFirstClearOrWipe || mirrorMatDef?.survivesFirstClearOrWipe) && !p.obsidianSurviveUsed) {
           p.obsidianSurviveUsed = true
+          state.obsidianSurvivesThisCombat = (state.obsidianSurvivesThisCombat ?? 0) + 1
           events.push({ type: 'TRIGGER_BADGE', source: 'Obsidian', label: 'Survived Clear', cell, tone: 'count' })
           continue
         }
@@ -1042,6 +1115,9 @@ export function placePlayerPiece(
         notifyEnemyRemovedUnscored(run, state, config, events)
       }
       clearedRecords.push({ cell, piece: p })
+      if (p.owner === 'player') {
+        notifyPlayerPieceRemovedFromBoard(state, events)
+      }
       state.grid[cell] = null
       events.push({ type: 'PIECE_CLEARED', cell, pieceUid: p.uid, reason: 'score' })
     }
@@ -1129,6 +1205,8 @@ export function placePlayerPiece(
         clearedPiece.tempMaterial = undefined
         clearedPiece.obsidianSurviveUsed = false
         state.discardPile.push(clearedPiece)
+      } else {
+        run.piecesDestroyedOrVanishedThisRun = (run.piecesDestroyedOrVanishedThisRun ?? 0) + 1
       }
     }
 
@@ -1149,7 +1227,12 @@ export function placePlayerPiece(
         if (beacon) {
           const bDef = getBeaconDef(beacon.defId)
           if (bDef?.onPostClear) {
-            const effLvl = getEffectiveBeaconLevel(beacon, bDef, state.crowningActiveThisSession)
+            const effLvl = getEffectiveBeaconLevel(
+              beacon,
+              bDef,
+              state.crowningActiveThisSession,
+              hasActiveCharm(state, 'astrolabe') ? 1 : 0
+            )
             const beforeEvents = events.length
             bDef.onPostClear(lcCtx, line.beaconLineId, beacon, effLvl)
             if (events.length > beforeEvents) {
@@ -1201,6 +1284,8 @@ export function placePlayerPiece(
         p.tempMaterial = undefined
         p.obsidianSurviveUsed = false
         state.discardPile.push(p)
+      } else if (p.owner === 'player' && !p.isAnchor && !p.isVolatile && p.isVanishing) {
+        run.piecesDestroyedOrVanishedThisRun = (run.piecesDestroyedOrVanishedThisRun ?? 0) + 1
       } else if (p.owner === 'enemy') {
         notifyEnemyRemovedUnscored(run, state, config, events)
       }
@@ -1221,7 +1306,7 @@ export function placePlayerPiece(
     opts: { isShatter: boolean; includeEnemyOs: boolean; labelSuffix?: string }
   ): boolean => {
     state.gaugeAdvanceUsedThisScore = 0
-    state.instantAdvanceUsedThisSession = false
+    state.instantAdvancesUsedThisSession = 0
     state.extraTurnsFromAdvanceThisSession = 0
     state.focalTriggeredCellsThisSession = []
     state.focalBatteryUsedThisSession = false
@@ -1230,6 +1315,9 @@ export function placePlayerPiece(
     state.pillarPinUsedByUid = []
     state.sessionFocalCache = {}
     state.momentumFlareDoubledThisSession = false
+    state.retriggersThisSession = 0
+    state.paperLanternBurnedThisSession = false
+    state.copperChainTilesThisScore = 0
     state.scoringSessions += 1
     for (const lineId of LINE_ORDER) {
       const b = state.beacons[lineId]
@@ -1240,8 +1328,10 @@ export function placePlayerPiece(
 
     const snapshots = resolveCopySnapshots(state)
     const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
+    const hasTrifurca = hasActiveCharm(state, 'trifurca')
+    const effectiveLineCount = linesToScore.length + (hasTrifurca ? 3 : 0)
     let forkBonusAdd = 0
-    if (linesToScore.length > 1) {
+    if (effectiveLineCount > 1) {
       state.forksThisRound += 1
       for (let i = 0; i < state.charms.length; i++) {
         const c = state.charms[i]!
@@ -1255,9 +1345,12 @@ export function placePlayerPiece(
         }
       }
     }
+    const effectiveForkStep = hasTrifurca ? 0.75 : config.forkBonusStep
     const forkMult = bossDef?.suppressesForkBonus
       ? 1
-      : 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, linesToScore.length - 1)
+      : effectiveLineCount > 1
+        ? 1 + forkBonusAdd + effectiveForkStep * (effectiveLineCount - 1)
+        : 1
     events.push({
       type: 'LINE_DETECTED',
       lines: linesToScore,
@@ -1267,7 +1360,7 @@ export function placePlayerPiece(
 
     const scoredLines: CompletedLine[] = []
     const lineResults = []
-    if (linesToScore.length > 1) {
+    if (effectiveLineCount > 1) {
       run.forksTriggered += 1
     }
     const orderedCompletedLines = [...linesToScore].sort((a, b) => {
@@ -1276,6 +1369,7 @@ export function placePlayerPiece(
       return Number(bCharge) - Number(aCharge)
     })
     let activeSnapshots = snapshots
+    let sessionRadiantLv3Count = 0
     for (const line of orderedCompletedLines) {
       const prevCharmLen = state.charms.length
       const result = scoreCompletedLine({
@@ -1285,7 +1379,7 @@ export function placePlayerPiece(
         rngState: run.rngState,
         events,
         line,
-        lineCount: linesToScore.length,
+        lineCount: effectiveLineCount,
         snapshots: activeSnapshots
       })
       if (state.charms.length !== prevCharmLen) {
@@ -1295,6 +1389,17 @@ export function placePlayerPiece(
       lineResults.push(result)
       state.lastScoredLineId = line.id
       state.scoredLineCountsThisRound[line.id] = (state.scoredLineCountsThisRound[line.id] ?? 0) + 1
+      for (const cell of line.cells) {
+        const p = state.grid[cell]
+        if (p && p.owner === 'player' && !isPlainPiece(p)) {
+          state.usedOnlyPlainPiecesThisFight = false
+        }
+      }
+      const latestSnap = state.lineSnapshotsThisAction?.[state.lineSnapshotsThisAction.length - 1]
+      if (latestSnap) sessionRadiantLv3Count += latestSnap.radiantLv3BeaconTriggers
+    }
+    if (sessionRadiantLv3Count > (state.maxRadiantLv3TriggersInSession ?? 0)) {
+      state.maxRadiantLv3TriggersInSession = sessionRadiantLv3Count
     }
 
     const hadSelectedLine = state.solarDialLineId !== null
@@ -1335,7 +1440,7 @@ export function placePlayerPiece(
     const sessionCtxBase: Omit<ScoreSessionCtx, 'isPrismCopy' | 'actorUid'> = {
       ...makeBaseCtx(run, state, events),
       lines: scoredLines,
-      lineCount: linesToScore.length,
+      lineCount: effectiveLineCount,
       scoredCells,
       engravingTriggersCount: totalEngravingTriggers,
       addBase: (amt) => { sessionBaseAdd += amt },
@@ -1391,7 +1496,7 @@ export function placePlayerPiece(
           {
             ...makeBaseCtx(run, state, events),
             line: primaryLine,
-            lineCount: linesToScore.length,
+            lineCount: effectiveLineCount,
             pieces: scoredCells.map(c => ({ cell: c, piece: state.grid[c]! })).filter(e => e.piece),
             addBase: () => {},
             addMult: () => {},
@@ -1426,11 +1531,11 @@ export function placePlayerPiece(
 
     // Assemble & commit recursive ScoreLogNode for this session
     const sessionChildren: ScoreLogNode[] = lineResults.map(r => r.logNode)
-    if (linesToScore.length > 1) {
+    if (effectiveLineCount > 1) {
       sessionChildren.push({
         id: `session-${state.scoringSessions}-fork`,
         category: 'fork',
-        label: `Fork Bonus (${linesToScore.length} lines)`,
+        label: `Fork Bonus (${effectiveLineCount} lines)`,
         mulMult: effectiveForkMult
       })
     }
@@ -1465,8 +1570,8 @@ export function placePlayerPiece(
     run.totalDamageDealt += combinedTotalDamage
     run.totalLinesScored += linesToScore.length
     state.bestSingleHit = Math.max(state.bestSingleHit, combinedTotalDamage)
-    if (linesToScore.length > 1) {
-      run.biggestFork = Math.max(run.biggestFork, combinedTotalDamage)
+    if (effectiveLineCount > 1) {
+      run.biggestFork = Math.max(run.biggestFork, effectiveLineCount)
     }
 
     state.lastLine = {
@@ -1598,24 +1703,9 @@ export function placePlayerPiece(
       return { ok: true, events }
     }
     fireTurnElapsed('player')
-    if (state.misdirectionActive) {
-      state.misdirectionActive = false
-      state.misdirectionUsedLastTurn = true
-      state.turn += 1
-      checkFatigue(state, run, events)
-      state.subPhase = 'PLAYER_INPUT'
-      state.consecutivePlayerActions += 1
-      events.push({
-        type: 'GAUGE_ADVANCED',
-        playerGauge: state.playerGauge,
-        enemyGauge: state.enemyGauge,
-        nextActor: 'player',
-        nextQueue: predictNextActors(state, 3, config.actionGaugeGoal)
-      })
-      events.push({ type: 'TURN_CHANGED', turn: state.turn, next: 'player' })
-    } else {
-      dispatchNextActor(run, state, events)
-    }
+    state.volatilesPlayedThisTurn = 0
+    state.tricksPlayedThisTurn = 0
+    dispatchNextActor(run, state, events)
     return { ok: true, events }
   }
 
@@ -1669,24 +1759,9 @@ export function placePlayerPiece(
     return { ok: true, events }
   }
   fireTurnElapsed('player')
-  if (state.misdirectionActive) {
-    state.misdirectionActive = false
-    state.misdirectionUsedLastTurn = true
-    state.turn += 1
-    checkFatigue(state, run, events)
-    state.subPhase = 'PLAYER_INPUT'
-    state.consecutivePlayerActions += 1
-    events.push({
-      type: 'GAUGE_ADVANCED',
-      playerGauge: state.playerGauge,
-      enemyGauge: state.enemyGauge,
-      nextActor: 'player',
-      nextQueue: predictNextActors(state, 3, config.actionGaugeGoal)
-    })
-    events.push({ type: 'TURN_CHANGED', turn: state.turn, next: 'player' })
-  } else {
-    dispatchNextActor(run, state, events)
-  }
+  state.volatilesPlayedThisTurn = 0
+  state.tricksPlayedThisTurn = 0
+  dispatchNextActor(run, state, events)
 
   return { ok: true, events }
 }
@@ -1761,6 +1836,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   }
 
   if (state.enemyHp <= 0) {
+    state.defeatedDuringAiTurn = true
     finishCombatVictory(run, state, events, 'Boss defeated by Counterplay Tile')
     return { ok: true, events }
   }
@@ -1777,7 +1853,8 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
       if (!STANDARD_LINES[lineId].includes(aiCell)) continue
       const bDef = getBeaconDef(beacon.defId)
       if (!bDef?.onEnemyPlaced) continue
-      const effLvl = getEffectiveBeaconLevel(beacon, bDef, false)
+      const astrolabeBonus = hasActiveCharm(state, 'astrolabe') ? 1 : 0
+  const effLvl = getEffectiveBeaconLevel(beacon, bDef, false, astrolabeBonus)
       const beforeEvents = events.length
       bDef.onEnemyPlaced(enemyCtx, lineId, beacon, effLvl)
       if (events.length > beforeEvents) {
@@ -1814,6 +1891,9 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
       for (const cell of line.cells) {
         const p = state.grid[cell]
         if (!p) continue
+        if (p.owner === 'player') {
+          notifyPlayerPieceRemovedFromBoard(state, events)
+        }
         state.grid[cell] = null
         events.push({ type: 'PIECE_CLEARED', cell, pieceUid: p.uid, reason: 'score' })
       }
@@ -1877,6 +1957,10 @@ export function useTrick(
 
   state.tricks.splice(idx, 1)
   run.tricksPlayed += 1
+  state.tricksPlayedThisTurn = (state.tricksPlayedThisTurn ?? 0) + 1
+  if (def.trickGroup === 'engraving_imbue') {
+    run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + 1
+  }
   events.push({ type: 'TRICK_USED', defId: def.id, name: def.name })
 
   // Auto-draw into any vacated Hand slots (e.g., Flash Paper destroying a Hand piece)
@@ -1913,6 +1997,7 @@ export function discardAllHand(run: RunState): EngineActionResult {
   const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const events: GameEvent[] = []
   state.discardsRemaining -= 1
+  state.discardsUsedThisRound = (state.discardsUsedThisRound ?? 0) + 1
 
   const discardedUids: string[] = []
   const discardedPieces: PieceInstance[] = []

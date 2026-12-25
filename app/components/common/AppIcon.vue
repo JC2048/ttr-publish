@@ -11,7 +11,9 @@ import type { GrowthBadgeSegment } from '~/composables/useGrowthBadges'
 import { isXMultBadge } from '~/composables/useGrowthBadges'
 import { ITEM_TAG_META, type DetailIconKind, type ItemTag } from '~/composables/useItemDisplay'
 import type { TooltipSection } from '~/composables/usePieceTooltip'
+import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { getSetDef } from '~/data/sets'
+import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
 import type { SetPieceShape, VisualToken } from '~/engine/types'
@@ -87,10 +89,14 @@ const effectiveKind = computed<AppIconKind>(() => {
 })
 
 const runStore = useRunStore()
+const playbackStore = usePlaybackStore()
+const interaction = useBoardInteraction()
 const rootRef = ref<HTMLElement | null>(null)
 const buttonRef = ref<HTMLElement | null>(null)
 const tooltipRef = ref<HTMLElement | null>(null)
 let scope: ReturnType<typeof createScope> | null = null
+
+const isGlobalDragging = interaction.isDraggingAny
 
 const tooltipVisible = ref(false)
 const isHovered = ref(false)
@@ -206,7 +212,7 @@ const itemBloomColor = computed(() => {
   return tailwindColorToCss(props.visual.bgClass, 'bg', 'var(--color-slate-300)')
 })
 
-const hoverBloomActive = computed(() => isHovered.value && !props.locked)
+const hoverBloomActive = computed(() => isHovered.value && !props.locked && !isGlobalDragging.value)
 
 const polygonFilterStyle = computed<Record<string, string>>(() => {
   if (props.selected) {
@@ -319,6 +325,7 @@ function updateTooltipPosition() {
 }
 
 async function onPointerEnter() {
+  if (isGlobalDragging.value) return
   isHovered.value = true
   if (props.suppressFloatingTooltip) return
   tooltipVisible.value = true
@@ -328,6 +335,13 @@ async function onPointerEnter() {
     updateTooltipPosition()
   }
 }
+
+watch(isGlobalDragging, (dragging) => {
+  if (dragging) {
+    isHovered.value = false
+    tooltipVisible.value = false
+  }
+})
 
 function onPointerLeave() {
   isHovered.value = false
@@ -344,7 +358,8 @@ function runPop() {
     y: [0, -14, 0],
     scale: [1, 1.18, 1],
     rotate: [0, -5, 4, 0],
-    ease: spring({ stiffness: 340, damping: 14 })
+    ease: spring({ stiffness: 340, damping: 14 }),
+    playbackRate: playbackStore.activeEventSpeedRate
   })
 }
 
@@ -391,10 +406,10 @@ onBeforeUnmount(() => {
           !isSvgSilhouette ? visual.bgClass : '',
           !isSvgSilhouette ? visual.borderClass : '',
           !isSvgSilhouette && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
-          !isSvgSilhouette && !selected && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
+          !isSvgSilhouette && !selected && shouldEnlarge && isHovered && !isGlobalDragging ? 'scale-[1.12]' : '',
           !isSvgSilhouette && hoverBloomActive ? 'brightness-110' : '',
-          isSvgSilhouette && shouldEnlarge && isHovered ? 'scale-[1.12]' : '',
-          isSvgSilhouette && selected && !(shouldEnlarge && isHovered) ? 'scale-105' : '',
+          isSvgSilhouette && shouldEnlarge && isHovered && !isGlobalDragging ? 'scale-[1.12]' : '',
+          isSvgSilhouette && selected && !(shouldEnlarge && isHovered && !isGlobalDragging) ? 'scale-105' : '',
           isShapePulseGlow ? 'ttr-shape-glow-pulse' : '',
           !isSvgSilhouette && activeGlow ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]' : '',
           !isSvgSilhouette && locked ? 'ring-1 ring-red-500/70' : ''

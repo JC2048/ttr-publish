@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { animate, createTimeline, utils } from 'animejs'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { formatMult, type ActionActor, type CellIndex, type GameEvent, type LastLineBreakdown, type LineId, type PieceInstance, type ScoreLogNode } from '~/engine/types'
 import { getPieceUpgrade } from '~/engine/factories'
 import { useSoundEffects } from '~/composables/useSoundEffects'
@@ -43,7 +43,8 @@ export interface TallyState {
   mult: number
   forkMult: number
   total: number
-  lastPunch: 'base' | 'mult' | 'total' | null
+  balanced: boolean
+  lastPunch: 'base' | 'mult' | 'balance' | 'total' | null
   punchSeq: number
 }
 
@@ -56,6 +57,7 @@ export interface ScoreReceiptItem {
 
 export interface PlaybackSnapshot {
   initialGrid?: (PieceInstance | null)[]
+  initialHand?: (PieceInstance | null)[]
   pieceLookup?: Record<string, PieceInstance>
   initialPlayerGauge?: number
   initialEnemyGauge?: number
@@ -82,6 +84,7 @@ export const usePlaybackStore = defineStore('playback', () => {
   /** V6 UX #2: True during AI-only placement animation so player can act immediately without waiting. */
   const allowEarlyInput = ref(false)
   const displayGrid = ref<(PieceInstance | null)[] | null>(null)
+  const displayHand = ref<(PieceInstance | null)[] | null>(null)
   const displayPlayerGauge = ref<number | null>(null)
   const displayEnemyGauge = ref<number | null>(null)
   const displayCoins = ref<number | null>(null)
@@ -124,6 +127,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     mult: 1,
     forkMult: 1,
     total: 0,
+    balanced: false,
     lastPunch: null,
     punchSeq: 0
   })
@@ -139,10 +143,22 @@ export const usePlaybackStore = defineStore('playback', () => {
   let lastPlacedCellRef: CellIndex | undefined
   let lastActiveTarget: TriggerTarget | null = null
 
-  function speedRate(): number {
-    if (metaStore.meta.playbackSpeed === '4x') return 4
-    if (metaStore.meta.playbackSpeed === '2x') return 2
-    return 1
+  const scoringSpeedRate = computed(() => metaStore.scoringSpeedRate)
+  const animationSpeedRate = computed(() => metaStore.animationSpeedRate)
+  const activeEventSpeedRate = ref(1)
+  const coinsPunchSpeedRate = ref(1)
+  let inScoringVisualContext = false
+
+  function getScoringRate(): number {
+    return metaStore.scoringSpeedRate
+  }
+
+  function getAnimationRate(): number {
+    return metaStore.animationSpeedRate
+  }
+
+  function getActiveRate(): number {
+    return inScoringVisualContext ? getScoringRate() : getAnimationRate()
   }
 
   function toneToClass(tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'): string {
@@ -161,11 +177,12 @@ export const usePlaybackStore = defineStore('playback', () => {
     cell: CellIndex | 'global',
     text: string,
     className: string,
-    extra?: { lineId?: LineId; charmIndex?: number }
+    extra?: { lineId?: LineId; charmIndex?: number },
+    rateOverride?: number
   ) {
     const id = nextId++
     floatingPopups.value.push({ id, cell, text, className, ...extra })
-    const ttl = Math.max(450, Math.round(1450 / speedRate()))
+    const ttl = Math.max(450, Math.round(1450 / (rateOverride ?? getActiveRate())))
     setTimeout(() => {
       floatingPopups.value = floatingPopups.value.filter(p => p.id !== id)
     }, ttl)
@@ -188,7 +205,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     const proxy = { value: displayedEnemyHp.value }
     animate(proxy, {
       value: clamped,
-      duration: Math.max(120, Math.round(480 / speedRate())),
+      duration: Math.max(120, Math.round(480 / getScoringRate())),
       ease: 'outQuart',
       modifier: utils.round(0),
       onUpdate: () => {
@@ -286,6 +303,7 @@ export const usePlaybackStore = defineStore('playback', () => {
 
   function resetDisplaysToLive() {
     displayGrid.value = null
+    displayHand.value = null
     displayPlayerGauge.value = null
     displayEnemyGauge.value = null
     displayCoins.value = null
@@ -297,6 +315,9 @@ export const usePlaybackStore = defineStore('playback', () => {
     activeBeaconNames = {}
     lastPlacedCellRef = undefined
     lastActiveTarget = null
+    inScoringVisualContext = false
+    activeEventSpeedRate.value = getAnimationRate()
+    coinsPunchSpeedRate.value = 1
   }
 
   function resetCombatVisuals() {
@@ -313,6 +334,7 @@ export const usePlaybackStore = defineStore('playback', () => {
       mult: 1,
       forkMult: 1,
       total: 0,
+      balanced: false,
       lastPunch: null,
       punchSeq: 0
     }
@@ -382,6 +404,14 @@ export const usePlaybackStore = defineStore('playback', () => {
 
       case 'PIECE_PLACED': {
         lastPlacedCellRef = ev.cell
+        if (displayHand.value) {
+          const handIdx = displayHand.value.findIndex(p => p?.uid === ev.pieceUid)
+          if (handIdx >= 0) {
+            const nextHand = displayHand.value.slice()
+            nextHand[handIdx] = null
+            displayHand.value = nextHand
+          }
+        }
         if (displayGrid.value) {
           const next = displayGrid.value.slice()
           const found = activePieceLookup[ev.pieceUid]
@@ -403,13 +433,34 @@ export const usePlaybackStore = defineStore('playback', () => {
         break
       }
 
+      case 'PIECE_DRAWN': {
+        if (displayHand.value) {
+          const targetSlot = (
+            ev.slotIndex !== undefined
+            && ev.slotIndex >= 0
+            && ev.slotIndex < displayHand.value.length
+          )
+            ? ev.slotIndex
+            : displayHand.value.findIndex(p => p === null)
+          if (targetSlot >= 0) {
+            const found = activePieceLookup[ev.pieceUid]
+            if (found) {
+              const next = displayHand.value.slice()
+              next[targetSlot] = { ...found }
+              displayHand.value = next
+            }
+          }
+        }
+        break
+      }
+
       case 'PIECE_CLEARED':
         if (displayGrid.value) {
           const cleared = displayGrid.value[ev.cell]
           if (cleared) {
             const id = nextId++
             exitingPieces.value.push({ id, cell: ev.cell, piece: { ...cleared } })
-            const ttl = Math.max(220, Math.round(420 / speedRate()))
+            const ttl = Math.max(220, Math.round(420 / getAnimationRate()))
             setTimeout(() => {
               exitingPieces.value = exitingPieces.value.filter(e => e.id !== id)
             }, ttl)
@@ -443,6 +494,7 @@ export const usePlaybackStore = defineStore('playback', () => {
           mult: ev.baseLineMult ?? 2,
           forkMult: ev.forkMult,
           total: 0,
+          balanced: false,
           lastPunch: null,
           punchSeq: tally.value.punchSeq + 1
         }
@@ -454,27 +506,32 @@ export const usePlaybackStore = defineStore('playback', () => {
       case 'SCORE_STEP': {
         scoreStepCounter += 1
         if (!instant) sfx.playScorePop(scoreStepCounter)
-        lastActiveTarget = {
-          kind: ev.targetKind,
-          cell: ev.cell,
-          lineId: ev.lineId,
-          charmIndex: ev.charmIndex
-        }
+        const isBalance = ev.source === 'Gleichgewicht'
+        lastActiveTarget = isBalance
+          ? { kind: 'line', lineId: ev.lineId }
+          : {
+              kind: ev.targetKind,
+              cell: ev.cell,
+              lineId: ev.lineId,
+              charmIndex: ev.charmIndex
+            }
         const isCrowning = ev.label === '[Crowning!]'
         const crowningColor = isCrowning ? (getPieceUpgrade('crowning')?.visual.iconColorClass ?? 'text-np-yamabuki') : ''
         const cls = isCrowning ? `${crowningColor} font-extrabold` : `${toneToClass(ev.tone)} font-extrabold`
-        const popupCell = ev.targetKind === 'beacon' && ev.popupCell !== undefined
-          ? ev.popupCell
-          : (ev.cell ?? 'global')
-        const popupText = ev.targetKind === 'beacon' && ev.popupCell !== undefined && ev.beaconName
-          ? `${ev.beaconName}: ${ev.label}`
-          : ev.label
-        pushPopup(
-          popupCell,
-          popupText,
-          cls,
-          { lineId: ev.lineId, charmIndex: ev.charmIndex }
-        )
+        if (!isBalance) {
+          const popupCell = ev.targetKind === 'beacon' && ev.popupCell !== undefined
+            ? ev.popupCell
+            : (ev.cell ?? 'global')
+          const popupText = ev.targetKind === 'beacon' && ev.popupCell !== undefined && ev.beaconName
+            ? `${ev.beaconName}: ${ev.label}`
+            : ev.label
+          pushPopup(
+            popupCell,
+            popupText,
+            cls,
+            { lineId: ev.lineId, charmIndex: ev.charmIndex }
+          )
+        }
         lastScoreReceipt.value.push({
           id: nextId++,
           source: ev.source,
@@ -488,7 +545,8 @@ export const usePlaybackStore = defineStore('playback', () => {
           mult: ev.currentMult,
           forkMult: tally.value.forkMult,
           total: nextTotal,
-          lastPunch: ev.tone === 'mult' ? 'mult' : 'base',
+          balanced: isBalance,
+          lastPunch: isBalance ? 'balance' : (ev.tone === 'mult' ? 'mult' : 'base'),
           punchSeq: tally.value.punchSeq + 1
         }
         break
@@ -501,6 +559,7 @@ export const usePlaybackStore = defineStore('playback', () => {
           mult: ev.mult,
           forkMult: ev.forkMult,
           total: ev.totalDamage,
+          balanced: tally.value.balanced,
           lastPunch: 'total',
           punchSeq: tally.value.punchSeq + 1
         }
@@ -601,6 +660,7 @@ export const usePlaybackStore = defineStore('playback', () => {
 
       case 'COINS_CHANGED': {
         displayCoins.value = ev.total
+        coinsPunchSpeedRate.value = isPlaying.value ? getActiveRate() : 1
         coinsPunchSeq.value += 1
         const amountText = ev.delta >= 0 ? `+$${ev.delta}` : `-$${Math.abs(ev.delta)}`
         const tgt = resolveTriggerTarget(ev)
@@ -756,6 +816,9 @@ export const usePlaybackStore = defineStore('playback', () => {
       skipCurrentPlayback()
     }
 
+    isPlaying.value = true
+    allowEarlyInput.value = Boolean(opts?.allowEarlyInput)
+
     activePieceLookup = snapshot?.pieceLookup ? { ...snapshot.pieceLookup } : {}
     activeCharmNames = snapshot?.charmNames ? { ...snapshot.charmNames } : {}
     activeBeaconNames = snapshot?.beaconNames ? { ...snapshot.beaconNames } : {}
@@ -769,16 +832,24 @@ export const usePlaybackStore = defineStore('playback', () => {
       displayGrid.value = null
     }
 
+    if (snapshot?.initialHand) {
+      displayHand.value = snapshot.initialHand.map(p => (p ? { ...p } : null))
+      for (const p of displayHand.value) {
+        if (p) activePieceLookup[p.uid] = p
+      }
+    } else {
+      displayHand.value = null
+    }
+
     displayPlayerGauge.value = snapshot?.initialPlayerGauge ?? null
     displayEnemyGauge.value = snapshot?.initialEnemyGauge ?? null
     displayCoins.value = snapshot?.initialCoins ?? null
     displayPlayerHp.value = snapshot?.initialPlayerHp ?? null
     displayAegis.value = snapshot?.initialAegis ?? null
     displayVolatileCount.value = snapshot?.initialVolatileCount ?? null
-
-    isPlaying.value = true
-    allowEarlyInput.value = Boolean(opts?.allowEarlyInput)
-    const rate = speedRate()
+    inScoringVisualContext = false
+    activeEventSpeedRate.value = getAnimationRate()
+    coinsPunchSpeedRate.value = 1
     // 2-beat cadence: Triggerer Jumps (260ms) -> Corresponding Change Occurs -> Hold before next!
     const jumpLeadMs = 260
     const scoreHoldMs = 540
@@ -799,11 +870,15 @@ export const usePlaybackStore = defineStore('playback', () => {
 
       const tl = createTimeline({
         autoplay: true,
-        playbackRate: rate,
+        playbackRate: 1,
         onComplete: finish
       })
 
       let cursorMs = 0
+      let inScoringSession = false
+      const scaleStep = (baseMs: number, useScoring: boolean) =>
+        Math.round(baseMs / (useScoring ? getScoringRate() : getAnimationRate()))
+
       for (const ev of events) {
         const isTriggerBadgeDuplicate =
           ev.type === 'TRIGGER_BADGE'
@@ -811,24 +886,50 @@ export const usePlaybackStore = defineStore('playback', () => {
           && (ev.label.includes('Base') || ev.label.includes('Mult') || ev.label.includes('Dmg') || ev.label === 'Echo!' || ev.label === 'Resonate!' || ev.label === 'Amplify!' || ev.label === '[Crowning!]')
         if (isTriggerBadgeDuplicate) continue
 
+        if (ev.type === 'LINE_DETECTED') {
+          inScoringSession = true
+        } else if (
+          ev.type === 'PIECE_PLACED'
+          || ev.type === 'PIECE_DRAWN'
+          || ev.type === 'PIECE_CLEARED'
+          || ev.type === 'PIECE_SHATTERED'
+          || ev.type === 'BOARD_WIPED'
+          || ev.type === 'GAUGE_ADVANCED'
+          || ev.type === 'TURN_CHANGED'
+          || ev.type === 'ROUND_ENDED'
+        ) {
+          inScoringSession = false
+        }
+
+        const stepUsesScoring =
+          inScoringSession
+          || ev.type === 'SCORE_STEP'
+          || ev.type === 'LINE_SCORED'
+          || ev.type === 'ENEMY_DAMAGED'
+        const stepRate = stepUsesScoring ? getScoringRate() : getAnimationRate()
+
         if (needsJumpBeat(ev)) {
           // Beat 1: Triggerer Jumps
           const tone = 'tone' in ev ? ev.tone : (ev.type === 'COINS_CHANGED' ? 'coins' : ev.type === 'PLAYER_HEALED' ? 'hp' : 'count')
           const label = 'label' in ev ? ev.label : ''
           tl.call(() => {
             try {
+              inScoringVisualContext = stepUsesScoring
+              activeEventSpeedRate.value = stepRate
               const target = resolveTriggerTarget(ev)
               jumpTriggerer(target, label, tone)
             } catch (err) {
               console.error('Jump beat error:', ev.type, err)
             }
           }, cursorMs)
-          cursorMs += jumpLeadMs
+          cursorMs += scaleStep(jumpLeadMs, stepUsesScoring)
         }
 
         // Beat 2: Corresponding Change Occurs
         tl.call(() => {
           try {
+            inScoringVisualContext = stepUsesScoring
+            activeEventSpeedRate.value = stepRate
             applyEventVisual(ev, false)
           } catch (err) {
             console.error('Playback event error:', ev.type, err)
@@ -836,34 +937,42 @@ export const usePlaybackStore = defineStore('playback', () => {
         }, cursorMs)
 
         if (ev.type === 'LINE_SCORED') {
-          cursorMs += 1000
+          cursorMs += scaleStep(1000, stepUsesScoring)
         } else if (ev.type === 'SCORE_STEP') {
-          cursorMs += scoreHoldMs
+          cursorMs += scaleStep(ev.source === 'Gleichgewicht' ? 900 : scoreHoldMs, stepUsesScoring)
         } else if (ev.type === 'GAUGE_MODIFIED' || ev.type === 'COINS_CHANGED' || ev.type === 'PIECE_MUTATED' || ev.type === 'PIECE_MOVED') {
-          cursorMs += 520
+          cursorMs += scaleStep(520, stepUsesScoring)
         } else if (ev.type === 'TRIGGER_BADGE') {
-          cursorMs += 460
+          cursorMs += scaleStep(460, stepUsesScoring)
         } else if (ev.type === 'PLAYER_HEALED' || ev.type === 'AEGIS_GAINED' || ev.type === 'VOLATILE_GAINED' || ev.type === 'VOLATILE_FIZZLED') {
-          cursorMs += 460
+          cursorMs += scaleStep(460, stepUsesScoring)
         } else if (ev.type === 'BOARD_WIPED') {
-          cursorMs += 900
+          cursorMs += scaleStep(900, false)
         } else if (ev.type === 'ENEMY_DAMAGED') {
-          cursorMs += 760
+          cursorMs += scaleStep(760, true)
         } else if (ev.type === 'COMBAT_STARTED') {
-          cursorMs += 100
+          cursorMs += scaleStep(100, false)
         } else if (ev.type === 'PIECE_PLACED') {
-          cursorMs += 360
+          cursorMs += scaleStep(360, false)
+        } else if (ev.type === 'PIECE_DRAWN') {
+          if (displayHand.value) {
+            cursorMs += scaleStep(240, false)
+          }
         } else if (ev.type === 'PIECE_CLEARED') {
-          cursorMs += 200
+          cursorMs += scaleStep(200, false)
         } else if (ev.type === 'PIECE_SHATTERED') {
-          cursorMs += 460
-        } else if (ev.type !== 'PIECE_DRAWN' && ev.type !== 'TURN_CHANGED' && ev.type !== 'GAUGE_ADVANCED') {
-          cursorMs += 360
+          cursorMs += scaleStep(460, false)
+        } else if (ev.type !== 'TURN_CHANGED' && ev.type !== 'GAUGE_ADVANCED') {
+          cursorMs += scaleStep(360, stepUsesScoring)
+        }
+
+        if (ev.type === 'SCORE_LOG_COMMITTED') {
+          inScoringSession = false
         }
       }
 
       // Hold slightly after last event (especially winning hits) before closing playback / showing summary
-      tl.add({ _: 0 }, { _: 1, duration: 240 }, cursorMs)
+      tl.add({ _: 0 }, { _: 1, duration: scaleStep(240, false) }, cursorMs)
       currentTimeline = tl
     })
   }
@@ -872,6 +981,11 @@ export const usePlaybackStore = defineStore('playback', () => {
     isPlaying,
     allowEarlyInput,
     displayGrid,
+    displayHand,
+    scoringSpeedRate,
+    animationSpeedRate,
+    activeEventSpeedRate,
+    coinsPunchSpeedRate,
     displayPlayerGauge,
     displayEnemyGauge,
     displayCoins,

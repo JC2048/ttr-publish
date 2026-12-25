@@ -147,6 +147,15 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
     solarDialLineId: null,
     solarDialTurns: 0,
     victoryRecorded: false,
+    tookHpDamageThisRun: false,
+    maxCharmsHeldThisRun: setDef.startingCharms?.length ?? 0,
+    tilesInstalledThisRun: Boolean(setId === 'mosaic' || (setDef.startingTiles && setDef.startingTiles.length > 0)),
+    enemyPiecesDestroyedUnscoredThisRun: 0,
+    piecesDestroyedOrVanishedThisRun: 0,
+    engravingImbuesThisRun: 0,
+    scoredStandardLinesThisRun: [],
+    focalTypesTriggeredThisRun: [],
+    friendlyRollsPassedThisRun: 0,
     combat: null,
     shop: null,
     lastRoundClear: null
@@ -213,6 +222,9 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
     }
   }
 
+  if (run.charms.length > (run.maxCharmsHeldThisRun ?? 0)) {
+    run.maxCharmsHeldThisRun = run.charms.length
+  }
   run.chaoticGridKeyMap = shuffleInPlace([1, 2, 3, 4, 5, 6, 7, 8, 9], run.rngState)
   ensureBossScheduleForRound(run, 1)
   return run

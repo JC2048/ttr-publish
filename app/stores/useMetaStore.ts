@@ -1,6 +1,14 @@
 import { defineStore } from 'pinia'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useStorage } from '@vueuse/core'
+import {
+  ACHIEVEMENTS,
+  ACHIEVEMENT_STAT_KEYS,
+  MYTHIC_PRESTIGE_REQUIREMENT,
+  getUnlockAchievementForBeacon,
+  getUnlockAchievementForCharm,
+  type AchievementStatKey
+} from '~/data/achievements'
 import { BEACONS } from '~/data/beacons'
 import { BOSS_RULES } from '~/data/bosses'
 import { CHARMS } from '~/data/charms'
@@ -10,11 +18,17 @@ import { SET_ORDER } from '~/data/sets'
 import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
-import { syncDevCheats } from '~/engine/devCheats'
-import { getPieceUpgrade } from '~/engine/factories'
+import { syncDevCheats, syncUnlockStatus } from '~/engine/devCheats'
+import { getCharmDef, getPieceUpgrade } from '~/engine/factories'
 import { LINE_ORDER, type GridKeyLayout, type RunState, type SetId } from '~/engine/types'
 
 export type PlaybackSpeed = '1x' | '2x' | '4x'
+
+export function speedToRate(speed: PlaybackSpeed): number {
+  if (speed === '4x') return 4
+  if (speed === '2x') return 2
+  return 1
+}
 
 export type CompendiumCategory =
   | 'materials'
@@ -67,7 +81,10 @@ export interface MetaSaveData {
   highestUnlockedTier: number
   unlockedSets: SetId[]
   setHighestTierCleared: Record<string, number>
+  unlockedAchievements: string[]
+  achievementStats: Record<AchievementStatKey, number>
   playbackSpeed: PlaybackSpeed
+  animationSpeed: PlaybackSpeed
   muted: boolean
   gridKeyLayout: GridKeyLayout
   lastUpdatedAt: string | null
@@ -79,6 +96,7 @@ export interface TestingFlags {
   unlockAllCompendiumEntries: boolean
   unlockAllDifficultyTiers: boolean
   unlockAllSetsForPlaytest: boolean
+  unlockAllAchievementsForPlaytest: boolean
   unlockBeaconLockingInCombat: boolean
   disableBeaconShattering: boolean
   disableEverlasting: boolean
@@ -141,12 +159,23 @@ function createDefaultCompendium(): CompendiumSave {
   }
 }
 
+function createDefaultAchievementStats(): Record<AchievementStatKey, number> {
+  const stats = {} as Record<AchievementStatKey, number>
+  for (const key of ACHIEVEMENT_STAT_KEYS) {
+    stats[key] = 0
+  }
+  return stats
+}
+
 function createDefaultMeta(): MetaSaveData {
   return {
     highestUnlockedTier: 0,
     unlockedSets: ['standard'],
     setHighestTierCleared: {},
+    unlockedAchievements: [],
+    achievementStats: createDefaultAchievementStats(),
     playbackSpeed: '1x',
+    animationSpeed: '1x',
     muted: false,
     gridKeyLayout: 'default',
     lastUpdatedAt: null,
@@ -164,6 +193,7 @@ function createDefaultTestingFlags(): TestingFlags {
     unlockAllCompendiumEntries: false,
     unlockAllDifficultyTiers: false,
     unlockAllSetsForPlaytest: false,
+    unlockAllAchievementsForPlaytest: false,
     unlockBeaconLockingInCombat: false,
     disableBeaconShattering: false,
     disableEverlasting: false,
@@ -233,6 +263,17 @@ export function hydrateMetaSave(raw: Partial<LegacyMetaSaveData> | null | undefi
     unlocked[category] = Array.isArray(list) ? [...list] : []
   }
 
+  const rawAchStats = source.achievementStats
+  const achievementStats = createDefaultAchievementStats()
+  if (rawAchStats && typeof rawAchStats === 'object' && !Array.isArray(rawAchStats)) {
+    for (const key of ACHIEVEMENT_STAT_KEYS) {
+      const val = (rawAchStats as Partial<Record<AchievementStatKey, unknown>>)[key]
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        achievementStats[key] = val
+      }
+    }
+  }
+
   return {
     highestUnlockedTier: typeof source.highestUnlockedTier === 'number' ? source.highestUnlockedTier : 0,
     unlockedSets: Array.isArray(source.unlockedSets) && source.unlockedSets.length > 0
@@ -241,8 +282,15 @@ export function hydrateMetaSave(raw: Partial<LegacyMetaSaveData> | null | undefi
     setHighestTierCleared: source.setHighestTierCleared && typeof source.setHighestTierCleared === 'object' && !Array.isArray(source.setHighestTierCleared)
       ? { ...source.setHighestTierCleared }
       : {},
+    unlockedAchievements: Array.isArray(source.unlockedAchievements)
+      ? Array.from(new Set(source.unlockedAchievements.filter((id): id is string => typeof id === 'string')))
+      : [],
+    achievementStats,
     playbackSpeed: source.playbackSpeed === '1x' || source.playbackSpeed === '2x' || source.playbackSpeed === '4x'
       ? source.playbackSpeed
+      : '1x',
+    animationSpeed: source.animationSpeed === '1x' || source.animationSpeed === '2x' || source.animationSpeed === '4x'
+      ? source.animationSpeed
       : '1x',
     muted: typeof source.muted === 'boolean' ? source.muted : false,
     gridKeyLayout: source.gridKeyLayout ?? 'default',
@@ -325,6 +373,9 @@ export const useMetaStore = defineStore('meta', () => {
   if (typeof testing.value.unlockAllSetsForPlaytest !== 'boolean') {
     testing.value.unlockAllSetsForPlaytest = false
   }
+  if (typeof testing.value.unlockAllAchievementsForPlaytest !== 'boolean') {
+    testing.value.unlockAllAchievementsForPlaytest = false
+  }
   if (typeof testing.value.unlockBeaconLockingInCombat !== 'boolean') {
     testing.value.unlockBeaconLockingInCombat = false
   }
@@ -349,6 +400,16 @@ export const useMetaStore = defineStore('meta', () => {
   )
   const effectiveUnlockAllSets = computed(() =>
     devModeEnabled.value && testing.value.unlockAllSetsForPlaytest
+  )
+  const effectiveUnlockAllAchievements = computed(() =>
+    devModeEnabled.value && testing.value.unlockAllAchievementsForPlaytest
+  )
+  const recentAchievementUnlocks = ref<string[]>([])
+  const prestigeUnlockedCount = computed(() =>
+    ACHIEVEMENTS.filter(a => a.category === 'prestige' && meta.value.unlockedAchievements.includes(a.id)).length
+  )
+  const areMythicsUnlocked = computed(() =>
+    effectiveUnlockAllAchievements.value || prestigeUnlockedCount.value >= MYTHIC_PRESTIGE_REQUIREMENT
   )
   const effectiveUnlockBeaconLockingInCombat = computed(() =>
     devModeEnabled.value && testing.value.unlockBeaconLockingInCombat
@@ -378,8 +439,16 @@ export const useMetaStore = defineStore('meta', () => {
     meta.value.lastUpdatedAt = new Date().toISOString()
   }
 
+  const scoringSpeedRate = computed(() => speedToRate(meta.value.playbackSpeed))
+  const animationSpeedRate = computed(() => speedToRate(meta.value.animationSpeed))
+
   function setPlaybackSpeed(speed: PlaybackSpeed) {
     meta.value.playbackSpeed = speed
+    touchSaveUpdatedAt()
+  }
+
+  function setAnimationSpeed(speed: PlaybackSpeed) {
+    meta.value.animationSpeed = speed
     touchSaveUpdatedAt()
   }
 
@@ -395,6 +464,13 @@ export const useMetaStore = defineStore('meta', () => {
     touchSaveUpdatedAt()
   }
 
+  function cycleAnimationSpeed() {
+    const order: PlaybackSpeed[] = ['1x', '2x', '4x']
+    const idx = order.indexOf(meta.value.animationSpeed)
+    meta.value.animationSpeed = order[(idx + 1) % order.length]!
+    touchSaveUpdatedAt()
+  }
+
   function toggleMute() {
     meta.value.muted = !meta.value.muted
     touchSaveUpdatedAt()
@@ -407,6 +483,75 @@ export const useMetaStore = defineStore('meta', () => {
   function setUnlockAllSetsForPlaytest(enabled: boolean) {
     testing.value.unlockAllSetsForPlaytest = enabled
   }
+
+  function setUnlockAllAchievementsForPlaytest(enabled: boolean) {
+    testing.value.unlockAllAchievementsForPlaytest = enabled
+  }
+
+  function consumeAchievementToast(id: string) {
+    const idx = recentAchievementUnlocks.value.indexOf(id)
+    if (idx >= 0) recentAchievementUnlocks.value.splice(idx, 1)
+  }
+
+  function isAchievementUnlocked(id: string): boolean {
+    return meta.value.unlockedAchievements.includes(id)
+  }
+
+  function unlockAchievement(id: string): boolean {
+    if (meta.value.unlockedAchievements.includes(id)) return false
+    meta.value.unlockedAchievements.push(id)
+    recentAchievementUnlocks.value.push(id)
+    touchSaveUpdatedAt()
+    return true
+  }
+
+  function lockAchievement(id: string): boolean {
+    const idx = meta.value.unlockedAchievements.indexOf(id)
+    if (idx < 0) return false
+    meta.value.unlockedAchievements.splice(idx, 1)
+    consumeAchievementToast(id)
+    touchSaveUpdatedAt()
+    return true
+  }
+
+  function incrementAchievementStat(key: AchievementStatKey, delta = 1): void {
+    if (!Number.isFinite(delta) || delta === 0) return
+    meta.value.achievementStats[key] = (meta.value.achievementStats[key] ?? 0) + delta
+    const current = meta.value.achievementStats[key]
+    for (const def of ACHIEVEMENTS) {
+      if (def.statKey === key && typeof def.target === 'number' && current >= def.target) {
+        unlockAchievement(def.id)
+      }
+    }
+    touchSaveUpdatedAt()
+  }
+
+  function isCharmUnlocked(charmId: string): boolean {
+    if (effectiveUnlockAllAchievements.value) return true
+    if (getCharmDef(charmId)?.rarity === 'mythic') return areMythicsUnlocked.value
+    const req = getUnlockAchievementForCharm(charmId)
+    if (!req) return true
+    return meta.value.unlockedAchievements.includes(req.id)
+  }
+
+  function isBeaconUnlocked(beaconId: string): boolean {
+    if (effectiveUnlockAllAchievements.value) return true
+    const req = getUnlockAchievementForBeacon(beaconId)
+    if (!req) return true
+    return meta.value.unlockedAchievements.includes(req.id)
+  }
+
+  watch(
+    [devModeEnabled, testing, () => meta.value.unlockedAchievements],
+    () => {
+      syncUnlockStatus({
+        isCharmUnlocked: (id) => isCharmUnlocked(id),
+        isBeaconUnlocked: (id) => isBeaconUnlocked(id),
+        areMythicsUnlocked: () => areMythicsUnlocked.value
+      })
+    },
+    { deep: true, immediate: true }
+  )
 
   function setUnlockAllCompendiumEntries(enabled: boolean) {
     testing.value.unlockAllCompendiumEntries = enabled
@@ -595,18 +740,34 @@ export const useMetaStore = defineStore('meta', () => {
     effectiveUnlockAllCompendium,
     effectiveUnlockAllDifficultyTiers,
     effectiveUnlockAllSets,
+    effectiveUnlockAllAchievements,
+    recentAchievementUnlocks,
+    prestigeUnlockedCount,
+    areMythicsUnlocked,
     effectiveUnlockBeaconLockingInCombat,
     effectiveDisableBeaconShattering,
     effectiveDisableEverlasting,
     effectiveLockBossHp,
     effectiveLockPlayerHp,
     compendiumCompletionPct,
+    scoringSpeedRate,
+    animationSpeedRate,
     setPlaybackSpeed,
+    setAnimationSpeed,
     setGridKeyLayout,
     cyclePlaybackSpeed,
+    cycleAnimationSpeed,
     toggleMute,
     setUnlockAllDifficultyTiers,
     setUnlockAllSetsForPlaytest,
+    setUnlockAllAchievementsForPlaytest,
+    consumeAchievementToast,
+    isAchievementUnlocked,
+    unlockAchievement,
+    lockAchievement,
+    incrementAchievementStat,
+    isCharmUnlocked,
+    isBeaconUnlocked,
     setUnlockAllCompendiumEntries,
     setUnlockBeaconLockingInCombat,
     setDisableBeaconShattering,

@@ -366,6 +366,7 @@ function canBuyOffer(offer: ShopItemOffer): boolean {
 
 function onBuyOffer(offer: ShopItemOffer, ev?: MouseEvent) {
   if (!canBuyOffer(offer)) return;
+  onOfferLeave();
   const r = runStore.run;
   const cfg = runStore.effectiveConfig;
   const srcEl = (ev?.currentTarget as HTMLElement | null) ?? null;
@@ -380,14 +381,21 @@ function onBuyOffer(offer: ShopItemOffer, ev?: MouseEvent) {
 
   animateLeaveUpFade(srcEl, async () => {
     runStore.shopBuyOffer(offer.uid);
-    await nextTick();
-    const destSelector = offer.kind === "charm" ? "[data-charm-uid]" : "[data-trick-uid]";
-    const dests = document.querySelectorAll(destSelector);
-    animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null);
+    if (offer.kind === "charm") {
+      await nextTick();
+      const dests = document.querySelectorAll("[data-charm-uid]");
+      animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null);
+    }
   });
 }
 
+function onOpenPack(packUid: string) {
+  onPackLeave();
+  runStore.shopOpenPack(packUid);
+}
+
 function installBeaconOnSlot(lineId: LineId) {
+  onOfferLeave();
   if (shop.value?.pendingBeaconDefId) {
     runStore.shopInstallPendingBeacon(lineId);
     return;
@@ -673,7 +681,7 @@ onMounted(() => {
                     class="transition-transform duration-150 ease-out hover:-translate-y-2"
                     @pointerenter="onPackEnter(pack.packKind)"
                     @pointerleave="onPackLeave"
-                    @click="runStore.shopOpenPack(pack.uid)"
+                    @click="onOpenPack(pack.uid)"
                   >
                     <CommonAppIcon
                       kind="pack"

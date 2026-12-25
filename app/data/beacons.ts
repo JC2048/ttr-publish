@@ -87,7 +87,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On Neon piece scored on line: {mult:+4 / +6 / +8 / +10 Mult}.",
+      "On Neon piece triggered: {mult:+4 / +6 / +8 / +10 Mult}.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -133,7 +133,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On piece scored on line: {mult:+0.5 / +1 / +1.5 / +2 Mult} per {count:2} Charge held (floored).",
+      "On piece triggered: {mult:+0.5 / +1 / +1.5 / +2 Mult} per {count:2} Charge held (floored).",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -247,7 +247,7 @@ export const BEACONS = [
     name: "Power Beam",
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
-    description: "On piece scored on line: {base:+15 / +30 / +45 / +60 Base}.",
+    description: "On piece triggered: {base:+15 / +30 / +45 / +60 Base}.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -459,7 +459,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "On piece scored on line: Slow Enemy Speed by {dmg:2% / 4% / 6% / 8%} per Charge held until Enemy's next move.",
+      "On piece triggered: Slow Enemy Speed by {dmg:2% / 4% / 6% / 8%} per Charge held until Enemy's next move.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -718,7 +718,7 @@ export const BEACONS = [
     beaconCategory: "fortune",
     category: "Fortune · Currency",
     description:
-      "Once: On piece scored on line: Gain {coins:$2 / $4 / $6 / $6}. If Charge ≥ {count:3}, spend {count:2 / 2 / 2 / 1} Charge to double. (Reset: Round)",
+      "Once: On piece triggered: Gain {coins:$2 / $4 / $6 / $6}. If Charge ≥ {count:3}, spend {count:2 / 2 / 2 / 1} Charge to double. (Reset: Round)",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -775,7 +775,7 @@ export const BEACONS = [
     beaconCategory: "voltaic",
     category: "Voltaic · Charge",
     description:
-      "Limit: {count:1 / 2 / 3 / 4}: On piece scored on line: {charge:+1 Charge}. (Reset: Scoring)",
+      "Limit: {count:1 / 2 / 3 / 4}: On piece triggered: {charge:+1 Charge}. (Reset: Scoring)",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -889,7 +889,7 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On piece scored on line: {base:+10 / +15 / +20 / +25 Base} for each piece in Hand sharing its Material.",
+      "On piece triggered: {base:+10 / +15 / +20 / +25 Base} for each piece in Hand sharing its Material.",
     rarity: "uncommon",
     cost: 3,
     copyable: true,

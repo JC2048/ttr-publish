@@ -37,6 +37,9 @@ const summaryParts = computed(() => {
 })
 
 const labelClass = computed(() => {
+  if (props.node.sourceId === 'gleichgewicht') {
+    return 'font-semibold text-purple-400'
+  }
   switch (props.node.category) {
     case 'session': return 'font-extrabold text-slate-100'
     case 'line': return 'font-bold text-sky-200'
@@ -67,7 +70,12 @@ const labelClass = computed(() => {
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0 font-bold tabular-nums">
-        <template v-if="node.snapshotBase !== undefined && node.snapshotMult !== undefined">
+        <template v-if="node.balancedFromBase !== undefined && node.balancedFromMult !== undefined">
+          <span class="text-sky-400">{{ formatScoreNumber(node.balancedFromBase) }}</span>
+          <span class="text-slate-500">×</span>
+          <span class="text-rose-400">{{ formatScoreNumber(node.balancedFromMult) }}</span>
+        </template>
+        <template v-else-if="node.snapshotBase !== undefined && node.snapshotMult !== undefined">
           <span class="text-sky-400">{{ formatScoreNumber(node.snapshotBase) }}</span>
           <span class="text-slate-500">×</span>
           <span class="text-rose-400">{{ formatScoreNumber(node.snapshotMult) }}</span>

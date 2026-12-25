@@ -14,8 +14,6 @@ export interface TooltipSegment {
 
 export interface ChanceModifierContext {
   loadedDieCount: number
-  weightedCoinPity: number
-  hasWeightedCoin: boolean
   hasGuidingStar: boolean
   isHazard?: boolean
 }
@@ -65,9 +63,6 @@ export function resolveChanceDisplay(
 
   let effNum = baseNum
   if (ctx.loadedDieCount > 0) effNum *= Math.pow(2, ctx.loadedDieCount)
-  if (!isHazard && ctx.hasWeightedCoin && ctx.weightedCoinPity > 0) {
-    effNum += ctx.weightedCoinPity
-  }
 
   const baseProb = Math.min(1, Math.max(0, baseNum / den))
   const singleProb = Math.min(1, Math.max(0, effNum / den))
@@ -89,22 +84,16 @@ function getActiveChanceContext(): ChanceModifierContext | null {
     const combat = run.combat
     if (combat) {
       const loadedDieCount = combat.charms.filter(c => c.defId === 'loaded_die' && isCharmActive(combat, c.uid)).length
-      const hasWeightedCoin = combat.charms.some(c => c.defId === 'weighted_coin' && isCharmActive(combat, c.uid))
       const hasGuidingStar = Object.values(combat.beacons).some(b => b?.defId === 'guiding_star')
       return {
         loadedDieCount,
-        hasWeightedCoin,
-        weightedCoinPity: combat.weightedCoinPity ?? 0,
         hasGuidingStar
       }
     }
     const loadedDieCount = run.charms.filter(c => c.defId === 'loaded_die' && !c.locked).length
-    const hasWeightedCoin = run.charms.some(c => c.defId === 'weighted_coin' && !c.locked)
     const hasGuidingStar = Object.values(run.beacons).some(b => b?.defId === 'guiding_star')
     return {
       loadedDieCount,
-      hasWeightedCoin,
-      weightedCoinPity: 0,
       hasGuidingStar
     }
   } catch {

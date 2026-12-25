@@ -92,16 +92,25 @@ export function createVolatilePiece(
 }
 
 /**
- * Centralized Material overwrite helper (V4 Rule 3.1):
- * Replacing a piece's Material resets any grown Material stat bonus (bonusMult = 0).
+ * Centralized Material overwrite helper:
+ * Replacing a piece's Material resets only its Material growth state (jadeMult = 0).
  */
 export function applyMaterialToPiece(piece: PieceInstance, newMaterial: MaterialId): void {
   if (piece.material !== undefined && piece.material !== newMaterial) {
-    piece.bonusMult = 0
     piece.jadeMult = 0
-    piece.wanderingBase = 0
   }
   piece.material = newMaterial
+}
+
+/**
+ * Centralized Engraving overwrite helper:
+ * Replacing a piece's Engraving resets only its Engraving growth state (wanderingBase = 0).
+ */
+export function applyEngravingToPiece(piece: PieceInstance, newEngraving: EngravingId): void {
+  if (piece.engraving !== undefined && piece.engraving !== newEngraving) {
+    piece.wanderingBase = 0
+  }
+  piece.engraving = newEngraving
 }
 
 export function getMaterialMatches(piece: PieceInstance, targets: readonly MaterialId[]): boolean {
@@ -171,6 +180,9 @@ export function getSellValueForCharm(item: OwnedItemState, config: GameConfig): 
   if (def?.getSellValue) {
     return def.getSellValue(item, config)
   }
+  if (def?.rarity === 'mythic') {
+    return 7
+  }
   if (item.charmTag === 'rental' && typeof item.paidCost === 'number') {
     return Math.max(config.economy.minSellValue, Math.floor(item.paidCost * config.economy.sellRatio))
   }
@@ -201,9 +213,14 @@ export function getBeaconStepsToNextLevel(def: BeaconDef, level: number): number
   return level === 1 ? 1 : 2
 }
 
-export function getEffectiveBeaconLevel(item: OwnedItemState, def: BeaconDef, crowned = false): number {
+export function getEffectiveBeaconLevel(
+  item: OwnedItemState,
+  def: BeaconDef,
+  crowned = false,
+  astrolabeBonus = 0
+): number {
   const base = getBeaconLevel(item)
-  const boosted = crowned ? base + 1 : base
+  const boosted = base + (crowned ? 1 : 0) + Math.max(0, astrolabeBonus)
   return Math.max(1, Math.min(getBeaconMaxEffectLevel(def), boosted))
 }
 
@@ -354,6 +371,7 @@ export function gainCharge(
 
   const delta = state.charge - before
   if (delta > 0) {
+    state.maxChargeHeldThisCombat = Math.max(state.maxChargeHeldThisCombat ?? 0, state.charge)
     events.push({
       type: 'CHARGE_CHANGED',
       delta,
@@ -372,6 +390,7 @@ export function gainCharge(
       tone: 'chance'
     })
     if (before < baseCap && state.charge >= baseCap) {
+      state.fullChargeReachedThisCombat = (state.fullChargeReachedThisCombat ?? 0) + 1
       for (const charm of state.charms) {
         if (!isCharmActive(state, charm.uid)) continue
         getCharmDef(charm.defId)?.onFullChargeReached?.({ state, config, events, item: charm, run: opts.run })
@@ -675,6 +694,7 @@ export function notifyEnemyRemovedUnscored(
   config: GameConfig,
   events: GameEvent[]
 ): void {
+  run.enemyPiecesDestroyedUnscoredThisRun = (run.enemyPiecesDestroyedUnscoredThisRun ?? 0) + 1
   const ctx = { run, state, config, rngState: run.rngState, events }
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue
@@ -807,6 +827,12 @@ export function addCoins(
     return 0
   }
   state.coins += amount
+  if (amount > 0) {
+    state.coinsEarnedThisRound = (state.coinsEarnedThisRound ?? 0) + amount
+    if (source.startsWith('Gold')) {
+      state.goldCoinsEarnedThisCombat = (state.goldCoinsEarnedThisCombat ?? 0) + amount
+    }
+  }
   events.push({ type: 'COINS_CHANGED', delta: amount, total: state.coins, source })
   return amount
 }
@@ -859,7 +885,12 @@ export function getGuidingStarRollsForCell(
     if (!b) continue
     const bDef = getBeaconDef(b.defId)
     if (!bDef?.grantsGuidingStar) continue
-    const effLvl = getEffectiveBeaconLevel(b, bDef, state.crowningActiveThisSession)
+    const effLvl = getEffectiveBeaconLevel(
+      b,
+      bDef,
+      state.crowningActiveThisSession,
+      hasActiveCharm(state, 'astrolabe') ? 1 : 0
+    )
     const rolls = [2, 3, 4, 5][Math.max(0, Math.min(3, effLvl - 1))] ?? 2
     if (rolls > best) best = rolls
   }

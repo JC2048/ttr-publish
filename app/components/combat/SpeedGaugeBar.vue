@@ -26,25 +26,29 @@ const next5 = computed(() =>
 )
 
 function animateBars() {
+  const rate = playbackStore.activeEventSpeedRate
   if (playerBarRef.value) {
     animate(playerBarRef.value, {
       width: `${Math.min(100, Math.max(0, playerGauge.value))}%`,
       ease: 'outQuart',
-      duration: 240
+      duration: 240,
+      playbackRate: rate
     })
   }
   if (enemyBarRef.value) {
     animate(enemyBarRef.value, {
       width: `${Math.min(100, Math.max(0, enemyGauge.value))}%`,
       ease: 'outQuart',
-      duration: 240
+      duration: 240,
+      playbackRate: rate
     })
   }
   if (firstBadgeRef.value) {
     animate(firstBadgeRef.value, {
       scale: [1, 1.18, 1],
       duration: 240,
-      ease: 'outQuart'
+      ease: 'outQuart',
+      playbackRate: rate
     })
   }
 }
@@ -58,7 +62,8 @@ watch(() => playbackStore.playerGaugePunchSeq, () => {
   animate(playerRowRef.value, {
     scale: [1, 1.03, 1],
     duration: 320,
-    ease: spring({ stiffness: 360, damping: 14 })
+    ease: spring({ stiffness: 360, damping: 14 }),
+    playbackRate: playbackStore.activeEventSpeedRate
   })
 })
 
@@ -68,7 +73,8 @@ watch(() => playbackStore.enemyGaugePunchSeq, () => {
     x: [-4, 4, -2, 2, 0],
     scale: [1, 1.03, 1],
     duration: 320,
-    ease: 'outQuart'
+    ease: 'outQuart',
+    playbackRate: playbackStore.activeEventSpeedRate
   })
 })
 

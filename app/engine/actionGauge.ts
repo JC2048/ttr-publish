@@ -1,5 +1,5 @@
 import type { GameConfig } from './config'
-import { getBeaconLevel, getEffectiveBeaconLevel, getEffectiveBossRuleId, isCharmActive } from './effects'
+import { getBeaconLevel, getEffectiveBeaconLevel, getEffectiveBossRuleId, hasActiveCharm, isCharmActive } from './effects'
 import { getBeaconDef, getCharmDef } from './factories'
 import { resolveCopySnapshots } from './scoringPipeline'
 import {
@@ -31,7 +31,7 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
     if (!beacon) continue
     const def = getBeaconDef(beacon.defId)
     if (!def?.getSpeedModifiers) continue
-    const effLevel = getEffectiveBeaconLevel(beacon, def, false)
+    const effLevel = getEffectiveBeaconLevel(beacon, def, false, hasActiveCharm(state, 'astrolabe') ? 1 : 0)
     const mods = def.getSpeedModifiers(state, lineId, beacon, effLevel)
     if (mods?.playerSpeed) playerSpeed += mods.playerSpeed
     if (mods?.enemySpeed && (!isJammer || mods.enemySpeed > 0)) enemySpeed += mods.enemySpeed
@@ -190,12 +190,17 @@ export function predictNextActors(
     queue.push('player')
   }
 
+  let pendingSkips = state.misdirectionStacks ?? 0
   while (queue.length < count) {
     const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal, surge)
-    queue.push(step.actor)
     pG = step.nextPlayerGauge
     eG = step.nextEnemyGauge
     surge = step.nextPlayerSpeedSurgeRemaining
+    if (step.actor === 'enemy' && pendingSkips > 0) {
+      pendingSkips -= 1
+      continue
+    }
+    queue.push(step.actor)
   }
 
   return queue
@@ -209,12 +214,17 @@ export function advancePlayerGauge(
   source: string,
   opts: { cell?: CellIndex; fromLineScore?: boolean; run?: RunState } = {}
 ): number {
+  const hasTachyon = hasActiveCharm(state, 'tachyon')
   let allowed = Math.max(0, amount)
   if (getEffectiveBossRuleId(state) === 'jammer') {
     allowed *= 0.5
   }
+  if (hasTachyon) {
+    allowed *= 2
+  }
   if (opts.fromLineScore) {
-    const remaining = Math.max(0, config.maxGaugeAdvancePerScore - state.gaugeAdvanceUsedThisScore)
+    const cap = hasTachyon ? config.maxGaugeAdvancePerScore * 2 : config.maxGaugeAdvancePerScore
+    const remaining = Math.max(0, cap - state.gaugeAdvanceUsedThisScore)
     allowed = Math.min(allowed, remaining)
     state.gaugeAdvanceUsedThisScore += allowed
   }
@@ -230,7 +240,8 @@ export function advancePlayerGauge(
   }
 
   const goal = config.actionGaugeGoal
-  const maxExtraTurns = config.maxExtraTurnsPerAdvance
+  const maxInstantTurns = hasTachyon ? 2 : 1
+  const maxExtraTurns = hasTachyon ? config.maxExtraTurnsPerAdvance * 2 : config.maxExtraTurnsPerAdvance
   const totalWithAdvance = state.playerGauge + allowed
 
   if (totalWithAdvance < goal) {
@@ -238,19 +249,25 @@ export function advancePlayerGauge(
   } else {
     // Crossing >= 100%:
     let remainingAfterFirst = totalWithAdvance
-    if (!state.instantAdvanceUsedThisSession && state.extraTurnsFromAdvanceThisSession < maxExtraTurns) {
-      // First 100% crossing is an immediate queued player turn.
-      state.instantAdvanceUsedThisSession = true
+    let grantedInstant = false
+    while (
+      remainingAfterFirst >= goal
+      && state.instantAdvancesUsedThisSession < maxInstantTurns
+      && state.extraTurnsFromAdvanceThisSession < maxExtraTurns
+    ) {
+      state.instantAdvancesUsedThisSession += 1
       state.queuedPlayerTurns += 1
       state.extraTurnsFromAdvanceThisSession += 1
       remainingAfterFirst -= goal
       state.playerGauge = 0
-    } else {
-      // Already used instant turn this session: leave gauge at goal boundary and put excess into surge.
+      grantedInstant = true
+    }
+    if (!grantedInstant) {
+      // Already used instant turn(s) this session: leave gauge at goal boundary and put excess into surge.
       remainingAfterFirst -= state.playerGauge
     }
 
-    // Any remaining advance beyond that first 100% enters the 5× Player Speed surge buffer.
+    // Any remaining advance beyond instant turn(s) enters the 5× Player Speed surge buffer.
     // Cap surge so total extra turns from advances in this session <= maxExtraTurns.
     const remainingTurnsAllowed = Math.max(0, maxExtraTurns - state.extraTurnsFromAdvanceThisSession)
     if (remainingTurnsAllowed > 0 && remainingAfterFirst > 0) {

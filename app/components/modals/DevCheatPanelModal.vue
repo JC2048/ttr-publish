@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import DevAchievementsTab from '~/components/modals/dev/DevAchievementsTab.vue'
 import DevGeneralControlsTab from '~/components/modals/dev/DevGeneralControlsTab.vue'
 import DevItemAccessTab from '~/components/modals/dev/DevItemAccessTab.vue'
 import DevPieceGeneratorTab from '~/components/modals/dev/DevPieceGeneratorTab.vue'
+import DevTileEditorTab from '~/components/modals/dev/DevTileEditorTab.vue'
+import DevVolatileEditorTab from '~/components/modals/dev/DevVolatileEditorTab.vue'
 import { useMetaStore } from '~/stores/useMetaStore'
 import { useRunStore } from '~/stores/useRunStore'
 
-type CheatTabId = 'general' | 'items' | 'pieces'
+type CheatTabId = 'general' | 'items' | 'achievements' | 'pieces' | 'volatiles' | 'tiles'
 
 const open = defineModel<boolean>('open', { default: false })
 const metaStore = useMetaStore()
@@ -55,7 +58,7 @@ function onFeedback(payload: { ok: boolean; message: string }) {
       <div class="flex flex-col gap-3">
         <!-- Tabs + Feedback Banner -->
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
             <UButton
               size="xs"
               :color="activeTab === 'general' ? 'warning' : 'neutral'"
@@ -76,12 +79,39 @@ function onFeedback(payload: { ok: boolean; message: string }) {
             </UButton>
             <UButton
               size="xs"
+              :color="activeTab === 'achievements' ? 'warning' : 'neutral'"
+              :variant="activeTab === 'achievements' ? 'solid' : 'soft'"
+              icon="i-material-symbols-emoji-events"
+              @click="activeTab = 'achievements'"
+            >
+              Achievements
+            </UButton>
+            <UButton
+              size="xs"
               :color="activeTab === 'pieces' ? 'warning' : 'neutral'"
               :variant="activeTab === 'pieces' ? 'solid' : 'soft'"
               icon="i-material-symbols-build"
               @click="activeTab = 'pieces'"
             >
               Piece Generator
+            </UButton>
+            <UButton
+              size="xs"
+              :color="activeTab === 'volatiles' ? 'warning' : 'neutral'"
+              :variant="activeTab === 'volatiles' ? 'solid' : 'soft'"
+              icon="i-material-symbols-local-fire-department"
+              @click="activeTab = 'volatiles'"
+            >
+              Volatile Editor
+            </UButton>
+            <UButton
+              size="xs"
+              :color="activeTab === 'tiles' ? 'warning' : 'neutral'"
+              :variant="activeTab === 'tiles' ? 'solid' : 'soft'"
+              icon="i-material-symbols-grid-view"
+              @click="activeTab = 'tiles'"
+            >
+              Tile Editor
             </UButton>
           </div>
 
@@ -99,7 +129,10 @@ function onFeedback(payload: { ok: boolean; message: string }) {
         <!-- Active Tab Content -->
         <DevGeneralControlsTab v-if="activeTab === 'general'" @feedback="onFeedback" />
         <DevItemAccessTab v-else-if="activeTab === 'items'" @feedback="onFeedback" />
-        <DevPieceGeneratorTab v-else @feedback="onFeedback" />
+        <DevAchievementsTab v-else-if="activeTab === 'achievements'" @feedback="onFeedback" />
+        <DevPieceGeneratorTab v-else-if="activeTab === 'pieces'" @feedback="onFeedback" />
+        <DevVolatileEditorTab v-else-if="activeTab === 'volatiles'" @feedback="onFeedback" />
+        <DevTileEditorTab v-else @feedback="onFeedback" />
       </div>
     </template>
   </UModal>

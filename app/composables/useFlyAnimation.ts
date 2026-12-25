@@ -93,13 +93,14 @@ export function animateLeaveUpFade(
   })
 }
 
-export function animateArriveFromTop(targetEl: HTMLElement | null): void {
+export function animateArriveFromTop(targetEl: HTMLElement | null, playbackRate = 1): void {
   if (!targetEl) return
   animate(targetEl, {
     opacity: [0, 1],
     y: [-28, 0],
     duration: 280,
-    ease: 'outCubic'
+    ease: 'outCubic',
+    playbackRate
   })
 }
 

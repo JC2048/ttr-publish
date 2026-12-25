@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { animate } from 'animejs'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { AppIconKind } from '~/components/common/AppIcon.vue'
+import {
+  ACHIEVEMENTS,
+  MYTHIC_PRESTIGE_REQUIREMENT,
+  getUnlockAchievementForBeacon,
+  getUnlockAchievementForCharm,
+  type AchievementDef
+} from '~/data/achievements'
+import {
+  getAchievementDisplay,
+  type AchievementDisplayInfo
+} from '~/composables/useAchievementDisplay'
 import { BEACONS } from '~/data/beacons'
 import { BOSS_RULES } from '~/data/bosses'
 import { CHARMS } from '~/data/charms'
@@ -24,7 +35,7 @@ import {
 } from '~/engine/types'
 import { useMetaStore, type CompendiumCategory } from '~/stores/useMetaStore'
 
-type TabId = 'pieces' | 'tiles' | 'beacons' | 'charms' | 'tricks' | 'bosses'
+type TabId = 'pieces' | 'tiles' | 'beacons' | 'charms' | 'tricks' | 'bosses' | 'achievements'
 type BeaconSortMode = 'category' | 'rarity' | 'price'
 type CharmSortMode = 'trigger' | 'effect' | 'rarity' | 'cost'
 
@@ -59,6 +70,7 @@ const itemSlotClass = 'h-12 w-12 shrink-0 rounded-lg p-0.5 cursor-pointer flex i
 
 const activeTab = ref<TabId>('pieces')
 const hoveredEntry = ref<CompendiumInspectedEntry | null>(null)
+const hoveredAchievement = ref<{ def: AchievementDef; unlocked: boolean; info: AchievementDisplayInfo } | null>(null)
 const beaconSortMode = ref<BeaconSortMode | null>(null)
 const charmSortMode = ref<CharmSortMode | null>(null)
 
@@ -93,7 +105,8 @@ const RARITY_ORDER: Record<string, number> = {
   common: 0,
   uncommon: 1,
   rare: 2,
-  cursed: 3
+  mythic: 3,
+  cursed: 4
 }
 
 const TRIGGER_ORDER_INDEX: Record<CharmTrigger, number> = Object.fromEntries(
@@ -126,7 +139,12 @@ function splitUnlocked<T extends { id: string }>(
   const unlocked: T[] = []
   const hidden: T[] = []
   for (const item of items) {
-    if (isUnlocked(category, item.id)) unlocked.push(item)
+    const entryAvailable = category === 'charms'
+      ? metaStore.isCharmUnlocked(item.id) && isUnlocked(category, item.id)
+      : category === 'beacons'
+        ? metaStore.isBeaconUnlocked(item.id) && isUnlocked(category, item.id)
+        : isUnlocked(category, item.id)
+    if (entryAvailable) unlocked.push(item)
     else hidden.push(item)
   }
   return { unlocked, hidden }
@@ -258,6 +276,11 @@ const tabs: readonly { id: TabId; label: string; summary: string }[] = [
     id: 'bosses',
     label: 'Bosses',
     summary: 'Elite encounters with unique combat rules. Minor Bosses appear on standard Boss rounds; Major Bosses appear on multiples of 12.'
+  },
+  {
+    id: 'achievements',
+    label: 'Achievements',
+    summary: 'Complete Unlock achievements to expand your Charm & Beacon pools, and uncover hidden Prestige challenges to unlock Mythic Charms.'
   }
 ]
 
@@ -270,8 +293,79 @@ const lockedVisual: VisualToken = {
   iconColorClass: 'text-slate-600'
 }
 
+const lockedAchievementVisual: VisualToken = {
+  icon: 'i-material-symbols-lock',
+  bgClass: 'bg-rose-950/85',
+  borderClass: 'border-rose-500/60',
+  iconColorClass: 'text-rose-300/85'
+}
+
 function isUnlocked(cat: CompendiumCategory, id: string): boolean {
   return metaStore.isCompendiumEntryUnlocked(cat, id)
+}
+
+function isAchievementEarned(def: AchievementDef): boolean {
+  return metaStore.effectiveUnlockAllAchievements || metaStore.isAchievementUnlocked(def.id)
+}
+
+const unlockAchievements = computed(() => ACHIEVEMENTS.filter(a => a.category !== 'prestige'))
+const prestigeAchievements = computed(() => ACHIEVEMENTS.filter(a => a.category === 'prestige'))
+
+function getAchievementStatValue(def: AchievementDef): number | undefined {
+  return def.statKey ? (metaStore.meta.achievementStats[def.statKey] ?? 0) : undefined
+}
+
+function hoverAchievement(def: AchievementDef) {
+  hoveredEntry.value = null
+  const unlocked = isAchievementEarned(def)
+  hoveredAchievement.value = {
+    def,
+    unlocked,
+    info: getAchievementDisplay(def, unlocked, getAchievementStatValue(def))
+  }
+}
+
+function formatRequirementDescription(ach: AchievementDef | undefined): string {
+  if (!ach) return 'Complete the required Achievement to unlock.'
+  if (ach.statKey && typeof ach.target === 'number') {
+    const cur = Math.min(ach.target, Math.max(0, metaStore.meta.achievementStats[ach.statKey] ?? 0))
+    return `${ach.description}\nProgress: ${cur} / ${ach.target}`
+  }
+  return ach.description
+}
+
+function hoverLockedItem(
+  key: string,
+  kind: 'charm' | 'beacon',
+  itemId: string,
+  isMythic = false
+) {
+  hoveredAchievement.value = null
+  if (kind === 'charm' && isMythic) {
+    const count = metaStore.prestigeUnlockedCount
+    hoveredEntry.value = {
+      key,
+      title: 'Locked',
+      category: 'Charm · Mythic · Locked',
+      description: `Unlock ${MYTHIC_PRESTIGE_REQUIREMENT} Prestige Achievements (${count} / ${MYTHIC_PRESTIGE_REQUIREMENT}).`,
+      unlocked: false,
+      visual: lockedAchievementVisual,
+      iconKind: 'charm'
+    }
+    return
+  }
+  const ach = kind === 'charm'
+    ? getUnlockAchievementForCharm(itemId)
+    : getUnlockAchievementForBeacon(itemId)
+  hoveredEntry.value = {
+    key,
+    title: 'Locked',
+    category: kind === 'charm' ? 'Charm · Locked' : 'Beacon · Locked',
+    description: formatRequirementDescription(ach),
+    unlocked: false,
+    visual: lockedAchievementVisual,
+    iconKind: kind
+  }
 }
 
 function hoverEntry(
@@ -286,6 +380,7 @@ function hoverEntry(
   price?: number,
   rarity?: string
 ) {
+  hoveredAchievement.value = null
   if (!unlocked) {
     const hiddenCategory =
       iconKind === 'charm' ? 'Charm · ???'
@@ -308,12 +403,18 @@ function hoverEntry(
 
 function clearHover() {
   hoveredEntry.value = null
+  hoveredAchievement.value = null
 }
 
 function switchTab(tabId: TabId) {
   activeTab.value = tabId
   hoveredEntry.value = null
+  hoveredAchievement.value = null
 }
+
+watch(open, (isOpen) => {
+  if (!isOpen) clearHover()
+})
 
 const stdMaterials = computed(() => MATERIALS.filter(m => !('volatileOnly' in m && m.volatileOnly)))
 const stdEngravings = computed(() => ENGRAVINGS.filter(e => !('volatileOnly' in e && e.volatileOnly)))
@@ -415,7 +516,7 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
     })
   }
   for (const b of BEACONS) {
-    const unlocked = isUnlocked('beacons', b.id)
+    const unlocked = metaStore.isBeaconUnlocked(b.id) && isUnlocked('beacons', b.id)
     list.push({
       key: `beacons:${b.id}`,
       compCategory: 'beacons',
@@ -433,7 +534,7 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
     })
   }
   for (const c of CHARMS) {
-    const unlocked = isUnlocked('charms', c.id)
+    const unlocked = metaStore.isCharmUnlocked(c.id) && isUnlocked('charms', c.id)
     list.push({
       key: `charms:${c.id}`,
       compCategory: 'charms',
@@ -601,6 +702,7 @@ const filteredSearchEntries = computed(() => {
 })
 
 async function toggleSearchMode() {
+  clearHover()
   if (!searchMode.value) {
     if (tabBarRef.value) {
       animate(tabBarRef.value, {
@@ -652,8 +754,60 @@ async function toggleSearchMode() {
       <div class="flex items-stretch gap-4 h-[64vh] min-h-0 select-none">
         <!-- Left Details Panel: Stretched to top of Compendium container -->
         <aside class="w-64 shrink-0 h-full flex flex-col gap-2 overflow-y-auto">
+          <div
+            v-if="hoveredAchievement"
+            class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg flex flex-col gap-2"
+          >
+            <div class="flex items-center gap-2.5 min-h-[48px]">
+              <CommonAchievementEmblem
+                size="md"
+                :visual="hoveredAchievement.info.visual"
+                :locked="!hoveredAchievement.unlocked"
+              />
+              <div class="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
+                <div class="font-bold text-sm text-slate-50 leading-tight truncate">
+                  {{ hoveredAchievement.info.title }}
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider leading-tight">
+                  <span :class="hoveredAchievement.def.category === 'prestige' ? 'text-fuchsia-300' : 'text-sky-400'">
+                    {{ hoveredAchievement.info.categoryLabel }}
+                  </span>
+                  <span class="text-slate-600">·</span>
+                  <span :class="hoveredAchievement.unlocked ? 'text-emerald-400' : 'text-slate-400'">
+                    {{ hoveredAchievement.unlocked ? 'Unlocked' : 'Locked' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-800/80 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
+              <div>{{ hoveredAchievement.info.description }}</div>
+              <div
+                v-if="hoveredAchievement.info.unlockedReward"
+                class="mt-1.5 text-[11px] font-semibold text-emerald-300"
+              >
+                Unlocked: {{ hoveredAchievement.info.unlockedReward.name }} ({{ hoveredAchievement.info.unlockedReward.kind }})
+              </div>
+            </div>
+            <div
+              v-if="hoveredAchievement.info.progress"
+              class="pt-1 flex flex-col gap-1"
+            >
+              <div class="flex items-center justify-between text-[10px] font-bold tabular-nums text-slate-400">
+                <span>Progress</span>
+                <span class="text-sky-300">
+                  {{ hoveredAchievement.info.progress.current }} / {{ hoveredAchievement.info.progress.target }}
+                </span>
+              </div>
+              <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  class="h-full rounded-full bg-sky-400 transition-all duration-300"
+                  :style="{ width: `${Math.min(100, (hoveredAchievement.info.progress.current / Math.max(1, hoveredAchievement.info.progress.target)) * 100)}%` }"
+                />
+              </div>
+            </div>
+          </div>
           <CommonUpgradeDetailCard
-            v-if="hoveredEntry"
+            v-else-if="hoveredEntry"
             :title="hoveredEntry.title"
             :category="stripCharmPrefix(hoveredEntry.category)"
             :description="hoveredEntry.description"
@@ -665,7 +819,7 @@ async function toggleSearchMode() {
             :chance-context="null"
             :referenced-cards="referencedCards"
           />
-          <div v-else class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg h-full flex flex-col items-start justify-start text-left gap-2">
+          <div v-else class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg flex flex-col items-start justify-start text-left gap-2">
             <div class="text-[11px] font-black uppercase tracking-wider text-sky-400">
               {{ searchMode ? 'Search All Entries' : activeTabMeta.label }}
             </div>
@@ -766,7 +920,6 @@ async function toggleSearchMode() {
                   :key="entry.key"
                   :class="itemSlotClass"
                   @pointerenter="hoverEntry(entry.key, entry.title, entry.category, entry.description, entry.unlocked, entry.visual, entry.iconKind, entry.masteryTier, entry.price, entry.rarity)"
-                  @pointerleave="clearHover"
                 >
                   <CommonAppIcon
                     :kind="entry.iconKind"
@@ -798,7 +951,6 @@ async function toggleSearchMode() {
                     :key="m.id"
                     :class="itemSlotClass"
                     @pointerenter="hoverEntry(`materials:${m.id}`, m.name, 'Material', m.description, isUnlocked('materials', m.id), m.visual, 'piece')"
-                    @pointerleave="clearHover"
                   >
                     <CommonAppIcon
                       kind="piece"
@@ -824,7 +976,6 @@ async function toggleSearchMode() {
                     :key="e.id"
                     :class="itemSlotClass"
                     @pointerenter="hoverEntry(`engravings:${e.id}`, e.name, 'Engraving', e.description, isUnlocked('engravings', e.id), e.visual, 'piece')"
-                    @pointerleave="clearHover"
                   >
                     <CommonAppIcon
                       kind="piece"
@@ -850,7 +1001,6 @@ async function toggleSearchMode() {
                     :key="v.id"
                     :class="itemSlotClass"
                     @pointerenter="hoverEntry(`volatiles:${v.id}`, v.name, 'Volatile', v.description, isUnlocked('volatiles', v.id), v.visual, 'volatile')"
-                    @pointerleave="clearHover"
                   >
                     <CommonAppIcon
                       kind="volatile"
@@ -876,7 +1026,6 @@ async function toggleSearchMode() {
                     :key="v.id"
                     :class="itemSlotClass"
                     @pointerenter="hoverEntry(`volatileVariants:${v.id}`, v.name, v.category, v.description, isUnlocked('volatileVariants', v.id), v.visual, 'volatile')"
-                    @pointerleave="clearHover"
                   >
                     <CommonAppIcon
                       kind="volatile"
@@ -904,7 +1053,6 @@ async function toggleSearchMode() {
                   :key="t.id"
                   :class="itemSlotClass"
                   @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost, t.rarity)"
-                  @pointerleave="clearHover"
                 >
                   <CommonAppIcon
                     kind="tile"
@@ -966,17 +1114,18 @@ async function toggleSearchMode() {
                       v-for="b in section.items"
                       :key="b.id"
                       :class="itemSlotClass"
-                      @pointerenter="hoverEntry(`beacons:${b.id}`, b.name, formatBeaconCategory(b), b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost, b.rarity)"
-                      @pointerleave="clearHover"
+                      @pointerenter="!metaStore.isBeaconUnlocked(b.id)
+                        ? hoverLockedItem(`beacons:${b.id}`, 'beacon', b.id)
+                        : hoverEntry(`beacons:${b.id}`, b.name, formatBeaconCategory(b), b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost, b.rarity)"
                     >
                       <CommonAppIcon
                         kind="beacon"
                         size="sm"
                         hover-scale
-                        :visual="isUnlocked('beacons', b.id) ? b.visual : lockedVisual"
-                        :name="isUnlocked('beacons', b.id) ? b.name : 'Undiscovered'"
-                        :description="isUnlocked('beacons', b.id) ? b.description : 'Obtain or use to unlock.'"
-                        :mastery-tier="metaStore.meta.compendium.mastery.beacons[b.id]"
+                        :visual="!metaStore.isBeaconUnlocked(b.id) ? lockedAchievementVisual : (isUnlocked('beacons', b.id) ? b.visual : lockedVisual)"
+                        :name="!metaStore.isBeaconUnlocked(b.id) ? 'Locked' : (isUnlocked('beacons', b.id) ? b.name : 'Undiscovered')"
+                        :description="!metaStore.isBeaconUnlocked(b.id) ? 'Complete the required Achievement to unlock.' : (isUnlocked('beacons', b.id) ? b.description : 'Obtain or use to unlock.')"
+                        :mastery-tier="metaStore.isBeaconUnlocked(b.id) ? metaStore.meta.compendium.mastery.beacons[b.id] : undefined"
                         suppress-floating-tooltip
                       />
                     </div>
@@ -1040,17 +1189,18 @@ async function toggleSearchMode() {
                       v-for="c in section.items"
                       :key="c.id"
                       :class="itemSlotClass"
-                      @pointerenter="hoverEntry(`charms:${c.id}`, c.name, formatCharmCategory(c), c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id], c.cost, c.rarity)"
-                      @pointerleave="clearHover"
+                      @pointerenter="!metaStore.isCharmUnlocked(c.id)
+                        ? hoverLockedItem(`charms:${c.id}`, 'charm', c.id, c.rarity === 'mythic')
+                        : hoverEntry(`charms:${c.id}`, c.name, formatCharmCategory(c), c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id], c.cost, c.rarity)"
                     >
                       <CommonAppIcon
                         kind="charm"
                         size="sm"
                         hover-scale
-                        :visual="isUnlocked('charms', c.id) ? c.visual : lockedVisual"
-                        :name="isUnlocked('charms', c.id) ? c.name : 'Undiscovered'"
-                        :description="isUnlocked('charms', c.id) ? c.description : 'Obtain or use to unlock.'"
-                        :mastery-tier="metaStore.meta.compendium.mastery.charms[c.id]"
+                        :visual="!metaStore.isCharmUnlocked(c.id) ? lockedAchievementVisual : (isUnlocked('charms', c.id) ? c.visual : lockedVisual)"
+                        :name="!metaStore.isCharmUnlocked(c.id) ? 'Locked' : (isUnlocked('charms', c.id) ? c.name : 'Undiscovered')"
+                        :description="!metaStore.isCharmUnlocked(c.id) ? 'Complete the required Achievement to unlock.' : (isUnlocked('charms', c.id) ? c.description : 'Obtain or use to unlock.')"
+                        :mastery-tier="metaStore.isCharmUnlocked(c.id) ? metaStore.meta.compendium.mastery.charms[c.id] : undefined"
                         suppress-floating-tooltip
                       />
                     </div>
@@ -1070,7 +1220,6 @@ async function toggleSearchMode() {
                   :key="t.id"
                   :class="itemSlotClass"
                   @pointerenter="hoverEntry(`tricks:${t.id}`, t.name, t.category, t.description, isUnlocked('tricks', t.id), t.visual, 'trick', undefined, t.cost, t.rarity)"
-                  @pointerleave="clearHover"
                 >
                   <CommonAppIcon
                     kind="trick"
@@ -1097,7 +1246,6 @@ async function toggleSearchMode() {
                     :key="b.id"
                     :class="itemSlotClass"
                     @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Minor Boss', b.description, isUnlocked('bosses', b.id), b.visual, 'circle')"
-                    @pointerleave="clearHover"
                   >
                     <CommonAppIcon
                       kind="circle"
@@ -1122,7 +1270,6 @@ async function toggleSearchMode() {
                     :key="b.id"
                     :class="itemSlotClass"
                     @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Major Boss (R12/R24+)', b.description, isUnlocked('bosses', b.id), b.visual, 'circle')"
-                    @pointerleave="clearHover"
                   >
                     <CommonAppIcon
                       kind="circle"
@@ -1132,6 +1279,63 @@ async function toggleSearchMode() {
                       :name="isUnlocked('bosses', b.id) ? b.name : 'Undiscovered'"
                       :description="isUnlocked('bosses', b.id) ? b.description : 'Encounter to unlock.'"
                       suppress-floating-tooltip
+                    />
+                  </div>
+                </div>
+              </section>
+            </template>
+
+            <!-- ACHIEVEMENTS -->
+            <template v-else-if="activeTab === 'achievements'">
+              <section>
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Unlocks ({{ unlockAchievements.filter(a => isAchievementEarned(a)).length }} / {{ unlockAchievements.length }})
+                </h3>
+                <div class="flex flex-wrap gap-2">
+                  <div
+                    v-for="ach in unlockAchievements"
+                    :key="ach.id"
+                    :class="itemSlotClass"
+                    @pointerenter="hoverAchievement(ach)"
+                  >
+                    <CommonAchievementEmblem
+                      size="sm"
+                      hover-scale
+                      :locked="!isAchievementEarned(ach)"
+                      :visual="getAchievementDisplay(ach, isAchievementEarned(ach), getAchievementStatValue(ach)).visual"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <h3 class="text-[11px] font-bold uppercase tracking-wider text-fuchsia-300/90">
+                    Prestige ({{ prestigeAchievements.filter(a => isAchievementEarned(a)).length }} / {{ prestigeAchievements.length }})
+                  </h3>
+                  <span
+                    class="rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums"
+                    :class="metaStore.areMythicsUnlocked
+                      ? 'border-fuchsia-400/70 bg-fuchsia-950/70 text-fuchsia-200'
+                      : 'border-slate-700 bg-slate-900/90 text-slate-400'"
+                  >
+                    {{ metaStore.areMythicsUnlocked
+                      ? 'Mythic Charms Unlocked'
+                      : `Mythic Charms: ${metaStore.prestigeUnlockedCount} / ${MYTHIC_PRESTIGE_REQUIREMENT} Prestige` }}
+                  </span>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <div
+                    v-for="ach in prestigeAchievements"
+                    :key="ach.id"
+                    :class="itemSlotClass"
+                    @pointerenter="hoverAchievement(ach)"
+                  >
+                    <CommonAchievementEmblem
+                      size="sm"
+                      hover-scale
+                      :locked="!isAchievementEarned(ach)"
+                      :visual="getAchievementDisplay(ach, isAchievementEarned(ach), getAchievementStatValue(ach)).visual"
                     />
                   </div>
                 </div>

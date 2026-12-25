@@ -18,3 +18,14 @@ export { TRICKS } from './tricks'
 export { BOSS_RULES } from './bosses'
 export { DIFFICULTY_TIERS, getDifficultyTierDef } from './difficultyTiers'
 export { SETS, SET_ORDER, MOSAIC_TILE_POOL, getSetDef, type SetDefinition } from './sets'
+export {
+  ACHIEVEMENTS,
+  ACHIEVEMENT_STAT_KEYS,
+  MYTHIC_PRESTIGE_REQUIREMENT,
+  getAchievementDef,
+  getUnlockAchievementForCharm,
+  getUnlockAchievementForBeacon,
+  type AchievementCategory,
+  type AchievementDef,
+  type AchievementStatKey
+} from './achievements'

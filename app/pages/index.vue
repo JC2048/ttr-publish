@@ -30,7 +30,12 @@ const displayedCoins = computed(() => playbackStore.displayCoins ?? combat.value
 
 watch(() => playbackStore.coinsPunchSeq, () => {
   if (!coinsBoxRef.value) return
-  animate(coinsBoxRef.value, { scale: [1, 1.18, 1], duration: 340, ease: spring({ stiffness: 360, damping: 14 }) })
+  animate(coinsBoxRef.value, {
+    scale: [1, 1.18, 1],
+    duration: 340,
+    ease: spring({ stiffness: 360, damping: 14 }),
+    playbackRate: playbackStore.coinsPunchSpeedRate
+  })
 })
 
 watch(() => runStore.sceneTransition, (mode) => {
@@ -94,7 +99,8 @@ watch(() => playbackStore.enemyHpImpactSeq, (seq) => {
   animate(enemyHpBarRef.value, {
     x: [-8, 8, -5, 5, 0],
     duration: 280,
-    ease: 'outQuad'
+    ease: 'outQuad',
+    playbackRate: playbackStore.scoringSpeedRate
   })
 })
 

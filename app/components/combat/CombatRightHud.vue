@@ -50,6 +50,7 @@ interface StatusBadge {
   bgClass: string
   title: string
   description: string
+  count?: number
 }
 
 const playerStatuses = computed<StatusBadge[]>(() => {
@@ -64,16 +65,6 @@ const playerStatuses = computed<StatusBadge[]>(() => {
       bgClass: 'bg-emerald-950/80 border-emerald-400/60',
       title: 'Smoke & Mirrors',
       description: 'Negates all HP damage from the next Board Wipe.'
-    })
-  }
-  if (c.misdirectionActive) {
-    list.push({
-      id: 'misdirection',
-      icon: 'i-material-symbols-psychology',
-      colorClass: 'text-rose-300',
-      bgClass: 'bg-rose-950/80 border-rose-400/60',
-      title: 'Misdirection',
-      description: 'After your next placement, the enemy skips its turn.'
     })
   }
   if (c.fatigueActive) {
@@ -103,6 +94,20 @@ const enemyStatuses = computed<StatusBadge[]>(() => {
   const c = combat.value
   if (!c) return []
   const list: StatusBadge[] = []
+  if ((c.misdirectionStacks ?? 0) > 0) {
+    const stacks = c.misdirectionStacks
+    list.push({
+      id: 'misdirection',
+      icon: 'i-material-symbols-psychology',
+      colorClass: 'text-np-imayoh',
+      bgClass: 'bg-rose-950/80 border-np-imayoh/70',
+      title: stacks > 1 ? `Misdirection (×${stacks})` : 'Misdirection',
+      description: stacks > 1
+        ? `Skips the enemy's next {count:${stacks}} turns.`
+        : 'Skip the next enemy turn.',
+      count: stacks > 1 ? stacks : undefined
+    })
+  }
   if (c.enemyChillStacks > 0) {
     const pct = Math.min(80, c.enemyChillStacks * 10)
     list.push({
@@ -162,25 +167,29 @@ function inspectWipe() {
 }
 
 function animateBars() {
+  const rate = playbackStore.activeEventSpeedRate
   if (playerBarRef.value) {
     animate(playerBarRef.value, {
       width: `${Math.min(100, Math.max(0, playerGauge.value))}%`,
       ease: 'outQuart',
-      duration: 240
+      duration: 240,
+      playbackRate: rate
     })
   }
   if (enemyBarRef.value) {
     animate(enemyBarRef.value, {
       width: `${Math.min(100, Math.max(0, enemyGauge.value))}%`,
       ease: 'outQuart',
-      duration: 240
+      duration: 240,
+      playbackRate: rate
     })
   }
   if (firstBadgeRef.value) {
     animate(firstBadgeRef.value, {
       scale: [1, 1.18, 1],
       duration: 240,
-      ease: 'outQuart'
+      ease: 'outQuart',
+      playbackRate: rate
     })
   }
 }
@@ -191,12 +200,12 @@ watch([playerGauge, enemyGauge, () => combat.value?.subPhase], () => {
 
 watch(() => playbackStore.hpPunchSeq, () => {
   if (!hpBoxRef.value) return
-  animate(hpBoxRef.value, { scale: [1, 1.08, 1], x: [-3, 3, 0], duration: 320, ease: 'outQuart' })
+  animate(hpBoxRef.value, { scale: [1, 1.08, 1], x: [-3, 3, 0], duration: 320, ease: 'outQuart', playbackRate: playbackStore.activeEventSpeedRate })
 })
 
 watch(() => playbackStore.aegisPunchSeq, () => {
   if (!hpBoxRef.value) return
-  animate(hpBoxRef.value, { scale: [1, 1.1, 1], duration: 320, ease: spring({ stiffness: 360, damping: 14 }) })
+  animate(hpBoxRef.value, { scale: [1, 1.1, 1], duration: 320, ease: spring({ stiffness: 360, damping: 14 }), playbackRate: playbackStore.activeEventSpeedRate })
 })
 
 onMounted(() => {
@@ -344,12 +353,13 @@ onBeforeUnmount(() => {
         <div
           v-for="st in enemyStatuses"
           :key="st.id"
-          class="flex h-4 w-4 items-center justify-center rounded border cursor-help"
+          class="flex h-4 min-w-4 items-center justify-center gap-0.5 rounded border px-0.5 cursor-help"
           :class="st.bgClass"
           @pointerenter="hoverInspector.inspectInfo(st.title, st.description, 'Boss Status')"
           @pointerleave="hoverInspector.clearInspected()"
         >
           <UIcon :name="st.icon" class="text-[11px]" :class="st.colorClass" />
+          <span v-if="st.count" class="text-[9px] font-black leading-none tabular-nums" :class="st.colorClass">{{ st.count }}</span>
         </div>
       </div>
     </div>

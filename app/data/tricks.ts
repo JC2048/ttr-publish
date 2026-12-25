@@ -1,6 +1,6 @@
 import { advancePlayerGauge } from '../engine/actionGauge'
 import { getEffectiveConfig } from '../engine/config'
-import { addAegis, addVolatileToTray, applyMaterialToPiece, createVolatilePiece, gainCharge, getEffectivePermanentBagSize, getVolatileTrayCap, notifyEnemyRemovedUnscored, spendCharge } from '../engine/effects'
+import { addAegis, addVolatileToTray, applyEngravingToPiece, applyMaterialToPiece, createVolatilePiece, gainCharge, getEffectivePermanentBagSize, getVolatileTrayCap, notifyEnemyRemovedUnscored, spendCharge } from '../engine/effects'
 import { defineTrick } from '../engine/factories'
 import { pickRandom } from '../engine/rng'
 import type { EngravingId, MaterialId, VisualToken, VolatileId } from '../engine/types'
@@ -206,7 +206,7 @@ const UTILITY_TRICKS = [
     id: 'misdirection',
     name: 'Misdirection',
     category: 'Trick · Tempo',
-    description: 'After your next placement, the AI skips its turn (cannot be used back-to-back).',
+    description: 'Skip the next enemy turn.',
     rarity: 'rare',
     cost: 4,
     trickGroup: 'utility',
@@ -217,14 +217,11 @@ const UTILITY_TRICKS = [
     },
     canUse(run) {
       if (!run.combat) return { ok: false, reason: 'Combat only' }
-      if (run.combat.misdirectionActive || run.combat.misdirectionUsedLastTurn) {
-        return { ok: false, reason: 'Cannot use Misdirection back-to-back' }
-      }
       return { ok: true }
     },
     execute(ctx) {
-      ctx.state.misdirectionActive = true
-      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Misdirection', label: 'AI Skips Next Turn', tone: 'count' })
+      ctx.state.misdirectionStacks = (ctx.state.misdirectionStacks ?? 0) + 1
+      ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Misdirection', label: 'Enemy Turn Skipped ×1', tone: 'count' })
       return { ok: true }
     }
   }),
@@ -384,6 +381,7 @@ const UTILITY_TRICKS = [
       const idx = ctx.state.hand.findIndex(p => p?.uid === target?.pieceUid)
       if (idx < 0) return { ok: false, error: 'Select a Piece in Hand first' }
       ctx.state.hand[idx] = null
+      ctx.run.piecesDestroyedOrVanishedThisRun = (ctx.run.piecesDestroyedOrVanishedThisRun ?? 0) + 1
       ctx.events.push({ type: 'TRIGGER_BADGE', source: 'Flash Paper', label: 'Destroyed Piece', tone: 'dmg' })
       return { ok: true }
     },
@@ -394,17 +392,17 @@ const UTILITY_TRICKS = [
       if (!run.shop || !target?.pieceUid) return { ok: false, error: 'Select a Piece first' }
       const idx = run.shop.previewHand.findIndex(p => p.uid === target.pieceUid)
       if (idx < 0) return { ok: false, error: 'Select a Piece in Sample Hand' }
-      const [removed] = run.shop.previewHand.splice(idx, 1)
+      const removed = run.shop.previewHand[idx]
       if (removed) {
         run.permanentBag = run.permanentBag.filter(p => p.uid !== removed.uid)
+        run.piecesDestroyedOrVanishedThisRun = (run.piecesDestroyedOrVanishedThisRun ?? 0) + 1
       }
-      const handSize = getEffectiveConfig(run.difficultyTier, run.setId).handSize
       const inHand = new Set(run.shop.previewHand.map(p => p.uid))
-      for (const piece of run.permanentBag) {
-        if (run.shop.previewHand.length >= handSize) break
-        if (inHand.has(piece.uid)) continue
-        run.shop.previewHand.push(piece)
-        inHand.add(piece.uid)
+      const replacement = run.permanentBag.find(piece => !inHand.has(piece.uid))
+      if (replacement) {
+        run.shop.previewHand[idx] = replacement
+      } else {
+        run.shop.previewHand.splice(idx, 1)
       }
       return { ok: true }
     }
@@ -613,7 +611,7 @@ const ENGRAVING_IMBUE_TRICKS = ENGRAVING_IMBUE_SPECS.map(spec =>
     execute(ctx, target) {
       const piece = ctx.state.hand.find(p => p?.uid === target?.pieceUid)
       if (!piece) return { ok: false, error: 'Select a Piece in Hand first' }
-      piece.engraving = spec.id
+      applyEngravingToPiece(piece, spec.id)
       ctx.events.push({
         type: 'TRIGGER_BADGE',
         source: `Etch: ${spec.name}`,
@@ -626,9 +624,9 @@ const ENGRAVING_IMBUE_TRICKS = ENGRAVING_IMBUE_SPECS.map(spec =>
       const piece = run.shop?.previewHand.find(p => p.uid === target?.pieceUid)
         ?? run.permanentBag.find(p => p.uid === target?.pieceUid)
       if (!piece) return { ok: false, error: 'Select a Piece first' }
-      piece.engraving = spec.id
+      applyEngravingToPiece(piece, spec.id)
       const bagPiece = run.permanentBag.find(p => p.uid === piece.uid)
-      if (bagPiece && bagPiece !== piece) bagPiece.engraving = spec.id
+      if (bagPiece && bagPiece !== piece) applyEngravingToPiece(bagPiece, spec.id)
       return { ok: true }
     }
   })

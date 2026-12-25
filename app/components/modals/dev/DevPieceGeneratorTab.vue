@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ENGRAVINGS } from '~/data/engravings'
 import { MATERIALS } from '~/data/materials'
-import { VOLATILES } from '~/data/volatiles'
 import { getPieceUpgrade } from '~/engine/factories'
-import type { EngravingId, MaterialId, PieceInstance, VolatileId } from '~/engine/types'
+import type { EngravingId, MaterialId, PieceInstance } from '~/engine/types'
 import { useRunStore } from '~/stores/useRunStore'
+
+type DevPieceZone = 'hand' | 'draw' | 'discard' | 'board' | 'bag'
+
+interface PieceEntry {
+  zone: DevPieceZone
+  label: string
+  piece: PieceInstance
+}
 
 const emit = defineEmits<{
   feedback: [payload: { ok: boolean; message: string }]
@@ -13,8 +20,8 @@ const emit = defineEmits<{
 
 const runStore = useRunStore()
 
-const mode = ref<'piece' | 'volatile'>('piece')
-const editingHandIndex = ref<number | null>(null)
+const activeZone = ref<DevPieceZone>('hand')
+const editingTarget = ref<{ zone: DevPieceZone; uid: string; label: string } | null>(null)
 
 const baseValue = ref(10)
 const bonusBase = ref(0)
@@ -23,64 +30,133 @@ const jadeMult = ref(0)
 const wanderingBase = ref(0)
 const material = ref<'' | MaterialId>('')
 const engraving = ref<'' | EngravingId>('')
-const volatileTrait = ref<VolatileId>('smoldering')
 const isAnchor = ref(false)
 const isVanishing = ref(false)
 
 const hasRun = computed(() => Boolean(runStore.run))
 const inCombat = computed(() => runStore.run?.phase === 'COMBAT' && Boolean(runStore.run.combat))
-const hand = computed(() => runStore.run?.combat?.hand ?? [])
-const volatileTrayCount = computed(() => {
-  if (!runStore.run) return 0
-  return inCombat.value ? runStore.run.combat!.volatileTray.length : runStore.run.volatileTray.length
-})
-const trayCap = computed(() => runStore.trayCap)
 
-const availableMaterials = computed(() => {
-  if (mode.value === 'volatile') {
-    return MATERIALS.filter(m => !getPieceUpgrade(m.id)?.excludeFromVolatile)
-  }
-  return MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly)
-})
+watch(
+  inCombat,
+  (combatNow) => {
+    if (combatNow) {
+      if (activeZone.value === 'bag') activeZone.value = 'hand'
+    } else {
+      activeZone.value = 'bag'
+      if (editingTarget.value && editingTarget.value.zone !== 'bag') {
+        editingTarget.value = null
+      }
+    }
+  },
+  { immediate: true }
+)
 
-const availableEngravings = computed(() => {
-  if (mode.value === 'volatile') {
-    return ENGRAVINGS
-  }
-  return ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly)
-})
+const availableMaterials = computed(() =>
+  MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly)
+)
+
+const availableEngravings = computed(() =>
+  ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly)
+)
 
 const selectedMaterialDef = computed(() => (material.value ? getPieceUpgrade(material.value) : null))
 const selectedEngravingDef = computed(() => (engraving.value ? getPieceUpgrade(engraving.value) : null))
-const selectedVolatileDef = computed(() => (mode.value === 'volatile' ? getPieceUpgrade(volatileTrait.value) : null))
 
-function switchMode(next: 'piece' | 'volatile') {
-  mode.value = next
-  editingHandIndex.value = null
-  if (next === 'piece') {
-    if (material.value && getPieceUpgrade(material.value)?.volatileOnly) material.value = ''
-    if (engraving.value && getPieceUpgrade(engraving.value)?.volatileOnly) engraving.value = ''
-  } else {
-    if (material.value && getPieceUpgrade(material.value)?.excludeFromVolatile) material.value = ''
-  }
+function sortPiecesShallow(list: PieceInstance[]): PieceInstance[] {
+  return [...list].sort((a, b) => {
+    const aMat = a.material ?? ''
+    const bMat = b.material ?? ''
+    const aEng = a.engraving ?? ''
+    const bEng = b.engraving ?? ''
+    const aUp = Boolean(aMat || aEng)
+    const bUp = Boolean(bMat || bEng)
+    if (aUp !== bUp) return aUp ? -1 : 1
+    const matCmp = aMat.localeCompare(bMat)
+    if (matCmp !== 0) return matCmp
+    const engCmp = aEng.localeCompare(bEng)
+    if (engCmp !== 0) return engCmp
+    return a.uid.localeCompare(b.uid)
+  })
 }
 
-function loadHandPiece(index: number, piece: PieceInstance) {
-  mode.value = 'piece'
-  editingHandIndex.value = index
-  baseValue.value = piece.baseValue
-  bonusBase.value = piece.bonusBase
-  bonusMult.value = piece.bonusMult
-  jadeMult.value = piece.jadeMult ?? 0
-  wanderingBase.value = piece.wanderingBase ?? 0
-  material.value = piece.material ?? ''
-  engraving.value = piece.engraving ?? ''
-  isAnchor.value = Boolean(piece.isAnchor)
-  isVanishing.value = Boolean(piece.isVanishing)
+const zoneCounts = computed(() => {
+  const run = runStore.run
+  if (!run) {
+    return { hand: 0, draw: 0, board: 0, discard: 0, bag: 0 }
+  }
+  if (inCombat.value && run.combat) {
+    const c = run.combat
+    return {
+      hand: c.hand.filter((p): p is PieceInstance => p !== null).length,
+      draw: c.drawPile.length,
+      board: c.grid.filter((p): p is PieceInstance => p !== null && p.owner === 'player' && !p.isAnchor && !p.isVolatile).length,
+      discard: c.discardPile.length,
+      bag: run.permanentBag.length
+    }
+  }
+  return { hand: 0, draw: 0, board: 0, discard: 0, bag: run.permanentBag.length }
+})
+
+const zoneEntries = computed<PieceEntry[]>(() => {
+  const run = runStore.run
+  if (!run) return []
+
+  if (inCombat.value && run.combat) {
+    const c = run.combat
+    if (activeZone.value === 'hand') {
+      const list: PieceEntry[] = []
+      c.hand.forEach((p, idx) => {
+        if (p) list.push({ zone: 'hand', label: `Hand #${idx + 1}`, piece: p })
+      })
+      return list
+    }
+    if (activeZone.value === 'draw') {
+      return sortPiecesShallow(c.drawPile).map((p, idx) => ({
+        zone: 'draw',
+        label: `Bag #${idx + 1}`,
+        piece: p
+      }))
+    }
+    if (activeZone.value === 'board') {
+      const list: PieceEntry[] = []
+      c.grid.forEach((p, idx) => {
+        if (p && p.owner === 'player' && !p.isAnchor && !p.isVolatile) {
+          list.push({ zone: 'board', label: `Cell #${idx}`, piece: p })
+        }
+      })
+      return list
+    }
+    if (activeZone.value === 'discard') {
+      return sortPiecesShallow(c.discardPile).map((p, idx) => ({
+        zone: 'discard',
+        label: `Disc #${idx + 1}`,
+        piece: p
+      }))
+    }
+  }
+
+  return sortPiecesShallow(run.permanentBag).map((p, idx) => ({
+    zone: 'bag',
+    label: `Piece #${idx + 1}`,
+    piece: p
+  }))
+})
+
+function loadPieceForEdit(entry: PieceEntry) {
+  editingTarget.value = { zone: entry.zone, uid: entry.piece.uid, label: entry.label }
+  baseValue.value = entry.piece.baseValue
+  bonusBase.value = entry.piece.bonusBase
+  bonusMult.value = entry.piece.bonusMult
+  jadeMult.value = entry.piece.jadeMult ?? 0
+  wanderingBase.value = entry.piece.wanderingBase ?? 0
+  material.value = entry.piece.material ?? ''
+  engraving.value = entry.piece.engraving ?? ''
+  isAnchor.value = Boolean(entry.piece.isAnchor)
+  isVanishing.value = Boolean(entry.piece.isVanishing)
 }
 
 function resetToNewPiece() {
-  editingHandIndex.value = null
+  editingTarget.value = null
   baseValue.value = runStore.effectiveConfig.basePieceValue
   bonusBase.value = 0
   bonusMult.value = 0
@@ -94,7 +170,7 @@ function resetToNewPiece() {
 
 function buildConfig() {
   return {
-    isVolatile: mode.value === 'volatile',
+    isVolatile: false,
     baseValue: Number(baseValue.value) || 0,
     bonusBase: Number(bonusBase.value) || 0,
     bonusMult: Number(bonusMult.value) || 0,
@@ -102,7 +178,6 @@ function buildConfig() {
     wanderingBase: Number(wanderingBase.value) || 0,
     material: material.value || undefined,
     engraving: engraving.value || undefined,
-    volatileTrait: mode.value === 'volatile' ? volatileTrait.value : undefined,
     isAnchor: isAnchor.value,
     isVanishing: isVanishing.value
   }
@@ -110,95 +185,173 @@ function buildConfig() {
 
 function onSubmit() {
   const cfg = buildConfig()
-  if (mode.value === 'volatile') {
-    emit('feedback', runStore.devAddVolatileToTray(cfg))
-    return
-  }
-  if (editingHandIndex.value !== null) {
-    emit('feedback', runStore.devUpdateHandPiece(editingHandIndex.value, cfg))
+  if (editingTarget.value) {
+    const res = runStore.devUpdatePiece(editingTarget.value.zone, editingTarget.value.uid, cfg)
+    emit('feedback', res)
     return
   }
   emit('feedback', runStore.devAddPieceToBag(cfg))
 }
 
-function formatPieceLabel(p: PieceInstance): string {
-  const parts: string[] = [`B${p.baseValue + p.bonusBase + (p.wanderingBase ?? 0)}`]
-  if (p.material) parts.push(p.material)
-  if (p.engraving) parts.push(p.engraving)
+function onDuplicate(entry: PieceEntry) {
+  emit('feedback', runStore.devDuplicatePiece(entry.zone, entry.piece.uid))
+}
+
+function onDelete(entry: PieceEntry) {
+  const res = runStore.devDeletePiece(entry.zone, entry.piece.uid)
+  if (res.ok && editingTarget.value?.uid === entry.piece.uid) {
+    editingTarget.value = null
+  }
+  emit('feedback', res)
+}
+
+function formatPieceSummary(p: PieceInstance): string {
+  const totalBase = p.baseValue + p.bonusBase + (p.wanderingBase ?? 0)
+  const totalMult = Number((p.bonusMult + (p.jadeMult ?? 0)).toFixed(2))
+  const parts: string[] = [`B${totalBase}`]
+  if (totalMult !== 0) parts.push(`${totalMult > 0 ? '+' : ''}${totalMult}M`)
+  if (p.material) parts.push(getPieceUpgrade(p.material)?.name ?? p.material)
+  if (p.engraving) parts.push(getPieceUpgrade(p.engraving)?.name ?? p.engraving)
   return parts.join(' · ')
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
-    <!-- Mode & Hand Strip -->
+    <!-- Top Bar -->
     <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2">
-      <div class="flex items-center gap-2">
-        <UButton
-          size="xs"
-          :color="mode === 'piece' ? 'warning' : 'neutral'"
-          :variant="mode === 'piece' ? 'solid' : 'soft'"
-          @click="switchMode('piece')"
+      <div class="flex items-center gap-2 text-xs">
+        <span class="font-extrabold uppercase tracking-wider text-slate-300">
+          Standard Piece Generator &amp; Edit Bag
+        </span>
+        <span
+          v-if="editingTarget"
+          class="rounded border border-amber-400/50 bg-amber-950/40 px-2 py-0.5 text-[10px] font-bold text-amber-200"
         >
-          Standard Piece
-        </UButton>
-        <UButton
-          size="xs"
-          :color="mode === 'volatile' ? 'warning' : 'neutral'"
-          :variant="mode === 'volatile' ? 'solid' : 'soft'"
-          @click="switchMode('volatile')"
-        >
-          Volatile ({{ volatileTrayCount }}/{{ trayCap }})
-        </UButton>
+          Editing {{ editingTarget.label }}
+        </span>
       </div>
 
-      <UButton
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        icon="i-material-symbols-restart-alt"
-        @click="resetToNewPiece"
-      >
-        Reset Form
-      </UButton>
-    </div>
-
-    <!-- Clickable Hand Strip (Edit Hand Piece directly in combat) -->
-    <div
-      v-if="inCombat && mode === 'piece'"
-      class="rounded-xl border border-sky-500/30 bg-sky-950/15 px-3 py-2 flex flex-col gap-1.5"
-    >
-      <div class="flex items-center justify-between text-[11px]">
-        <span class="font-extrabold uppercase tracking-wider text-sky-300">
-          Click a Hand Piece to Edit Directly
-        </span>
+      <div class="flex items-center gap-1.5">
         <UButton
-          v-if="editingHandIndex !== null"
+          v-if="editingTarget"
           size="xs"
           color="neutral"
           variant="soft"
-          @click="editingHandIndex = null"
+          @click="editingTarget = null"
         >
-          Switch back to Add to Bag
+          Switch back to Add New Piece
+        </UButton>
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-material-symbols-restart-alt"
+          @click="resetToNewPiece"
+        >
+          Reset Form
         </UButton>
       </div>
-      <div class="grid grid-cols-4 gap-2">
-        <button
-          v-for="(piece, idx) in hand"
-          :key="idx"
-          type="button"
-          :disabled="!piece"
-          class="rounded-lg border px-2 py-1.5 text-left transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-          :class="editingHandIndex === idx
+    </div>
+
+    <!-- Edit Bag Section -->
+    <div
+      v-if="hasRun"
+      class="rounded-xl border border-sky-500/30 bg-sky-950/15 px-3 py-2 flex flex-col gap-2"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <template v-if="inCombat">
+            <UButton
+              size="xs"
+              :color="activeZone === 'hand' ? 'info' : 'neutral'"
+              :variant="activeZone === 'hand' ? 'solid' : 'soft'"
+              @click="activeZone = 'hand'"
+            >
+              Hand ({{ zoneCounts.hand }})
+            </UButton>
+            <UButton
+              size="xs"
+              :color="activeZone === 'draw' ? 'info' : 'neutral'"
+              :variant="activeZone === 'draw' ? 'solid' : 'soft'"
+              @click="activeZone = 'draw'"
+            >
+              In Bag ({{ zoneCounts.draw }})
+            </UButton>
+            <UButton
+              size="xs"
+              :color="activeZone === 'board' ? 'info' : 'neutral'"
+              :variant="activeZone === 'board' ? 'solid' : 'soft'"
+              @click="activeZone = 'board'"
+            >
+              On Board ({{ zoneCounts.board }})
+            </UButton>
+            <UButton
+              size="xs"
+              :color="activeZone === 'discard' ? 'info' : 'neutral'"
+              :variant="activeZone === 'discard' ? 'solid' : 'soft'"
+              @click="activeZone = 'discard'"
+            >
+              Discard ({{ zoneCounts.discard }})
+            </UButton>
+          </template>
+          <span v-else class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
+            Permanent Bag ({{ zoneCounts.bag }})
+          </span>
+        </div>
+
+        <span class="text-[10px] text-slate-400">
+          Click to edit · Delete bypasses bag floor ({{ runStore.effectiveConfig.minBagFloor }})
+        </span>
+      </div>
+
+      <div
+        v-if="zoneEntries.length > 0"
+        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto pr-1"
+      >
+        <div
+          v-for="entry in zoneEntries"
+          :key="`${entry.zone}-${entry.piece.uid}`"
+          class="flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-colors cursor-pointer"
+          :class="editingTarget?.uid === entry.piece.uid
             ? 'border-amber-400 bg-amber-950/40 text-amber-100'
-            : 'border-slate-700 bg-slate-900/70 text-slate-200 hover:border-sky-400/60'"
-          @click="piece && loadHandPiece(idx, piece)"
+            : 'border-slate-700 bg-slate-900/75 text-slate-200 hover:border-sky-400/60'"
+          @click="loadPieceForEdit(entry)"
         >
-          <div class="text-[10px] font-extrabold uppercase text-slate-400">Hand #{{ idx + 1 }}</div>
-          <div class="text-[11px] font-bold truncate">
-            {{ piece ? formatPieceLabel(piece) : 'Empty' }}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
+              <span>{{ entry.label }}</span>
+              <span v-if="entry.piece.isAnchor" class="text-amber-300">Anchor</span>
+              <span v-if="entry.piece.isVanishing" class="text-fuchsia-300">Vanishing</span>
+            </div>
+            <div class="text-[11px] font-bold truncate">
+              {{ formatPieceSummary(entry.piece) }}
+            </div>
           </div>
-        </button>
+
+          <div class="flex items-center gap-1 shrink-0" @click.stop>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-material-symbols-content-copy"
+              title="Duplicate piece to Bag"
+              @click="onDuplicate(entry)"
+            />
+            <UButton
+              size="xs"
+              color="error"
+              variant="ghost"
+              icon="i-material-symbols-delete"
+              title="Delete piece"
+              @click="onDelete(entry)"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="text-[11px] text-slate-500 italic py-1">
+        No pieces in this zone.
       </div>
     </div>
 
@@ -334,23 +487,11 @@ function formatPieceLabel(p: PieceInstance): string {
           </select>
         </label>
 
-        <label v-if="mode === 'volatile'" class="flex flex-col gap-1 text-[10px] text-slate-400">
-          <span>Volatile Trait</span>
-          <select
-            v-model="volatileTrait"
-            class="rounded-lg border border-amber-500/50 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-amber-200"
-          >
-            <option v-for="v in VOLATILES" :key="v.id" :value="v.id">
-              {{ v.name }}
-            </option>
-          </select>
-        </label>
-
         <!-- Summary Preview -->
         <div class="mt-auto rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-[11px] text-slate-300 flex flex-col gap-1">
           <div class="font-bold text-slate-100 flex items-center justify-between">
             <span>
-              {{ mode === 'volatile' ? `Volatile (${selectedVolatileDef?.name ?? volatileTrait})` : (editingHandIndex !== null ? `Editing Hand #${editingHandIndex + 1}` : 'New Bag Piece') }}
+              {{ editingTarget ? `Editing ${editingTarget.label}` : 'New Bag Piece' }}
             </span>
             <span class="text-sky-300 tabular-nums">
               Base {{ baseValue + bonusBase + wanderingBase }}
@@ -368,14 +509,11 @@ function formatPieceLabel(p: PieceInstance): string {
           color="warning"
           variant="solid"
           class="justify-center font-extrabold"
-          :disabled="!hasRun || (mode === 'volatile' && volatileTrayCount >= trayCap)"
+          :disabled="!hasRun"
           @click="onSubmit"
         >
-          <template v-if="mode === 'volatile'">
-            Add Volatile to Tray ({{ volatileTrayCount }}/{{ trayCap }})
-          </template>
-          <template v-else-if="editingHandIndex !== null">
-            Apply Edits to Hand #{{ editingHandIndex + 1 }}
+          <template v-if="editingTarget">
+            Apply Edits to {{ editingTarget.label }}
           </template>
           <template v-else>
             Add Piece to Bag{{ inCombat ? ' & Draw Pile' : '' }}

@@ -47,7 +47,8 @@ import {
   isStableCheckpointPhase,
   startEndlessFromVictory
 } from '~/engine/stateMachine'
-import { getBeaconDef, getCharmDef, getTrickDef } from '~/engine/factories'
+import { evaluateAchievements, type AchievementEvalContext } from '~/engine/achievementTracker'
+import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
 import {
   LINE_ORDER,
   type BeaconTag,
@@ -56,6 +57,7 @@ import {
   type CombatState,
   type EngravingId,
   type GameEvent,
+  type JsonRecord,
   type LineId,
   type MaterialId,
   type OwnedItemState,
@@ -149,6 +151,23 @@ export const useRunStore = defineStore('run', () => {
     }
   }
 
+  function runAchievementEval(
+    events: GameEvent[] = [],
+    extra?: Omit<AchievementEvalContext, 'run' | 'events' | 'meta'>
+  ) {
+    if (!run.value) return
+    evaluateAchievements({
+      run: run.value,
+      events,
+      meta: {
+        unlockAchievement: (id) => metaStore.unlockAchievement(id),
+        incrementAchievementStat: (key, delta) => metaStore.incrementAchievementStat(key, delta),
+        setHighestTierCleared: metaStore.meta.setHighestTierCleared
+      },
+      ...extra
+    })
+  }
+
   function checkpointIfStable() {
     if (!run.value) return
     if (run.value.phase === 'RUN_DEFEAT') {
@@ -179,6 +198,15 @@ export const useRunStore = defineStore('run', () => {
     if (typeof loaded.coinsSpent !== 'number') loaded.coinsSpent = 0
     if (loaded.solarDialLineId === undefined) loaded.solarDialLineId = null
     if (typeof loaded.solarDialTurns !== 'number') loaded.solarDialTurns = 0
+    if (typeof loaded.tookHpDamageThisRun !== 'boolean') loaded.tookHpDamageThisRun = false
+    if (typeof loaded.maxCharmsHeldThisRun !== 'number') loaded.maxCharmsHeldThisRun = loaded.charms?.length ?? 0
+    if (typeof loaded.tilesInstalledThisRun !== 'boolean') loaded.tilesInstalledThisRun = Array.isArray(loaded.tiles) && loaded.tiles.some(t => t !== null)
+    if (typeof loaded.enemyPiecesDestroyedUnscoredThisRun !== 'number') loaded.enemyPiecesDestroyedUnscoredThisRun = 0
+    if (typeof loaded.piecesDestroyedOrVanishedThisRun !== 'number') loaded.piecesDestroyedOrVanishedThisRun = 0
+    if (typeof loaded.engravingImbuesThisRun !== 'number') loaded.engravingImbuesThisRun = 0
+    if (!Array.isArray(loaded.scoredStandardLinesThisRun)) loaded.scoredStandardLinesThisRun = []
+    if (!Array.isArray(loaded.focalTypesTriggeredThisRun)) loaded.focalTypesTriggeredThisRun = []
+    if (typeof loaded.friendlyRollsPassedThisRun !== 'number') loaded.friendlyRollsPassedThisRun = 0
     if (loaded.combat) {
       if (!loaded.combat.setId) loaded.combat.setId = loaded.setId
       const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
@@ -189,10 +217,43 @@ export const useRunStore = defineStore('run', () => {
       if (typeof loaded.combat.discardsRemaining !== 'number') loaded.combat.discardsRemaining = cfg.baseDiscardsPerRound
       if (loaded.combat.solarDialLineId === undefined) loaded.combat.solarDialLineId = null
       if (typeof loaded.combat.solarDialTurns !== 'number') loaded.combat.solarDialTurns = 0
+      if (typeof loaded.combat.usedOnlyPlainPiecesThisFight !== 'boolean') loaded.combat.usedOnlyPlainPiecesThisFight = true
+      if (typeof loaded.combat.usedOnlyVolatilesThisFight !== 'boolean') loaded.combat.usedOnlyVolatilesThisFight = true
+      if (typeof loaded.combat.obsidianSurvivesThisCombat !== 'number') loaded.combat.obsidianSurvivesThisCombat = 0
+      if (typeof loaded.combat.damageBlockedThisCombat !== 'number') loaded.combat.damageBlockedThisCombat = 0
+      if (typeof loaded.combat.goldCoinsEarnedThisCombat !== 'number') loaded.combat.goldCoinsEarnedThisCombat = 0
+      if (typeof loaded.combat.fullChargeReachedThisCombat !== 'number') loaded.combat.fullChargeReachedThisCombat = 0
+      if (typeof loaded.combat.friendlyRollsPassedThisCombat !== 'number') loaded.combat.friendlyRollsPassedThisCombat = 0
+      if (typeof loaded.combat.friendlyRollsFailedThisCombat !== 'number') loaded.combat.friendlyRollsFailedThisCombat = 0
+      if (typeof loaded.combat.friendlyRollsPassedAccounted !== 'number') loaded.combat.friendlyRollsPassedAccounted = 0
+      if (typeof loaded.combat.friendlyRollsFailedAccounted !== 'number') loaded.combat.friendlyRollsFailedAccounted = 0
+      if (typeof loaded.combat.discardsUsedThisRound !== 'number') loaded.combat.discardsUsedThisRound = 0
+      if (typeof loaded.combat.volatilesPlayedThisTurn !== 'number') loaded.combat.volatilesPlayedThisTurn = 0
+      if (typeof loaded.combat.tricksPlayedThisTurn !== 'number') loaded.combat.tricksPlayedThisTurn = 0
+      if (typeof loaded.combat.retriggersThisSession !== 'number') loaded.combat.retriggersThisSession = 0
+      if (typeof loaded.combat.coinsEarnedThisRound !== 'number') loaded.combat.coinsEarnedThisRound = 0
+      if (typeof loaded.combat.paperLanternBurnedThisSession !== 'boolean') loaded.combat.paperLanternBurnedThisSession = false
+      if (typeof loaded.combat.copperOutOfLineTileTriggered !== 'boolean') loaded.combat.copperOutOfLineTileTriggered = false
+      if (typeof loaded.combat.copperChainTilesThisScore !== 'number') loaded.combat.copperChainTilesThisScore = 0
+      if (typeof loaded.combat.conveyorToConveyorTriggered !== 'boolean') loaded.combat.conveyorToConveyorTriggered = false
+      if (typeof loaded.combat.fossilizedNineAmberTriggered !== 'boolean') loaded.combat.fossilizedNineAmberTriggered = false
+      if (typeof loaded.combat.liveWireTriggered !== 'boolean') loaded.combat.liveWireTriggered = false
+      if (typeof loaded.combat.machGridTriggered !== 'boolean') loaded.combat.machGridTriggered = false
+      if (typeof loaded.combat.maxChargeHeldThisCombat !== 'number') loaded.combat.maxChargeHeldThisCombat = loaded.combat.charge ?? 0
+      if (typeof loaded.combat.maxRadiantLv3TriggersInSession !== 'number') loaded.combat.maxRadiantLv3TriggersInSession = 0
+      if (typeof loaded.combat.defeatedDuringAiTurn !== 'boolean') loaded.combat.defeatedDuringAiTurn = false
+      if (typeof loaded.combat.misdirectionStacks !== 'number') {
+        loaded.combat.misdirectionStacks = loaded.combat.misdirectionActive ? 1 : 0
+      }
+      delete loaded.combat.misdirectionActive
+      delete loaded.combat.misdirectionUsedLastTurn
+      if (!Array.isArray(loaded.combat.lineSnapshotsThisAction)) loaded.combat.lineSnapshotsThisAction = []
     }
     if (loaded.shop) {
       if (loaded.shop.pendingBeaconDefId === undefined) loaded.shop.pendingBeaconDefId = null
       if (loaded.shop.pendingBeaconTag === undefined) loaded.shop.pendingBeaconTag = null
+      if (typeof loaded.shop.consecutiveRerolls !== 'number') loaded.shop.consecutiveRerolls = 0
+      if (typeof loaded.shop.spentThisVisit !== 'number') loaded.shop.spentThisVisit = 0
       if (!Array.isArray(loaded.shop.previewHand)) {
         loaded.shop.previewHand = loaded.permanentBag.slice(0, getEffectiveConfig(loaded.difficultyTier, loaded.setId).handSize)
       }
@@ -302,7 +363,7 @@ export const useRunStore = defineStore('run', () => {
     checkpointIfStable()
   }
 
-  function snapshotCombatForPlayback(combat: CombatState | null | undefined) {
+  function snapshotCombatForPlayback(combat: CombatState | null | undefined, opts?: { includeHand?: boolean }) {
     if (!combat) return undefined
     const pieceLookup: Record<string, PieceInstance> = {}
     for (const p of combat.grid) {
@@ -329,6 +390,7 @@ export const useRunStore = defineStore('run', () => {
 
     return {
       initialGrid: combat.grid.map(p => (p ? { ...p } : null)),
+      ...(opts?.includeHand ? { initialHand: combat.hand.map(p => (p ? { ...p } : null)) } : {}),
       pieceLookup,
       initialPlayerGauge: combat.playerGauge,
       initialEnemyGauge: combat.enemyGauge,
@@ -353,6 +415,7 @@ export const useRunStore = defineStore('run', () => {
         setError(aiRes.error ?? 'AI turn error')
         return
       }
+      runAchievementEval(aiRes.events)
       if (run.value?.phase === 'ROUND_CLEAR' && run.value.lastRoundClear?.isBossRound) {
         checkpointIfStable()
       }
@@ -381,7 +444,7 @@ export const useRunStore = defineStore('run', () => {
     const sel = interaction.selectedPiece.value
     if (!sel) return
 
-    const snap = snapshotCombatForPlayback(run.value.combat)
+    const snap = snapshotCombatForPlayback(run.value.combat, { includeHand: true })
     const pieceRef = sel.source === 'hand'
       ? run.value.combat.hand.find(p => p?.uid === sel.uid)
       : run.value.combat.volatileTray.find(p => p.uid === sel.uid)
@@ -390,8 +453,14 @@ export const useRunStore = defineStore('run', () => {
       setError(res.error ?? 'Invalid placement')
       return
     }
+    if (snap && run.value.combat) {
+      for (const p of run.value.combat.hand) {
+        if (p) snap.pieceLookup[p.uid] = { ...p }
+      }
+    }
     if (pieceRef) metaStore.discoverPieceUpgrades(pieceRef)
     metaStore.recordRunProgress(run.value)
+    runAchievementEval(res.events)
 
     if (run.value.phase === 'ROUND_CLEAR' && run.value.lastRoundClear?.isBossRound) {
       checkpointIfStable()
@@ -434,9 +503,10 @@ export const useRunStore = defineStore('run', () => {
       if (typeof target?.cell === 'number') {
         playbackStore.triggerTileTransform(target.cell)
       }
-      if (target?.pieceUid) {
+      if (target?.pieceUid && trickRef?.defId.startsWith('imbue_')) {
         playbackStore.triggerHandPieceTransform(target.pieceUid)
       }
+      runAchievementEval([])
       checkpointIfStable()
       return
     }
@@ -460,6 +530,7 @@ export const useRunStore = defineStore('run', () => {
     if (target?.pieceUid && res.events.some(e => e.type === 'TRICK_USED' && e.defId.startsWith('imbue_'))) {
       playbackStore.triggerHandPieceTransform(target.pieceUid)
     }
+    runAchievementEval(res.events)
     await playbackStore.enqueue(res.events, snap)
     checkpointIfStable()
   }
@@ -474,6 +545,7 @@ export const useRunStore = defineStore('run', () => {
     interaction.clearSelection()
     interaction.cancelTrick()
     playbackStore.triggerHandDiscard()
+    runAchievementEval(res.events)
     await playbackStore.enqueue(res.events)
     checkpointIfStable()
   }
@@ -535,6 +607,7 @@ export const useRunStore = defineStore('run', () => {
     if (!run.value) return
     sceneTransition.value = 'to_shop'
     await new Promise(resolve => setTimeout(resolve, 260))
+    const combatCoinsEarned = run.value.combat?.coinsEarnedThisRound ?? 0
     const res = completeRoundClear(run.value)
     if (!res.ok) {
       sceneTransition.value = 'none'
@@ -549,20 +622,29 @@ export const useRunStore = defineStore('run', () => {
     } else if (run.value.phase === 'RUN_DEFEAT') {
       metaStore.recordRunEnd(run.value, Boolean(run.value.victoryRecorded))
     }
+    runAchievementEval([], {
+      roundCombatCoinsEarned: combatCoinsEarned,
+      roundClearTotalReward: run.value.lastRoundClear?.totalReward
+    })
     checkpointIfStable()
     setTimeout(() => { sceneTransition.value = 'none' }, 420)
   }
 
   function shopReroll() {
     if (!run.value) return
+    const prevSpent = run.value.coinsSpent
     const res = rerollShop(run.value)
     if (!res.ok) setError(res.error ?? 'Cannot reroll')
-    else checkpointIfStable()
+    else {
+      runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
+      checkpointIfStable()
+    }
   }
 
   function shopBuyOffer(offerUid: string, targetBeaconLine?: LineId) {
     if (!run.value?.shop) return
     const offer = run.value.shop.itemOffers.find(o => o.uid === offerUid)
+    const prevSpent = run.value.coinsSpent
     const res = buyShopOffer(run.value, offerUid, { targetBeaconLine })
     if (!res.ok) {
       setError(res.error ?? 'Purchase failed')
@@ -579,13 +661,16 @@ export const useRunStore = defineStore('run', () => {
         metaStore.discoverItem('tricks', offer.defId)
       }
     }
+    runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
     checkpointIfStable()
   }
 
   function shopOpenPack(packUid: string) {
     if (!run.value) return
+    const prevSpent = run.value.coinsSpent
     const res = buyAndOpenPack(run.value, packUid)
     if (!res.ok) setError(res.error ?? 'Cannot open pack')
+    else runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
   }
 
   function shopPickPackOption(optionUid: string, target?: { pieceUid?: string; cell?: CellIndex }) {
@@ -610,6 +695,7 @@ export const useRunStore = defineStore('run', () => {
         metaStore.incrementItemUsage('charms', opt.defId)
       }
     }
+    runAchievementEval([])
     checkpointIfStable()
   }
 
@@ -622,6 +708,7 @@ export const useRunStore = defineStore('run', () => {
       metaStore.discoverItem('tiles', defId)
       metaStore.incrementItemUsage('tiles', defId)
       playbackStore.triggerTileTransform(cell)
+      runAchievementEval([])
       checkpointIfStable()
     }
   }
@@ -634,15 +721,20 @@ export const useRunStore = defineStore('run', () => {
     else {
       metaStore.discoverItem('beacons', defId)
       metaStore.incrementItemUsage('beacons', defId)
+      runAchievementEval([])
       checkpointIfStable()
     }
   }
 
   function shopCancelPendingBeacon() {
     if (!run.value?.shop?.pendingBeaconDefId) return
+    const prevSpent = run.value.coinsSpent
     const res = cancelPendingBeacon(run.value)
     if (!res.ok) setError(res.error ?? 'Cannot cancel beacon purchase')
-    else checkpointIfStable()
+    else {
+      runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
+      checkpointIfStable()
+    }
   }
 
   function shopSkipPack() {
@@ -659,6 +751,7 @@ export const useRunStore = defineStore('run', () => {
       setError(res.error ?? 'Cannot sell item')
       return
     }
+    runAchievementEval(res.events)
     if (run.value.phase === 'COMBAT' && res.events.length > 0) {
       await playbackStore.enqueue(res.events)
     }
@@ -672,6 +765,7 @@ export const useRunStore = defineStore('run', () => {
       setError(res.error ?? 'Cannot sell Beacon')
       return
     }
+    runAchievementEval(res.events)
     if (run.value.phase === 'COMBAT' && res.events.length > 0) {
       await playbackStore.enqueue(res.events)
     }
@@ -682,12 +776,16 @@ export const useRunStore = defineStore('run', () => {
     if (!run.value) return
     sceneTransition.value = 'to_combat'
     await new Promise(resolve => setTimeout(resolve, 340))
+    const shopExitSnapshot = run.value.shop
+      ? { spentThisVisit: run.value.shop.spentThisVisit ?? 0, coinsAtExit: run.value.coins }
+      : undefined
     const res = exitShopToNextRound(run.value)
     if (!res.ok) {
       sceneTransition.value = 'none'
       setError(res.error ?? 'Finish shop actions first')
       return
     }
+    runAchievementEval([], { shopExitSnapshot })
     // Skip Round Prep screen: enter combat directly
     await startCombat()
     setTimeout(() => { sceneTransition.value = 'none' }, 420)
@@ -719,6 +817,15 @@ export const useRunStore = defineStore('run', () => {
     volatileTrait?: VolatileId
     isAnchor?: boolean
     isVanishing?: boolean
+  }
+
+  type DevPieceZone = 'hand' | 'draw' | 'discard' | 'board' | 'bag'
+
+  interface DevTileEditConfig {
+    defId: string
+    runtime: JsonRecord
+    /** Optional combat activation override (true = dormant/used, false = ready). */
+    capDormant?: boolean
   }
 
   function requireDevRun(): { ok: true; run: RunState } | { ok: false; message: string } {
@@ -1070,6 +1177,314 @@ export const useRunStore = defineStore('run', () => {
     return { ok: true, message: `Added Volatile (${cfg.volatileTrait}) to Tray` }
   }
 
+  function cloneJsonRecord(record: JsonRecord | undefined): JsonRecord {
+    return JSON.parse(JSON.stringify(record ?? {})) as JsonRecord
+  }
+
+  function clonePieceWithNewUid(source: PieceInstance, newUid: string): PieceInstance {
+    const clone = JSON.parse(JSON.stringify(source)) as PieceInstance
+    clone.uid = newUid
+    delete clone.placedThisTurn
+    delete clone.movedThisTurn
+    delete clone.placedTurn
+    delete clone.obsidianSurviveUsed
+    return clone
+  }
+
+  function findPieceInZone(runState: RunState, zone: DevPieceZone, uid: string): PieceInstance | null {
+    const combat = runState.phase === 'COMBAT' ? runState.combat : null
+    if (combat) {
+      if (zone === 'hand') return combat.hand.find(p => p?.uid === uid) ?? null
+      if (zone === 'draw') return combat.drawPile.find(p => p.uid === uid) ?? null
+      if (zone === 'discard') return combat.discardPile.find(p => p.uid === uid) ?? null
+      if (zone === 'board') {
+        return combat.grid.find(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile) ?? null
+      }
+    }
+    return runState.permanentBag.find(p => p.uid === uid) ?? null
+  }
+
+  function devUpdatePiece(zone: DevPieceZone, uid: string, cfg: DevPieceConfig): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const target = findPieceInZone(check.run, zone, uid)
+    if (!target) return { ok: false, message: `Piece not found in ${zone}` }
+    const normalized = { ...cfg, isVolatile: false }
+    applyPieceConfig(target, normalized)
+    const bagPiece = check.run.permanentBag.find(p => p.uid === uid)
+    if (bagPiece && bagPiece !== target) {
+      applyPieceConfig(bagPiece, normalized)
+    }
+    // If updated via 'bag' while in combat, keep any active combat instance synced.
+    if (zone === 'bag' && check.run.phase === 'COMBAT' && check.run.combat) {
+      const combat = check.run.combat
+      const combatMatch =
+        combat.hand.find(p => p?.uid === uid)
+        ?? combat.drawPile.find(p => p.uid === uid)
+        ?? combat.discardPile.find(p => p.uid === uid)
+        ?? combat.grid.find(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+      if (combatMatch && combatMatch !== target) {
+        applyPieceConfig(combatMatch, normalized)
+      }
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Updated piece (Base ${target.baseValue})` }
+  }
+
+  function devDeletePiece(zone: DevPieceZone, uid: string): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    let removed = false
+
+    if (inCombat && check.run.combat) {
+      const combat = check.run.combat
+      if (zone === 'hand') {
+        const idx = combat.hand.findIndex(p => p?.uid === uid)
+        if (idx >= 0) {
+          combat.hand[idx] = null
+          removed = true
+        }
+      } else if (zone === 'board') {
+        const idx = combat.grid.findIndex(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+        if (idx >= 0) {
+          combat.grid[idx] = null
+          removed = true
+        }
+      } else if (zone === 'draw') {
+        const idx = combat.drawPile.findIndex(p => p.uid === uid)
+        if (idx >= 0) {
+          combat.drawPile.splice(idx, 1)
+          removed = true
+        }
+      } else if (zone === 'discard') {
+        const idx = combat.discardPile.findIndex(p => p.uid === uid)
+        if (idx >= 0) {
+          combat.discardPile.splice(idx, 1)
+          removed = true
+        }
+      } else if (zone === 'bag') {
+        const handIdx = combat.hand.findIndex(p => p?.uid === uid)
+        if (handIdx >= 0) { combat.hand[handIdx] = null; removed = true }
+        const gridIdx = combat.grid.findIndex(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+        if (gridIdx >= 0) { combat.grid[gridIdx] = null; removed = true }
+        const drawIdx = combat.drawPile.findIndex(p => p.uid === uid)
+        if (drawIdx >= 0) { combat.drawPile.splice(drawIdx, 1); removed = true }
+        const discardIdx = combat.discardPile.findIndex(p => p.uid === uid)
+        if (discardIdx >= 0) { combat.discardPile.splice(discardIdx, 1); removed = true }
+      }
+    }
+
+    const bagIdx = check.run.permanentBag.findIndex(p => p.uid === uid)
+    if (bagIdx >= 0) {
+      check.run.permanentBag.splice(bagIdx, 1)
+      removed = true
+    }
+
+    if (!removed) return { ok: false, message: `Piece not found in ${zone}` }
+    checkpointIfStable()
+    return { ok: true, message: 'Deleted piece from Bag' }
+  }
+
+  function devDuplicatePiece(zone: DevPieceZone, uid: string): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const source = findPieceInZone(check.run, zone, uid)
+    if (!source) return { ok: false, message: `Piece not found in ${zone}` }
+    const newUid = createUid(check.run, 'piece')
+    const clone = clonePieceWithNewUid(source, newUid)
+    clone.isVolatile = undefined
+    clone.volatileTrait = undefined
+    check.run.permanentBag.push(clone)
+    if (check.run.phase === 'COMBAT' && check.run.combat) {
+      check.run.combat.drawPile.push(JSON.parse(JSON.stringify(clone)) as PieceInstance)
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Duplicated piece to Bag${check.run.phase === 'COMBAT' ? ' & Draw Pile' : ''}` }
+  }
+
+  function devUpdateVolatile(uid: string, cfg: DevPieceConfig): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    if (!cfg.volatileTrait) {
+      return { ok: false, message: 'Select a Volatile trait first' }
+    }
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const tray = inCombat ? check.run.combat!.volatileTray : check.run.volatileTray
+    const target = tray.find(p => p.uid === uid)
+    if (!target) return { ok: false, message: 'Volatile piece not found in Tray' }
+    applyPieceConfig(target, { ...cfg, isVolatile: true })
+    if (inCombat) {
+      check.run.volatileTray = [...tray]
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Updated Volatile (${cfg.volatileTrait})` }
+  }
+
+  function devDeleteVolatile(uid: string): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const tray = inCombat ? check.run.combat!.volatileTray : check.run.volatileTray
+    const idx = tray.findIndex(p => p.uid === uid)
+    if (idx < 0) return { ok: false, message: 'Volatile piece not found in Tray' }
+    const [removed] = tray.splice(idx, 1)
+    if (inCombat) {
+      check.run.volatileTray = [...tray]
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Deleted Volatile (${removed?.volatileTrait ?? 'unknown'})` }
+  }
+
+  function devDuplicateVolatile(uid: string): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const tray = inCombat ? check.run.combat!.volatileTray : check.run.volatileTray
+    const cap = trayCap.value
+    if (tray.length >= cap) {
+      return { ok: false, message: `Volatile Tray full (${tray.length}/${cap})` }
+    }
+    const source = tray.find(p => p.uid === uid)
+    if (!source) return { ok: false, message: 'Volatile piece not found in Tray' }
+    const clone = clonePieceWithNewUid(source, createUid(check.run, 'vpiece'))
+    clone.isVolatile = true
+    tray.push(clone)
+    if (inCombat) {
+      check.run.volatileTray = [...tray]
+    }
+    checkpointIfStable()
+    return { ok: true, message: `Duplicated Volatile (${clone.volatileTrait ?? 'unknown'})` }
+  }
+
+  function clearTileCapUsage(combat: CombatState, item: OwnedItemState | null): void {
+    if (!item) return
+    delete combat.capUsage[`mint_${item.uid}`]
+    delete combat.capUsage[`aegis_${item.uid}`]
+    delete combat.capUsage[`fab_${item.uid}`]
+    const tempoPrefix = `tempo_${item.uid}_`
+    const capPrefix = `cap_tile_${item.uid}_`
+    for (const key of Object.keys(combat.capUsage)) {
+      if (key.startsWith(tempoPrefix) || key.startsWith(capPrefix)) {
+        delete combat.capUsage[key]
+      }
+    }
+  }
+
+  function applyTileCapDormant(combat: CombatState, item: OwnedItemState, dormant: boolean): void {
+    if (item.defId === 'mint_tile') {
+      const key = `mint_${item.uid}`
+      if (dormant) combat.capUsage[key] = 1
+      else delete combat.capUsage[key]
+      item.runtime.usedThisRound = dormant
+    } else if (item.defId === 'aegis_tile') {
+      const key = `aegis_${item.uid}`
+      if (dormant) combat.capUsage[key] = 1
+      else delete combat.capUsage[key]
+    } else if (item.defId === 'fabricator_tile') {
+      const key = `fab_${item.uid}`
+      if (dormant) combat.capUsage[key] = 1
+      else delete combat.capUsage[key]
+    } else if (item.defId === 'tempo_tile') {
+      const key = `tempo_${item.uid}_t${combat.turn}`
+      if (dormant) combat.capUsage[key] = 1
+      else delete combat.capUsage[key]
+    } else if (item.defId === 'capacitor_tile') {
+      const key = `cap_tile_${item.uid}_s${combat.scoringSessions}`
+      if (dormant) combat.capUsage[key] = 1
+      else delete combat.capUsage[key]
+    } else if (item.defId === 'lightning_rod_tile') {
+      item.runtime.used = dormant
+    }
+  }
+
+  function devSetTile(cell: CellIndex, cfg: DevTileEditConfig): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const def = getTileDef(cfg.defId)
+    if (!def) return { ok: false, message: `Unknown tile: ${cfg.defId}` }
+
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const combat = inCombat ? check.run.combat! : null
+    const existing = combat ? combat.tiles[cell] : check.run.tiles[cell]
+    const sameDef = existing?.defId === def.id
+    const uid = sameDef && existing ? existing.uid : createUid(check.run, 'tile')
+
+    if (combat && existing && !sameDef) {
+      clearTileCapUsage(combat, existing)
+    }
+
+    const baseRuntime = cloneJsonRecord(cfg.runtime)
+    const combatItem: OwnedItemState = {
+      uid,
+      defId: def.id,
+      runtime: cloneJsonRecord(baseRuntime)
+    }
+
+    if (combat && cfg.capDormant !== undefined) {
+      applyTileCapDormant(combat, combatItem, cfg.capDormant)
+    } else if (!combat && cfg.capDormant !== undefined) {
+      if (def.id === 'mint_tile') combatItem.runtime.usedThisRound = cfg.capDormant
+      if (def.id === 'lightning_rod_tile') combatItem.runtime.used = cfg.capDormant
+    }
+
+    check.run.tiles[cell] = {
+      uid,
+      defId: def.id,
+      runtime: cloneJsonRecord(combatItem.runtime)
+    }
+    if (combat) {
+      combat.tiles[cell] = combatItem
+    }
+
+    checkpointIfStable()
+    return {
+      ok: true,
+      message: `${sameDef ? 'Updated' : 'Placed'} ${def.name} on cell #${cell}`
+    }
+  }
+
+  function devRemoveTile(cell: CellIndex): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const inCombat = check.run.phase === 'COMBAT' && Boolean(check.run.combat)
+    const combat = inCombat ? check.run.combat! : null
+    const existing = combat ? combat.tiles[cell] : check.run.tiles[cell]
+    if (!existing && !check.run.tiles[cell]) {
+      return { ok: false, message: `Cell #${cell} has no tile` }
+    }
+    if (combat) {
+      clearTileCapUsage(combat, existing ?? null)
+      clearTileCapUsage(combat, check.run.tiles[cell] ?? null)
+      combat.tiles[cell] = null
+    }
+    check.run.tiles[cell] = null
+    checkpointIfStable()
+    return { ok: true, message: `Removed tile from cell #${cell}` }
+  }
+
+  function devClearAllTiles(): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.phase === 'COMBAT' ? check.run.combat : null
+    let cleared = 0
+    for (let i = 0; i < 9; i++) {
+      const cell = i as CellIndex
+      if (check.run.tiles[cell] || combat?.tiles[cell]) cleared++
+      if (combat) {
+        clearTileCapUsage(combat, combat.tiles[cell] ?? null)
+        clearTileCapUsage(combat, check.run.tiles[cell] ?? null)
+        combat.tiles[cell] = null
+      }
+      check.run.tiles[cell] = null
+    }
+    checkpointIfStable()
+    return {
+      ok: true,
+      message: cleared > 0 ? `Cleared ${cleared} tile${cleared === 1 ? '' : 's'}` : 'All tiles were already empty'
+    }
+  }
+
   function devUpdateHandPiece(handIndex: number, cfg: DevPieceConfig): DevActionResult {
     const check = requireDevRun()
     if (!check.ok) return check
@@ -1077,12 +1492,7 @@ export const useRunStore = defineStore('run', () => {
     if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
     const piece = combat.hand[handIndex]
     if (!piece) return { ok: false, message: `Hand slot ${handIndex + 1} is empty` }
-    applyPieceConfig(piece, { ...cfg, isVolatile: false })
-    const bagPiece = check.run.permanentBag.find(p => p.uid === piece.uid)
-    if (bagPiece) {
-      applyPieceConfig(bagPiece, { ...cfg, isVolatile: false })
-    }
-    return { ok: true, message: `Updated Hand Slot #${handIndex + 1}` }
+    return devUpdatePiece('hand', piece.uid, cfg)
   }
 
   return {
@@ -1149,6 +1559,15 @@ export const useRunStore = defineStore('run', () => {
     devGrantBeacon,
     devAddPieceToBag,
     devAddVolatileToTray,
-    devUpdateHandPiece
+    devUpdateHandPiece,
+    devUpdatePiece,
+    devDeletePiece,
+    devDuplicatePiece,
+    devUpdateVolatile,
+    devDeleteVolatile,
+    devDuplicateVolatile,
+    devSetTile,
+    devRemoveTile,
+    devClearAllTiles
   }
 })

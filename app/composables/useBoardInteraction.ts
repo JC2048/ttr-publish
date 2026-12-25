@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { CellIndex, LineId, TrickTargetMode } from '~/engine/types'
 import { STANDARD_LINES } from '~/engine/types'
 
@@ -42,6 +42,10 @@ const hoveredBeaconLine = ref<LineId | null>(null)
 const draggingCharmIndex = ref<number | null>(null)
 const draggingCharmUid = ref<string | null>(null)
 const draggingCharmPayout = ref<number>(0)
+const isDraggingCharm = ref(false)
+const isDraggingAny = computed(() =>
+  Boolean(draggingPiece.value?.active || draggingTrick.value?.active || isDraggingCharm.value)
+)
 const draggingBeaconLine = ref<LineId | null>(null)
 const draggingShopBeaconOfferUid = ref<string | null>(null)
 const shopHoveredKind = ref<'tile' | 'beacon' | null>(null)
@@ -247,6 +251,8 @@ export function useBoardInteraction() {
     draggingCharmIndex,
     draggingCharmUid,
     draggingCharmPayout,
+    isDraggingCharm,
+    isDraggingAny,
     draggingBeaconLine,
     draggingShopBeaconOfferUid,
     shopHoveredKind,

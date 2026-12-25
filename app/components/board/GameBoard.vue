@@ -755,6 +755,7 @@ watch(
       duration: 360,
       delay: stagger(45, { grid: [3, 3], from: "center" }),
       ease: "outQuart",
+      playbackRate: playbackStore.animationSpeedRate,
     });
   },
 );
@@ -772,6 +773,7 @@ watch(
       scale: [1.28, 1],
       duration: 300,
       ease: spring({ stiffness: 360, damping: 16 }),
+      playbackRate: playbackStore.animationSpeedRate,
     });
   },
 );
@@ -791,6 +793,7 @@ watch(
       scale: [0.82, 1.16, 1],
       duration: 500,
       ease: "outQuart",
+      playbackRate: playbackStore.animationSpeedRate,
     });
   },
 );
@@ -803,7 +806,7 @@ watch(
     flashTransformCell(entry.cell);
     const el = rootRef.value.querySelector(`[data-board-cell="${entry.cell}"]`);
     if (!el) return;
-    animateArriveFromTop(el as HTMLElement);
+    animateArriveFromTop(el as HTMLElement, playbackStore.animationSpeedRate);
   },
 );
 
@@ -821,6 +824,7 @@ watch(
       scale: [0.85, 1.15, 1],
       duration: 380,
       ease: spring({ stiffness: 320, damping: 16 }),
+      playbackRate: playbackStore.animationSpeedRate,
     });
   },
 );

@@ -145,7 +145,7 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     title: 'Material',
     tag: 'Upgrade Slot',
     headerClass: 'text-amber-300',
-    description: 'Piece slot that alters its base behavior. Overwriting a Material resets its grown Mult.'
+    description: 'Piece slot that alters its base behavior. Overwriting a Material resets its Jade growth.'
   },
   {
     key: 'engraving',
@@ -153,7 +153,7 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
     title: 'Engraving',
     tag: 'Upgrade Slot',
     headerClass: 'text-sky-300',
-    description: 'Piece slot adding an independent symbol effect alongside its Material.'
+    description: 'Piece slot adding an independent symbol effect alongside its Material. Overwriting an Engraving resets its Wandering growth.'
   },
   {
     key: 'everlasting',

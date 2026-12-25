@@ -2,6 +2,7 @@
 import { computed, nextTick } from 'vue'
 import { animateArriveFromTop, animateBagCountBump, animateLeaveUpFade } from '~/composables/useFlyAnimation'
 import { useHoverInspector } from '~/composables/useHoverInspector'
+import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { formatBeaconCategory, stripCharmPrefix } from '~/composables/useItemDisplay'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
 import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
@@ -136,6 +137,7 @@ function onOptionLeave() {
 
 function onSelectOption(opt: PackOption, ev: MouseEvent) {
   if (isOptionSlotFull(opt)) return
+  hoverInspector.clearInspected()
   const srcEl = (ev.currentTarget as HTMLElement | null) ?? null
 
   if (opt.kind === 'tile') {
@@ -152,16 +154,8 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
       animateBagCountBump(document.querySelector('[data-bag-button]') as HTMLElement | null)
       return
     }
-    const destSelector =
-      opt.kind === 'charm'
-        ? '[data-charm-uid]'
-        : opt.kind === 'trick'
-          ? '[data-trick-uid]'
-          : opt.kind === 'volatile_piece'
-            ? '[data-volatile-uid]'
-            : null
-    if (!destSelector) return
-    const dests = document.querySelectorAll(destSelector)
+    if (opt.kind !== 'charm') return
+    const dests = document.querySelectorAll('[data-charm-uid]')
     animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null)
   })
 }
@@ -191,7 +185,7 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
             Choose 1 Option
           </h2>
         </div>
-        <UButton size="xs" color="neutral" variant="soft" @click="runStore.shopSkipPack()">
+        <UButton size="xs" color="neutral" variant="soft" @click="hoverInspector.clearInspected(); runStore.shopSkipPack()">
           Skip
         </UButton>
       </div>
@@ -223,6 +217,7 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
             :rarity="optionMeta(opt).rarity"
             :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Section full — sell an item or Skip)` : optionMeta(opt).description"
             :sections="optionMeta(opt).sections"
+            :growth-badges="opt.piece ? getPieceGrowthBadges(opt.piece) : undefined"
             :volatile="opt.kind === 'volatile_piece'"
             :plain-rect="optionMeta(opt).plainRect"
             :item-tag="opt.charmTag ?? opt.beaconTag"

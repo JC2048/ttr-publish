@@ -46,18 +46,12 @@ export function rollChance(
 ): boolean {
   if (denominator <= 0) return false
   const loadedDieCount = state.charms.filter(c => c.defId === 'loaded_die' && isCharmActive(state, c.uid)).length
-  const weightedCoinCount = state.charms.filter(c => c.defId === 'weighted_coin' && isCharmActive(state, c.uid)).length
   const rabbitsFootCount = state.charms.filter(c => c.defId === 'rabbits_foot' && isCharmActive(state, c.uid)).length
 
   let num = numerator
 
   // Loaded Die doubles ALL probability numerators (including hazards like Glass shatter).
   if (loadedDieCount > 0) num *= Math.pow(2, loadedDieCount)
-
-  // Weighted Coin adds pity stacks ONLY to friendly (!isHazard) rolls.
-  if (!opts.isHazard && weightedCoinCount > 0) {
-    num += state.weightedCoinPity
-  }
 
   const prob = Math.min(1, Math.max(0, num / denominator))
   const rollOnce = () => nextFloat(rngState) < prob
@@ -93,8 +87,12 @@ export function rollChance(
     }
   }
 
-  if (!opts.isHazard && weightedCoinCount > 0) {
-    state.weightedCoinPity = success ? 0 : state.weightedCoinPity + 1
+  if (!opts.isHazard) {
+    if (success) {
+      state.friendlyRollsPassedThisCombat = (state.friendlyRollsPassedThisCombat ?? 0) + 1
+    } else {
+      state.friendlyRollsFailedThisCombat = (state.friendlyRollsFailedThisCombat ?? 0) + 1
+    }
   }
 
   return success

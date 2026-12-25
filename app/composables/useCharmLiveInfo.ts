@@ -108,8 +108,6 @@ export function getCharmDynamicValueSuffix(
       const eng = combat?.runicTabletEngraving ?? (typeof charm.runtime.activeEngraving === 'string' ? charm.runtime.activeEngraving : 'None')
       return `(Target: ${eng})`
     }
-    case 'weighted_coin':
-      return `(Pity: {chance:+${combat?.weightedCoinPity ?? 0}})`
     case 'gilded_compass':
       return `(Banked: {count:${run?.bankedFreeRerolls ?? 0} / 3 rerolls})`
     case 'blueprint_prism': {
@@ -300,6 +298,11 @@ export function getCharmDynamicValueSuffix(
     }
     case 'scrap_compactor':
       return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
+    case 'ossuary': {
+      const bonusMultX = Number(charm.runtime.bonusMultX ?? 1)
+      const piecesRemoved = numRuntime(charm, 'piecesRemoved')
+      return `Current: {mult:×${formatScoreNumber(bonusMultX)} Mult} · Progress: {count:${piecesRemoved} / 6}`
+    }
 
     default:
       return null

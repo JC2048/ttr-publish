@@ -1,6 +1,6 @@
 import { getSetDef } from '../data/sets'
 import { getEffectiveConfig, type GameConfig } from './config'
-import { getDevCheats } from './devCheats'
+import { getDevCheats, getUnlockStatus } from './devCheats'
 import {
   addBeaconUpgradeStep,
   areBeaconTagsMergeCompatible,
@@ -181,16 +181,22 @@ function pickOfferForKind(
 ): ShopItemOffer | null {
   const targetRarity = rollRarity(run, forceRare)
   const config = getEffectiveConfig(run.difficultyTier, run.setId)
+  const unlocks = getUnlockStatus()
 
   if (kind === 'charm') {
     const ownedIds = new Set(run.charms.map(c => c.defId))
     const setExcluded = new Set(getSetDef(run.setId).excludedCharmIds ?? [])
     const all = Array.from(charmRegistry.values()).filter(d =>
-      (!ownedIds.has(d.id) || Boolean(d.allowDuplicates))
+      d.rarity !== 'mythic'
+      && unlocks.isCharmUnlocked(d.id)
+      && (!ownedIds.has(d.id) || Boolean(d.allowDuplicates))
       && !excludedCharmIds?.has(d.id)
       && !setExcluded.has(d.id)
     )
-    const pool = all.filter(d => d.rarity === targetRarity)
+    let pool = all.filter(d => d.rarity === targetRarity)
+    if (pool.length === 0 && targetRarity === 'rare') {
+      pool = all.filter(d => d.rarity === 'uncommon')
+    }
     const def = pickRandom(pool.length > 0 ? pool : all, run.rngState)
     if (!def) return null
     const charmTag = rollCharmTag(run, config)
@@ -207,8 +213,11 @@ function pickOfferForKind(
       ...(charmTag ? { charmTag } : {})
     }
   } else {
-    const all = Array.from(beaconRegistry.values())
-    const pool = all.filter(d => d.rarity === targetRarity)
+    const all = Array.from(beaconRegistry.values()).filter(d => unlocks.isBeaconUnlocked(d.id))
+    let pool = all.filter(d => d.rarity === targetRarity)
+    if (pool.length === 0 && targetRarity === 'rare') {
+      pool = all.filter(d => d.rarity === 'uncommon')
+    }
     const boostIds = hasSignalRegistry(run) ? getNonMaxedOwnedBeaconIds(run) : new Set<string>()
     const def = pickWeightedBeacon(run, pool.length > 0 ? pool : all, boostIds)
     if (!def) return null
@@ -261,11 +270,38 @@ export const ALL_PACK_KINDS: readonly PackKind[] = [
   'upgrade_tricks'
 ] as const
 
-function populateShopOffers(run: RunState, guaranteeRare = false): { itemOffers: ShopItemOffer[]; packOffers: ShopPackOffer[] } {
+function getShopShelfCharmIds(shop: ShopState | null | undefined): Set<string> {
+  const set = new Set<string>()
+  if (!shop) return set
+  for (const offer of shop.itemOffers) {
+    if (offer.kind === 'charm' && !offer.sold) {
+      set.add(offer.defId)
+    }
+  }
+  return set
+}
+
+function getOpenedPackCharmIds(shop: ShopState | null | undefined): Set<string> {
+  const set = new Set<string>(shop?.seenPackCharmIds ?? [])
+  if (shop?.openPack) {
+    for (const opt of shop.openPack.options) {
+      if (opt.kind === 'charm') {
+        set.add(opt.defId)
+      }
+    }
+  }
+  return set
+}
+
+function populateShopOffers(
+  run: RunState,
+  guaranteeRare = false,
+  extraExcludedCharmIds?: ReadonlySet<string>
+): { itemOffers: ShopItemOffer[]; packOffers: ShopPackOffer[] } {
   const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const totalSlots = config.shop.charmBeaconSlots + run.wholesaleBonusSlots
   const itemOffers: ShopItemOffer[] = []
-  const rolledCharmIds = new Set<string>()
+  const rolledCharmIds = new Set<string>(extraExcludedCharmIds)
 
   for (let i = 0; i < totalSlots; i++) {
     const kind: 'charm' | 'beacon' = nextFloat(run.rngState) < config.shop.beaconOfferChance ? 'beacon' : 'charm'
@@ -329,7 +365,10 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
     pendingBeaconDefId: null,
     pendingBeaconTag: null,
     pendingBeaconOfferUid: null,
-    pendingBeaconPrice: null
+    pendingBeaconPrice: null,
+    consecutiveRerolls: 0,
+    spentThisVisit: 0,
+    seenPackCharmIds: []
   }
   run.shop = shop
   for (const charm of run.charms) {
@@ -355,11 +394,13 @@ export function rerollShop(run: RunState): { ok: boolean; error?: string } {
     run.coins -= cost
     run.coinsSpent += cost
     run.shop.rerollsUsed += 1
+    run.shop.spentThisVisit = (run.shop.spentThisVisit ?? 0) + cost
   }
+  run.shop.consecutiveRerolls = (run.shop.consecutiveRerolls ?? 0) + 1
   for (const charm of run.charms) {
     getCharmDef(charm.defId)?.onShopReroll?.({ run, config, rngState: run.rngState, item: charm })
   }
-  const fresh = populateShopOffers(run, false)
+  const fresh = populateShopOffers(run, false, getOpenedPackCharmIds(run.shop))
   run.shop.itemOffers = fresh.itemOffers
   return { ok: true }
 }
@@ -384,6 +425,8 @@ export function buyShopOffer(
     run.coinsSpent += offer.price
     offer.sold = true
     run.shop.purchasesMade += 1
+    run.shop.consecutiveRerolls = 0
+    run.shop.spentThisVisit = (run.shop.spentThisVisit ?? 0) + offer.price
     run.charms.push({
       uid: createUid(run, 'charm'),
       defId: def.id,
@@ -391,6 +434,9 @@ export function buyShopOffer(
       ...(offer.charmTag ? { charmTag: offer.charmTag } : {}),
       runtime: def.initRuntime ? def.initRuntime() : {}
     })
+    if (run.charms.length > (run.maxCharmsHeldThisRun ?? 0)) {
+      run.maxCharmsHeldThisRun = run.charms.length
+    }
     return { ok: true }
   }
 
@@ -402,6 +448,8 @@ export function buyShopOffer(
     run.coinsSpent += offer.price
     offer.sold = true
     run.shop.purchasesMade += 1
+    run.shop.consecutiveRerolls = 0
+    run.shop.spentThisVisit = (run.shop.spentThisVisit ?? 0) + offer.price
     run.tricks.push({
       uid: createUid(run, 'trick'),
       defId: def.id,
@@ -438,6 +486,8 @@ export function buyShopOffer(
           run.coinsSpent += offer.price
           offer.sold = true
           run.shop.purchasesMade += 1
+          run.shop.consecutiveRerolls = 0
+          run.shop.spentThisVisit = (run.shop.spentThisVisit ?? 0) + offer.price
           addBeaconUpgradeStep(existing, def)
           const mergedTag = resolveMergedBeaconTag(existing.beaconTag, offer.beaconTag)
           if (mergedTag) existing.beaconTag = mergedTag
@@ -449,6 +499,8 @@ export function buyShopOffer(
       run.coinsSpent += offer.price
       offer.sold = true
       run.shop.purchasesMade += 1
+      run.shop.consecutiveRerolls = 0
+      run.shop.spentThisVisit = (run.shop.spentThisVisit ?? 0) + offer.price
       run.beacons[opts.targetBeaconLine] = {
         uid: createUid(run, 'beacon'),
         defId: def.id,
@@ -465,6 +517,8 @@ export function buyShopOffer(
     run.coinsSpent += offer.price
     offer.sold = true
     run.shop.purchasesMade += 1
+    run.shop.consecutiveRerolls = 0
+    run.shop.spentThisVisit = (run.shop.spentThisVisit ?? 0) + offer.price
     run.shop.pendingBeaconDefId = def.id
     run.shop.pendingBeaconTag = offer.beaconTag ?? null
     run.shop.pendingBeaconOfferUid = offer.uid
@@ -562,10 +616,12 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
       })
     }
   } else if (pack.packKind === 'beacon') {
+    const unlocks = getUnlockStatus()
     const boostIds = hasSignalRegistry(run) ? getNonMaxedOwnedBeaconIds(run) : undefined
+    const unlockedBeacons = Array.from(beaconRegistry.values()).filter(b => unlocks.isBeaconUnlocked(b.id))
     const distinctBeacons = pickDistinctByRarity(
       run,
-      Array.from(beaconRegistry.values()),
+      unlockedBeacons,
       config.shop.packOfferCount,
       boostIds
     )
@@ -580,19 +636,39 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
       })
     }
   } else if (pack.packKind === 'charm' || pack.packKind === 'rare_charm') {
+    const unlocks = getUnlockStatus()
     const ownedIds = new Set(run.charms.map(c => c.defId))
     const setExcluded = new Set(getSetDef(run.setId).excludedCharmIds ?? [])
-    const unowned = Array.from(charmRegistry.values()).filter(d =>
-      (!ownedIds.has(d.id) || Boolean(d.allowDuplicates))
+    const shelfCharmIds = getShopShelfCharmIds(run.shop)
+    const baseUnowned = Array.from(charmRegistry.values()).filter(d =>
+      d.rarity !== 'mythic'
+      && unlocks.isCharmUnlocked(d.id)
+      && (!ownedIds.has(d.id) || Boolean(d.allowDuplicates))
       && !setExcluded.has(d.id)
     )
-    if (unowned.length === 0) {
+    if (baseUnowned.length === 0) {
       return { ok: false, error: 'All Charms already owned' }
     }
+    const withoutShelf = baseUnowned.filter(d => !shelfCharmIds.has(d.id))
+    const unowned = withoutShelf.length > 0 ? withoutShelf : baseUnowned
     const weightsOverride = pack.packKind === 'rare_charm' ? config.shop.rareCharmPackRarityWeights : undefined
     const distinctCharms = pickDistinctByRarity(run, unowned, config.shop.packOfferCount, undefined, weightsOverride)
+    if (pack.packKind === 'rare_charm' && unlocks.areMythicsUnlocked() && distinctCharms.length > 0) {
+      const unownedMythics = Array.from(charmRegistry.values()).filter(
+        d => d.rarity === 'mythic' && !ownedIds.has(d.id)
+      )
+      if (unownedMythics.length > 0 && nextFloat(run.rngState) < 0.01) {
+        const mythicDef = pickRandom(unownedMythics, run.rngState)
+        if (mythicDef) {
+          distinctCharms[nextInt(run.rngState, distinctCharms.length)] = mythicDef
+        }
+      }
+    }
     for (const c of distinctCharms) {
-      const charmTag = rollCharmTag(run, config)
+      let charmTag = rollCharmTag(run, config)
+      if (c.rarity === 'mythic' && charmTag === 'rental') {
+        charmTag = undefined
+      }
       options.push({
         uid: createUid(run, 'popt'),
         kind: 'charm',
@@ -624,6 +700,8 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
   run.coinsSpent += pack.price
   pack.sold = true
   run.shop.purchasesMade += 1
+  run.shop.consecutiveRerolls = 0
+  run.shop.spentThisVisit = (run.shop.spentThisVisit ?? 0) + pack.price
 
   run.shop.openPack = {
     packUid: pack.uid,
@@ -631,6 +709,11 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     options,
     picksRemaining: 1
   }
+  const seen = new Set(run.shop.seenPackCharmIds ?? [])
+  for (const opt of options) {
+    if (opt.kind === 'charm') seen.add(opt.defId)
+  }
+  run.shop.seenPackCharmIds = Array.from(seen)
   run.phase = 'SHOP'
   return { ok: true }
 }
@@ -681,6 +764,7 @@ export function pickPackOption(
       defId: def.id,
       runtime: def.initRuntime ? def.initRuntime() : {}
     }
+    run.tilesInstalledThisRun = true
   } else if (opt.kind === 'beacon') {
     const def = getBeaconDef(opt.defId)
     if (!def) return { ok: false, error: 'Unknown beacon' }
@@ -731,6 +815,9 @@ export function pickPackOption(
       ...(opt.charmTag ? { charmTag: opt.charmTag } : {}),
       runtime: def.initRuntime ? def.initRuntime() : {}
     })
+    if (run.charms.length > (run.maxCharmsHeldThisRun ?? 0)) {
+      run.maxCharmsHeldThisRun = run.charms.length
+    }
   } else if (opt.kind === 'trick') {
     if (run.tricks.length >= config.trickCap) {
       return { ok: false, error: 'Trick slots full' }
@@ -746,6 +833,7 @@ export function pickPackOption(
   }
 
   pack.picksRemaining -= 1
+  run.shop.consecutiveRerolls = 0
   if (pack.picksRemaining <= 0) {
     run.shop.openPack = null
     run.phase = 'SHOP'
@@ -764,6 +852,7 @@ export function installPendingTile(run: RunState, cell: CellIndex): { ok: boolea
     defId: def.id,
     runtime: def.initRuntime ? def.initRuntime() : {}
   }
+  run.tilesInstalledThisRun = true
   run.shop.pendingTileDefId = null
   if (run.shop.openPack) {
     run.shop.openPack = null
@@ -798,6 +887,9 @@ export function useTrickInShop(
     if (def.trickGroup === 'engraving_imbue') {
       getCharmDef(charm.defId)?.onEngravingApplied?.({ run, state: null, item: charm })
     }
+  }
+  if (def.trickGroup === 'engraving_imbue') {
+    run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + 1
   }
   return { ok: true }
 }
@@ -852,6 +944,7 @@ export function cancelPendingBeacon(run: RunState): { ok: boolean; error?: strin
   if (refund > 0) {
     run.coins += refund
     run.coinsSpent = Math.max(0, run.coinsSpent - refund)
+    run.shop.spentThisVisit = Math.max(0, (run.shop.spentThisVisit ?? 0) - refund)
   }
   if (offerUid) {
     const offer = run.shop.itemOffers.find(o => o.uid === offerUid)

@@ -24,6 +24,7 @@ export const RARITY_LABEL: Record<string, string> = {
   common: 'Common',
   uncommon: 'Uncommon',
   rare: 'Rare',
+  mythic: 'Mythic',
   cursed: 'Cursed'
 }
 
@@ -31,6 +32,7 @@ export const RARITY_TEXT_CLASS: Record<string, string> = {
   common: 'text-slate-300',
   uncommon: 'text-emerald-300',
   rare: 'text-amber-300',
+  mythic: 'text-fuchsia-300',
   cursed: 'text-purple-300'
 }
 

@@ -241,17 +241,17 @@ function confirmClearSave() {
   <UModal v-model:open="open" title="Options">
     <template #body>
       <div class="flex flex-col gap-4">
-        <!-- Playback Speed -->
+        <!-- Scoring Speed -->
         <div>
           <div
             class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2"
           >
-            Playback Speed
+            Scoring Speed
           </div>
           <div class="grid grid-cols-3 gap-2">
             <UButton
               v-for="spd in speedOptions"
-              :key="spd"
+              :key="`score-${spd}`"
               size="sm"
               :color="
                 metaStore.meta.playbackSpeed === spd ? 'primary' : 'neutral'
@@ -261,6 +261,32 @@ function confirmClearSave() {
               "
               class="justify-center font-bold uppercase"
               @click="metaStore.setPlaybackSpeed(spd)"
+            >
+              {{ spd }}
+            </UButton>
+          </div>
+        </div>
+
+        <!-- Animation Speed -->
+        <div>
+          <div
+            class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2"
+          >
+            Animation Speed
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <UButton
+              v-for="spd in speedOptions"
+              :key="`anim-${spd}`"
+              size="sm"
+              :color="
+                metaStore.meta.animationSpeed === spd ? 'primary' : 'neutral'
+              "
+              :variant="
+                metaStore.meta.animationSpeed === spd ? 'solid' : 'outline'
+              "
+              class="justify-center font-bold uppercase"
+              @click="metaStore.setAnimationSpeed(spd)"
             >
               {{ spd }}
             </UButton>

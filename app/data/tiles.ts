@@ -218,6 +218,9 @@ export const TILES = [
       ctx.state.grid[destCell] = ctx.piece
       ctx.state.grid[ctx.cell] = null
       ctx.piece.movedThisTurn = true
+      if (ctx.state.tiles[destCell]?.defId === 'conveyor_tile') {
+        ctx.state.conveyorToConveyorTriggered = true
+      }
       ctx.events.push({
         type: 'PIECE_MOVED',
         from: ctx.cell,

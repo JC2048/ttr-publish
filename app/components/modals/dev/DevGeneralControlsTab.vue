@@ -54,60 +54,8 @@ async function onTriggerWipe() {
 
 <template>
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-    <!-- Column 1: Meta Cheats & Gameplay Cheats -->
+    <!-- Column 1: Gameplay Cheats -->
     <div class="flex flex-col gap-3">
-      <!-- Meta Cheats -->
-      <div class="rounded-xl border border-amber-500/30 bg-slate-950/75 p-3 flex flex-col gap-2">
-        <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-          Meta Cheats
-        </div>
-
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">Compendium Entries</div>
-            <div class="text-[10px] text-slate-400">Reveal all catalog entries</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.unlockAllCompendiumEntries ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setUnlockAllCompendiumEntries(!metaStore.testing.unlockAllCompendiumEntries)"
-          >
-            {{ metaStore.testing.unlockAllCompendiumEntries ? 'Unlocked' : 'Locked' }}
-          </UButton>
-        </div>
-
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">Difficulty Tiers</div>
-            <div class="text-[10px] text-slate-400">Unlock Base + Lv 1–12</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.unlockAllDifficultyTiers ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setUnlockAllDifficultyTiers(!metaStore.testing.unlockAllDifficultyTiers)"
-          >
-            {{ metaStore.testing.unlockAllDifficultyTiers ? 'Unlocked' : 'Locked' }}
-          </UButton>
-        </div>
-
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">All Sets</div>
-            <div class="text-[10px] text-slate-400">Unlock all 6 Sets</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.unlockAllSetsForPlaytest ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setUnlockAllSetsForPlaytest(!metaStore.testing.unlockAllSetsForPlaytest)"
-          >
-            {{ metaStore.testing.unlockAllSetsForPlaytest ? 'Unlocked' : 'Locked' }}
-          </UButton>
-        </div>
-      </div>
-
       <!-- Gameplay Cheats -->
       <div class="rounded-xl border border-amber-500/30 bg-slate-950/75 p-3 flex flex-col gap-2">
         <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">

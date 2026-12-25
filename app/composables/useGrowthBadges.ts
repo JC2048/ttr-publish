@@ -64,7 +64,11 @@ export function getItemGrowthBadges(item: OwnedItemState | null | undefined): Gr
   }
 
   const bonusMultX = typeof r.bonusMultX === 'number' ? r.bonusMultX : 0
-  if (bonusMultX > 0) {
+  if (item.defId === 'ossuary') {
+    if (bonusMultX > 1) {
+      badges.push({ kind: 'xmult', label: formatXMult(bonusMultX) })
+    }
+  } else if (bonusMultX > 0) {
     badges.push({ kind: 'xmult', label: formatXMult(1 + bonusMultX) })
   }
 

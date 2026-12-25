@@ -120,6 +120,22 @@ onBeforeUnmount(() => {
         </span>
       </button>
 
+      <button
+        type="button"
+        class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-slate-800/80 transition-colors cursor-pointer"
+        @click="metaStore.setUnlockAllAchievementsForPlaytest(!metaStore.testing.unlockAllAchievementsForPlaytest)"
+      >
+        <span class="font-semibold text-slate-200">Achievements</span>
+        <span
+          class="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
+          :class="metaStore.testing.unlockAllAchievementsForPlaytest
+            ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+            : 'bg-slate-800 text-slate-400 border border-slate-700'"
+        >
+          {{ metaStore.testing.unlockAllAchievementsForPlaytest ? 'Unlocked' : 'Locked' }}
+        </span>
+      </button>
+
       <div class="my-0.5 border-t border-slate-800" />
 
       <button

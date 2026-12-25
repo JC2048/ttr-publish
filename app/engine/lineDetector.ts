@@ -1,5 +1,5 @@
 import type { GameConfig } from './config'
-import { getEffectiveBossRuleId, getEffectiveMaterial, isCharmActive } from './effects'
+import { getEffectiveBossRuleId, getEffectiveMaterial, hasActiveCharm, isCharmActive } from './effects'
 import { getBossRuleDef, getCharmDef } from './factories'
 import { resolveCopySnapshots } from './scoringPipeline'
 import {
@@ -217,8 +217,10 @@ export function previewPlacementLines(
     { ...state, grid: clonedGrid, lastPlacedCell: targetCell, lastPlacedBy: 'player' },
     { skipAmberCompletionCheck: true }
   )
+  const hasTrifurca = hasActiveCharm(state, 'trifurca')
+  const effectiveLineCount = lines.length + (hasTrifurca ? 3 : 0)
   let forkBonusAdd = 0
-  if (lines.length > 1) {
+  if (effectiveLineCount > 1) {
     const snapshots = resolveCopySnapshots(state)
     for (let i = 0; i < state.charms.length; i++) {
       const charm = state.charms[i]!
@@ -233,8 +235,13 @@ export function previewPlacementLines(
     }
   }
   const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
+  const effectiveForkStep = hasTrifurca ? 0.75 : config.forkBonusStep
   const forkMult = lines.length > 0
-    ? (bossDef?.suppressesForkBonus ? 1 : 1 + (config.forkBonusStep + forkBonusAdd) * Math.max(0, lines.length - 1))
+    ? (bossDef?.suppressesForkBonus
+        ? 1
+        : effectiveLineCount > 1
+          ? 1 + forkBonusAdd + effectiveForkStep * (effectiveLineCount - 1)
+          : 1)
     : 1
   return { lines, forkMult }
 }

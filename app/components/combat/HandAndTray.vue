@@ -9,12 +9,11 @@ import {
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { buildPieceTooltip, buildTrickTooltip } from '~/composables/usePieceTooltip'
-import { getSetDef } from '~/data/sets'
 import { getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
 import { getTrickDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
-import type { CellIndex, OwnedItemState, PieceInstance, SetPieceShape, VisualToken } from '~/engine/types'
+import type { CellIndex, OwnedItemState, PieceInstance, VisualToken } from '~/engine/types'
 
 const props = withDefaults(defineProps<{
   mode?: 'combat' | 'shop'
@@ -47,7 +46,7 @@ const handSlots = computed<(PieceInstance | null)[]>(() => {
   const size = runStore.effectiveConfig.handSize
   const raw = props.mode === 'shop'
     ? (runStore.run?.shop?.previewHand ?? [])
-    : (runStore.run?.combat?.hand ?? [])
+    : (playbackStore.displayHand ?? runStore.run?.combat?.hand ?? [])
   return Array.from({ length: size }, (_, idx) => raw[idx] ?? null)
 })
 
@@ -73,22 +72,21 @@ const bagCount = computed(() => {
   return runStore.run?.permanentBag.length ?? 0
 })
 
-const activePieceShape = computed<SetPieceShape>(() => {
-  const setId = runStore.run?.setId
-  return setId ? getSetDef(setId).pieceShape : 'circle'
-})
-
-const isSvgEmptySlot = computed(() =>
-  activePieceShape.value === 'octagon' || activePieceShape.value === 'reuleaux_triangle'
-)
-
-const emptySlotRoundedClass = computed(() => {
-  switch (activePieceShape.value) {
-    case 'rounded_square': return 'rounded-xl'
-    case 'checker_square': return 'rounded-md'
-    default: return 'rounded-full'
+const volatileAreaStyle = computed(() => {
+  const slots = Math.max(1, volatileTray.value.length)
+  return {
+    width: `calc(${slots} * 3.5rem + ${slots - 1} * 0.5rem + 0.5rem)`
   }
 })
+
+const trickAreaStyle = computed(() => {
+  const slots = Math.max(1, tricks.value.length)
+  return {
+    width: `calc(${slots} * 2.75rem + ${slots - 1} * 0.625rem + 0.625rem)`
+  }
+})
+
+const isDraggingAny = interaction.isDraggingAny
 
 const fallbackVisual: VisualToken = {
   icon: 'i-material-symbols-help',
@@ -101,8 +99,18 @@ const displayedVolatileCount = computed(() =>
   playbackStore.displayVolatileCount ?? volatileTray.value.length
 )
 
-const lastPlacedUid = ref<string | null>(null)
 const isReorderingHand = ref(false)
+
+function animateEnterFromTop(el: HTMLElement | null | undefined, staggerIdx = 0) {
+  if (!el) return
+  animate(el, {
+    opacity: [0, 1],
+    y: [-14, 0],
+    duration: 240,
+    delay: staggerIdx * 45,
+    ease: 'outCubic'
+  })
+}
 
 watch(
   () => handSlots.value.map(p => p?.uid ?? null),
@@ -111,34 +119,43 @@ watch(
     if (props.mode !== 'combat' && props.mode !== 'shop') return
     await nextTick()
     let addStagger = 0
-    let remStagger = 0
     for (let i = 0; i < nextUids.length; i++) {
       const nextUid = nextUids[i] ?? null
       const prevUid = prevUids[i] ?? null
+      if (!nextUid || nextUid === prevUid) continue
       const el = handSlotRefs.value[i]
       if (!el) continue
-
-      if (nextUid && nextUid !== prevUid) {
-        animate(el, {
-          opacity: [0, 1],
-          y: [-14, 0],
-          duration: 240,
-          delay: addStagger * 45,
-          ease: 'outCubic'
-        })
-        addStagger += 1
-      } else if (!nextUid && prevUid && prevUid !== lastPlacedUid.value) {
-        animate(el, {
-          opacity: [1, 0],
-          y: [0, 16],
-          duration: 220,
-          delay: remStagger * 45,
-          ease: 'inCubic'
-        })
-        remStagger += 1
-      }
+      animateEnterFromTop(el, addStagger)
+      addStagger += 1
     }
-    lastPlacedUid.value = null
+  },
+  { flush: 'post' }
+)
+
+watch(
+  () => volatileTray.value.map(p => p.uid),
+  async (nextUids, prevUids = []) => {
+    const prevSet = new Set(prevUids)
+    const added = nextUids.filter(uid => !prevSet.has(uid))
+    if (added.length === 0) return
+    await nextTick()
+    added.forEach((uid, idx) => {
+      animateEnterFromTop(rootRef.value?.querySelector<HTMLElement>(`[data-volatile-uid="${uid}"]`), idx)
+    })
+  },
+  { flush: 'post' }
+)
+
+watch(
+  () => tricks.value.map(t => t.uid),
+  async (nextUids, prevUids = []) => {
+    const prevSet = new Set(prevUids)
+    const added = nextUids.filter(uid => !prevSet.has(uid))
+    if (added.length === 0) return
+    await nextTick()
+    added.forEach((uid, idx) => {
+      animateEnterFromTop(rootRef.value?.querySelector<HTMLElement>(`[data-trick-uid="${uid}"]`), idx)
+    })
   },
   { flush: 'post' }
 )
@@ -198,7 +215,8 @@ watch(() => playbackStore.volatileTrayPunchSeq, () => {
   animate(volatileTrayRef.value, {
     scale: [1, 1.1, 1],
     duration: 360,
-    ease: spring({ stiffness: 320, damping: 14 })
+    ease: spring({ stiffness: 320, damping: 14 }),
+    playbackRate: playbackStore.animationSpeedRate
   })
 })
 
@@ -294,9 +312,35 @@ function onGlobalPointerMove(ev: PointerEvent) {
       )
       const fromSlot = handSlots.value.findIndex(p => p?.uid === interaction.draggingPiece.value?.uid)
       if (targetSlot !== null && fromSlot >= 0 && targetSlot !== fromSlot) {
+        const container = unwrapComponentEl(handListRef.value)
+        const prevLefts = new Map<string, number>()
+        if (container) {
+          for (const node of container.querySelectorAll<HTMLElement>('[data-hand-piece-uid]')) {
+            const uid = node.dataset.handPieceUid
+            if (uid) prevLefts.set(uid, node.getBoundingClientRect().left)
+          }
+        }
         isReorderingHand.value = true
         runStore.reorderHand(fromSlot, targetSlot)
-        nextTick(() => { isReorderingHand.value = false })
+        nextTick(() => {
+          isReorderingHand.value = false
+          if (!container) return
+          const draggedUid = interaction.draggingPiece.value?.uid
+          for (const node of container.querySelectorAll<HTMLElement>('[data-hand-piece-uid]')) {
+            const uid = node.dataset.handPieceUid
+            if (!uid || uid === draggedUid) continue
+            const prevLeft = prevLefts.get(uid)
+            if (prevLeft === undefined) continue
+            const dx = prevLeft - node.getBoundingClientRect().left
+            if (Math.abs(dx) > 1) {
+              animate(node, {
+                x: [dx, 0],
+                duration: 180,
+                ease: 'outCubic'
+              })
+            }
+          }
+        })
       }
     } else if (interaction.draggingPiece.value.source === 'volatile') {
       const sellHit = interaction.detectSellZoneAtPoint(ev.clientX, ev.clientY)
@@ -315,7 +359,7 @@ function onGlobalPointerMove(ev: PointerEvent) {
         }
       }
     }
-    interaction.setHoveredCell(hitTestBoardCell(ev.clientX, ev.clientY))
+    interaction.setHoveredCell(props.mode === 'combat' ? hitTestBoardCell(ev.clientX, ev.clientY) : null)
   }
 }
 
@@ -338,7 +382,6 @@ function onGlobalPointerUp(ev: PointerEvent) {
     if (props.mode === 'combat') {
       const cell = hitTestBoardCell(ev.clientX, ev.clientY)
       if (cell !== null) {
-        lastPlacedUid.value = snap.uid
         interaction.selectedPiece.value = { source: snap.source, uid: snap.uid }
         void runStore.playPieceOnCell(cell)
         return
@@ -468,7 +511,8 @@ watch(() => playbackStore.mutatedHandPieceSeq, (entry) => {
     opacity: [0.2, 1],
     scale: [0.84, 1.16, 1],
     duration: 500,
-    ease: 'outQuart'
+    ease: 'outQuart',
+    playbackRate: playbackStore.animationSpeedRate
   })
 })
 
@@ -489,8 +533,8 @@ onBeforeUnmount(() => {
 
 <template>
   <footer ref="rootRef" class="relative shrink-0 px-8 pb-6 pt-2 grid grid-cols-[1fr_auto_1fr] items-end gap-4">
-    <!-- Bottom Left: Volatile Tray (label on side, horizontally aligned) + Local Sell Box Above -->
-    <div ref="volatileTrayRef" class="ttr-chamfer-capsule relative flex items-center gap-2 justify-self-start px-3 py-2">
+    <!-- Bottom Left: Volatile Tray (left-aligned, animated capsule width) + Local Sell Box Above -->
+    <div ref="volatileTrayRef" class="ttr-chamfer-capsule relative flex min-h-[4.5rem] items-center justify-self-start px-3 py-2">
       <!-- Local Sell Box directly above Volatile Tray (same position for select & drag-to-sell) -->
       <button
         v-if="activeVolatileUid"
@@ -506,98 +550,64 @@ onBeforeUnmount(() => {
         <span>Sell · +${{ getSellValueForVolatile() }}</span>
       </button>
 
-      <div class="relative z-10 flex flex-col text-[10px] font-bold uppercase tracking-wider text-orange-300/90 mr-1">
+      <div class="relative z-10 flex shrink-0 flex-col text-[10px] font-bold uppercase tracking-wider text-orange-300/90">
         <span>Volatile</span>
         <span class="text-slate-100 text-xs">{{ displayedVolatileCount }} / {{ runStore.trayCap }}</span>
       </div>
 
-      <TransitionGroup
-        ref="volatileListRef"
-        name="ttr-reorder"
-        tag="div"
-        class="relative flex items-center gap-2"
+      <div
+        class="shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        :style="volatileAreaStyle"
       >
-        <div
-          v-for="(piece, vIdx) in volatileTray"
-          :key="piece.uid"
-          :data-volatile-uid="piece.uid"
-          :ref="(el) => { volatileSlotRefs[vIdx] = (el as HTMLElement | null) }"
-          class="relative touch-none"
-          @pointerdown="onPiecePointerDown('volatile', piece, $event)"
-          @pointerenter="hoverInspector.inspectPiece(piece)"
-          @pointerleave="hoverInspector.clearInspected()"
+        <TransitionGroup
+          ref="volatileListRef"
+          name="ttr-reorder"
+          tag="div"
+          class="relative flex min-h-14 items-center justify-start gap-2 pl-2"
         >
           <div
-            class="relative transition-transform duration-150 ease-out"
-            :class="[
-              interaction.draggingPiece.value?.active && interaction.draggingPiece.value?.uid === piece.uid ? 'opacity-0' : '',
-              interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid
-                ? '-translate-y-3.5'
-                : 'hover:-translate-y-2'
-            ]"
+            v-for="(piece, vIdx) in volatileTray"
+            :key="piece.uid"
+            :data-volatile-uid="piece.uid"
+            :ref="(el) => { volatileSlotRefs[vIdx] = (el as HTMLElement | null) }"
+            class="relative shrink-0 touch-none"
+            :class="isDraggingAny ? 'pointer-events-none' : ''"
+            @pointerdown="onPiecePointerDown('volatile', piece, $event)"
+            @pointerenter="!isDraggingAny && hoverInspector.inspectPiece(piece)"
+            @pointerleave="hoverInspector.clearInspected()"
           >
-            <CommonAppIcon
-              kind="volatile"
-              :visual="pieceMeta(piece).visual"
-              :name="pieceMeta(piece).name"
-              :category="pieceMeta(piece).category"
-              :description="pieceMeta(piece).description"
-              :sections="pieceMeta(piece).sections"
-              :live-value="pieceMeta(piece).liveValue"
-              :growth-badges="getPieceGrowthBadges(piece)"
-              :volatile="true"
-              :selected="interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid"
-              :suppress-floating-tooltip="true"
-              size="md"
-            />
-            <span
-              v-if="mode === 'combat' && vIdx < 3"
-              class="pointer-events-none absolute -bottom-1 -left-1 z-20 rounded bg-slate-950 border border-slate-700 px-1 text-[9px] font-bold text-slate-400"
+            <div
+              class="relative transition-transform duration-150 ease-out"
+              :class="[
+                interaction.draggingPiece.value?.active && interaction.draggingPiece.value?.uid === piece.uid ? 'opacity-0' : '',
+                !isDraggingAny && interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid
+                  ? '-translate-y-3.5'
+                  : (isDraggingAny ? '' : 'hover:-translate-y-2')
+              ]"
             >
-              {{ vIdx + 5 }}
-            </span>
+              <CommonAppIcon
+                kind="volatile"
+                :visual="pieceMeta(piece).visual"
+                :name="pieceMeta(piece).name"
+                :category="pieceMeta(piece).category"
+                :description="pieceMeta(piece).description"
+                :sections="pieceMeta(piece).sections"
+                :live-value="pieceMeta(piece).liveValue"
+                :growth-badges="getPieceGrowthBadges(piece)"
+                :volatile="true"
+                :selected="!isDraggingAny && interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid"
+                :suppress-floating-tooltip="true"
+                size="md"
+              />
+              <span
+                v-if="mode === 'combat' && vIdx < 3"
+                class="pointer-events-none absolute -bottom-1 -left-1 z-20 rounded bg-slate-950 border border-slate-700 px-1 text-[9px] font-bold text-slate-400"
+              >
+                {{ vIdx + 5 }}
+              </span>
+            </div>
           </div>
-        </div>
-      </TransitionGroup>
-      <div
-        v-for="emptyIdx in Math.max(0, runStore.trayCap - volatileTray.length)"
-        :key="`ev-${emptyIdx}`"
-        data-volatile-empty-slot
-        class="relative h-14 w-14 shrink-0"
-        :class="isSvgEmptySlot ? '' : [emptySlotRoundedClass, 'border-2 border-dashed border-orange-500/25 bg-slate-950/40']"
-      >
-        <svg
-          v-if="activePieceShape === 'octagon'"
-          viewBox="0 0 100 100"
-          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-          aria-hidden="true"
-        >
-          <polygon
-            points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30"
-            fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
-            stroke="color-mix(in srgb, var(--color-orange-500) 25%, transparent)"
-            stroke-width="2"
-            stroke-linejoin="round"
-            stroke-dasharray="6 4"
-            vector-effect="non-scaling-stroke"
-          />
-        </svg>
-        <svg
-          v-else-if="activePieceShape === 'reuleaux_triangle'"
-          viewBox="0 0 100 100"
-          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-          aria-hidden="true"
-        >
-          <path
-            d="M 50 6 A 88 88 0 0 1 92 80 A 88 88 0 0 1 8 80 A 88 88 0 0 1 50 6 Z"
-            fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
-            stroke="color-mix(in srgb, var(--color-orange-500) 25%, transparent)"
-            stroke-width="2"
-            stroke-linejoin="round"
-            stroke-dasharray="6 4"
-            vector-effect="non-scaling-stroke"
-          />
-        </svg>
+        </TransitionGroup>
       </div>
     </div>
 
@@ -628,32 +638,31 @@ onBeforeUnmount(() => {
         </UButton>
       </div>
 
-      <TransitionGroup
+      <div
         ref="handListRef"
-        name="ttr-reorder"
-        tag="div"
         class="relative flex items-center gap-2"
       >
         <div
           v-for="(piece, slotIdx) in handSlots"
-          :key="piece ? piece.uid : `empty-${slotIdx}`"
+          :key="slotIdx"
           :data-hand-slot="slotIdx"
-          class="relative h-14 w-14 xl:h-16 xl:w-16 flex items-center justify-center"
+          class="relative h-14 w-14 xl:h-16 xl:w-16 shrink-0 flex items-center justify-center"
         >
           <div
             v-if="piece"
+            :key="piece.uid"
             :ref="(el) => { handSlotRefs[slotIdx] = (el as HTMLElement | null) }"
             :data-hand-piece-uid="piece.uid"
             class="relative touch-none transition-transform duration-150 ease-out"
             :class="[
+              isDraggingAny ? 'pointer-events-none' : '',
               interaction.draggingPiece.value?.active && interaction.draggingPiece.value?.uid === piece.uid ? 'opacity-0' : '',
-              mode === 'shop' ? 'opacity-90' : '',
-              interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid
+              !isDraggingAny && interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid
                 ? '-translate-y-3.5'
-                : 'hover:-translate-y-2'
+                : (isDraggingAny ? '' : 'hover:-translate-y-2')
             ]"
             @pointerdown="onPiecePointerDown('hand', piece, $event)"
-            @pointerenter="hoverInspector.inspectPiece(piece)"
+            @pointerenter="!isDraggingAny && hoverInspector.inspectPiece(piece)"
             @pointerleave="hoverInspector.clearInspected()"
           >
             <CommonAppIcon
@@ -665,7 +674,7 @@ onBeforeUnmount(() => {
               :sections="pieceMeta(piece).sections"
               :live-value="pieceMeta(piece).liveValue"
               :growth-badges="getPieceGrowthBadges(piece)"
-              :selected="interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
+              :selected="!isDraggingAny && interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
               :suppress-floating-tooltip="true"
               size="lg"
             />
@@ -676,46 +685,8 @@ onBeforeUnmount(() => {
               {{ slotIdx + 1 }}
             </span>
           </div>
-          <div
-            v-else
-            class="relative h-14 w-14 shrink-0"
-            :class="isSvgEmptySlot ? '' : [emptySlotRoundedClass, 'border-2 border-dashed border-slate-800 bg-slate-950/40']"
-          >
-            <svg
-              v-if="activePieceShape === 'octagon'"
-              viewBox="0 0 100 100"
-              class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-              aria-hidden="true"
-            >
-              <polygon
-                points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30"
-                fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
-                stroke="var(--color-slate-800)"
-                stroke-width="2"
-                stroke-linejoin="round"
-                stroke-dasharray="6 4"
-                vector-effect="non-scaling-stroke"
-              />
-            </svg>
-            <svg
-              v-else-if="activePieceShape === 'reuleaux_triangle'"
-              viewBox="0 0 100 100"
-              class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-              aria-hidden="true"
-            >
-              <path
-                d="M 50 6 A 88 88 0 0 1 92 80 A 88 88 0 0 1 8 80 A 88 88 0 0 1 50 6 Z"
-                fill="color-mix(in srgb, var(--color-slate-950) 40%, transparent)"
-                stroke="var(--color-slate-800)"
-                stroke-width="2"
-                stroke-linejoin="round"
-                stroke-dasharray="6 4"
-                vector-effect="non-scaling-stroke"
-              />
-            </svg>
-          </div>
         </div>
-      </TransitionGroup>
+      </div>
 
       <!-- Discard button (right of Hand pieces; stays mounted in Shop so cluster width is stable) -->
       <UButton
@@ -731,8 +702,8 @@ onBeforeUnmount(() => {
       </UButton>
     </div>
 
-    <!-- Bottom Right: Tricks (label on side, horizontally aligned) + Use (left) & Sell (above tricks slot) -->
-    <div class="ttr-chamfer-capsule relative flex items-center justify-end gap-2.5 justify-self-end px-3 py-2">
+    <!-- Bottom Right: Tricks (right-aligned, label on right, animated capsule width) + Use (left) & Sell (above) -->
+    <div class="ttr-chamfer-capsule relative flex min-h-[4.5rem] items-center justify-end justify-self-end px-3 py-2">
       <!-- Use Button directly to the left of the Tricks capsule -->
       <button
         v-if="activeTrickItem && activeTrickMeta && activeTrickMeta.usable && !interaction.draggingTrick.value?.active"
@@ -744,47 +715,47 @@ onBeforeUnmount(() => {
         <span>{{ activeTrickMeta.useLabel }}</span>
       </button>
 
-      <div class="flex flex-col items-end text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-        <span>Tricks</span>
-        <span class="text-slate-100 text-xs">{{ tricks.length }} / {{ runStore.effectiveConfig.trickCap }}</span>
-      </div>
+      <!-- Sell Button centered above the Tricks capsule -->
+      <button
+        v-if="activeTrickItem && activeTrickMeta"
+        type="button"
+        data-sell-zone="trick"
+        class="absolute left-1/2 bottom-full -translate-x-1/2 mb-7 z-50 flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-1.5 text-xs font-black uppercase tracking-wider shadow-xl backdrop-blur-md transition-all cursor-pointer whitespace-nowrap"
+        :class="interaction.hoveredSellZone.value === 'trick'
+          ? 'border-amber-300 bg-amber-500/35 text-amber-100 scale-105'
+          : 'border-amber-400/85 bg-slate-950/95 text-amber-300 hover:bg-amber-950/80'"
+        @click="sellSelectedTrick"
+      >
+        <UIcon name="i-material-symbols-sell" class="text-sm shrink-0" />
+        <span>Sell · +${{ activeTrickMeta.sellValue }}</span>
+      </button>
 
-      <!-- Tricks Slot Area (Sell button spans its exact width, centered above) -->
-      <div class="relative flex items-center gap-2.5">
-        <button
-          v-if="activeTrickItem && activeTrickMeta"
-          type="button"
-          data-sell-zone="trick"
-          class="absolute inset-x-0 bottom-full mb-7 z-50 flex w-full items-center justify-center gap-1 rounded-xl border-2 border-dashed px-2 py-2.5 text-[11px] font-black uppercase tracking-wider shadow-xl backdrop-blur-md transition-all cursor-pointer whitespace-nowrap"
-          :class="interaction.hoveredSellZone.value === 'trick'
-            ? 'border-amber-300 bg-amber-500/35 text-amber-100 scale-105'
-            : 'border-amber-400/85 bg-slate-950/95 text-amber-300 hover:bg-amber-950/80'"
-          @click="sellSelectedTrick"
-        >
-          <UIcon name="i-material-symbols-sell" class="text-sm shrink-0" />
-          <span>+${{ activeTrickMeta.sellValue }}</span>
-        </button>
-
+      <!-- Tricks Slot Area (right-aligned, animated width) -->
+      <div
+        class="shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        :style="trickAreaStyle"
+      >
         <TransitionGroup
           ref="trickListRef"
           name="ttr-reorder"
           tag="div"
-          class="relative flex items-center gap-2.5"
+          class="relative flex min-h-14 items-center justify-end gap-2.5 pr-2.5"
         >
           <div
             v-for="item in tricks"
             :key="item.uid"
             :data-trick-uid="item.uid"
-            class="relative flex flex-col items-center touch-none"
+            class="relative flex shrink-0 flex-col items-center touch-none"
+            :class="isDraggingAny ? 'pointer-events-none' : ''"
             @pointerdown="onTrickPointerDown(item, $event)"
           >
             <div
               class="transition-transform duration-150 ease-out"
               :class="[
                 interaction.draggingTrick.value?.active && interaction.draggingTrick.value?.uid === item.uid ? 'opacity-0' : '',
-                interaction.selectedTrickUid.value === item.uid || (mode === 'combat' && interaction.activeTrickUid.value === item.uid)
+                !isDraggingAny && (interaction.selectedTrickUid.value === item.uid || (mode === 'combat' && interaction.activeTrickUid.value === item.uid))
                   ? '-translate-y-3.5'
-                  : 'hover:-translate-y-2'
+                  : (isDraggingAny ? '' : 'hover:-translate-y-2')
               ]"
             >
               <CommonAppIcon
@@ -795,21 +766,19 @@ onBeforeUnmount(() => {
                 :rarity="trickMeta(item).rarity"
                 :description="trickMeta(item).description"
                 :sections="trickMeta(item).sections"
-                :selected="interaction.selectedTrickUid.value === item.uid || (mode === 'combat' && interaction.activeTrickUid.value === item.uid)"
+                :selected="!isDraggingAny && (interaction.selectedTrickUid.value === item.uid || (mode === 'combat' && interaction.activeTrickUid.value === item.uid))"
                 :plain-rect="trickMeta(item).isMaterialImbue"
-                :suppress-floating-tooltip="Boolean(interaction.draggingTrick.value?.active)"
+                :suppress-floating-tooltip="isDraggingAny"
                 size="md"
               />
             </div>
           </div>
         </TransitionGroup>
+      </div>
 
-        <div
-          v-for="emptyIdx in Math.max(0, runStore.effectiveConfig.trickCap - tricks.length)"
-          :key="`et-${emptyIdx}`"
-          data-trick-slot
-          class="h-14 w-11 rounded-md border-2 border-dashed border-slate-800 bg-slate-950/40 shrink-0"
-        />
+      <div class="flex shrink-0 flex-col items-end text-right text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <span>Tricks</span>
+        <span class="text-slate-100 text-xs">{{ tricks.length }} / {{ runStore.effectiveConfig.trickCap }}</span>
       </div>
     </div>
 
@@ -826,6 +795,7 @@ onBeforeUnmount(() => {
           :name="pieceMeta(draggedPieceObj).name"
           :description="pieceMeta(draggedPieceObj).description"
           :volatile="Boolean(draggedPieceObj.isVolatile)"
+          :selected="true"
           size="lg"
           :suppress-floating-tooltip="true"
         />
@@ -846,6 +816,7 @@ onBeforeUnmount(() => {
           :description="activeTrickMeta.description"
           :sections="activeTrickMeta.sections"
           :plain-rect="activeTrickMeta.isMaterialImbue"
+          :selected="true"
           :suppress-floating-tooltip="true"
           size="md"
         />
