@@ -63,7 +63,7 @@ async function onTriggerWipe() {
           Gameplay Cheats
         </div>
         <div class="text-[10px] text-slate-400 -mt-1">
-          Persisted locally; inactive whenever <code class="text-amber-200">ttr_dev_mode !== 1</code>.
+          Bound to this profile; inactive whenever <code class="text-amber-200">ttr_dev_mode !== 1</code>.
         </div>
 
         <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">

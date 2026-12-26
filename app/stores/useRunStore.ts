@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
-import { useLocalStorage } from '@vueuse/core'
+import { computed, ref, watch } from 'vue'
 import '~/data'
 import { advancePlayerGauge } from '~/engine/actionGauge'
 import {
@@ -76,19 +75,6 @@ import { useMetaStore } from './useMetaStore'
 import { usePlaybackStore } from './usePlaybackStore'
 
 export const useRunStore = defineStore('run', () => {
-  const savedRun = useLocalStorage<RunState | null>('current run', null, {
-    serializer: {
-      read: (raw: string): RunState | null => {
-        try {
-          const parsed = JSON.parse(raw) as RunState | null
-          return parsed && typeof parsed === 'object' && parsed.version === 1 ? parsed : null
-        } catch {
-          return null
-        }
-      },
-      write: (val: RunState | null): string => JSON.stringify(val)
-    }
-  })
   const run = ref<RunState | null>(null)
   const lastError = ref<string | null>(null)
   const selectedDifficultyTier = ref<number>(0)
@@ -101,6 +87,35 @@ export const useRunStore = defineStore('run', () => {
   const playbackStore = usePlaybackStore()
   const interaction = useBoardInteraction()
   const hoverInspector = useHoverInspector()
+
+  const savedRun = computed<RunState | null>({
+    get: () => {
+      const value = metaStore.activeRun
+      return value && typeof value === 'object' && value.version === 1 ? value : null
+    },
+    set: (val) => {
+      metaStore.activeRun = val
+    }
+  })
+
+  watch(
+    () => metaStore.activeSlot,
+    () => {
+      if (!metaStore.isSetUnlocked(selectedSetId.value)) {
+        selectedSetId.value = 'standard'
+      }
+      if (!metaStore.isTierUnlocked(selectedDifficultyTier.value, selectedSetId.value)) {
+        let highest = 0
+        for (let t = 12; t >= 0; t--) {
+          if (metaStore.isTierUnlocked(t, selectedSetId.value)) {
+            highest = t
+            break
+          }
+        }
+        selectedDifficultyTier.value = highest
+      }
+    }
+  )
 
   const hasSavedRun = computed(() => savedRun.value !== null && savedRun.value.version === 1)
 

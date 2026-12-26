@@ -1,20 +1,37 @@
-import type { MetaSaveData } from '~/stores/useMetaStore'
+import type { MetaSaveData, TestingFlags } from '~/stores/useMetaStore'
 import type { RunState } from '~/engine/types'
 
 export const SAVE_FORMAT = 'ttr-save' as const
-export const SAVE_CODEC_VERSION = 1 as const
+export const SAVE_CODEC_VERSION = 2 as const
 
 export interface SavePayload {
   format: typeof SAVE_FORMAT
   version: typeof SAVE_CODEC_VERSION
   exportedAt: string
+  profileName: string
+  devModeEnabled: boolean
+  testing: TestingFlags
   meta: MetaSaveData
   run: RunState | null
 }
 
 export type SaveDecodeResult =
-  | { ok: true; payload: SavePayload }
+  | { ok: true; payload: SavePayload; sourceVersion: 1 | 2 }
   | { ok: false; error: string }
+
+function defaultTestingFlags(): TestingFlags {
+  return {
+    unlockAllCompendiumEntries: false,
+    unlockAllDifficultyTiers: false,
+    unlockAllSetsForPlaytest: false,
+    unlockAllAchievementsForPlaytest: false,
+    unlockBeaconLockingInCombat: false,
+    disableBeaconShattering: false,
+    disableEverlasting: false,
+    lockBossHp: false,
+    lockPlayerHp: false
+  }
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = ''
@@ -34,7 +51,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function encodeSavePayload(payload: SavePayload): string {
-  const json = JSON.stringify(payload)
+  const json = JSON.stringify({
+    ...payload,
+    format: SAVE_FORMAT,
+    version: SAVE_CODEC_VERSION
+  })
   return bytesToBase64(new TextEncoder().encode(json))
 }
 
@@ -58,7 +79,9 @@ export function decodeSavePayload(encoded: string): SaveDecodeResult {
 
   if (!isRecord(parsed)) return { ok: false, error: 'Save payload must be an object.' }
   if (parsed.format !== SAVE_FORMAT) return { ok: false, error: 'Save format is not recognized.' }
-  if (parsed.version !== SAVE_CODEC_VERSION) return { ok: false, error: 'Save version is not supported.' }
+  if (parsed.version !== 1 && parsed.version !== SAVE_CODEC_VERSION) {
+    return { ok: false, error: 'Save version is not supported.' }
+  }
   if (typeof parsed.exportedAt !== 'string') return { ok: false, error: 'Save is missing an export timestamp.' }
   if (!isRecord(parsed.meta)) return { ok: false, error: 'Save is missing meta progress.' }
 
@@ -68,12 +91,43 @@ export function decodeSavePayload(encoded: string): SaveDecodeResult {
     }
   }
 
+  if (parsed.version === 1) {
+    return {
+      ok: true,
+      sourceVersion: 1,
+      payload: {
+        format: SAVE_FORMAT,
+        version: SAVE_CODEC_VERSION,
+        exportedAt: parsed.exportedAt,
+        profileName: '',
+        devModeEnabled: false,
+        testing: defaultTestingFlags(),
+        meta: parsed.meta as unknown as MetaSaveData,
+        run: parsed.run as RunState | null
+      }
+    }
+  }
+
+  if (typeof parsed.profileName !== 'string' || !parsed.profileName.trim()) {
+    return { ok: false, error: 'Save is missing a valid profile name.' }
+  }
+  if (typeof parsed.devModeEnabled !== 'boolean') {
+    return { ok: false, error: 'Save is missing a valid dev mode flag.' }
+  }
+  if (!isRecord(parsed.testing)) {
+    return { ok: false, error: 'Save is missing valid testing flags.' }
+  }
+
   return {
     ok: true,
+    sourceVersion: 2,
     payload: {
       format: SAVE_FORMAT,
       version: SAVE_CODEC_VERSION,
       exportedAt: parsed.exportedAt,
+      profileName: parsed.profileName.trim(),
+      devModeEnabled: parsed.devModeEnabled,
+      testing: { ...defaultTestingFlags(), ...(parsed.testing as Partial<TestingFlags>) },
       meta: parsed.meta as unknown as MetaSaveData,
       run: parsed.run as RunState | null
     }

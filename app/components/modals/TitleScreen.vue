@@ -20,6 +20,7 @@ const metaStore = useMetaStore();
 
 const statsOpen = ref(false);
 const compendiumOpen = ref(false);
+const profileSwitcherOpen = ref(false);
 const titleSubView = ref<"menu" | "new_run">("menu");
 const transitionName = ref<"ttr-subview-forward" | "ttr-subview-back">(
   "ttr-subview-forward",
@@ -629,8 +630,26 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="h-full w-full flex flex-col items-center justify-center px-8 py-6 bg-[radial-gradient(ellipse_at_top,_rgba(88,178,220,0.12),_transparent_55%)] overflow-hidden"
+    class="relative h-full w-full flex flex-col items-center justify-center px-8 py-6 bg-[radial-gradient(ellipse_at_top,_rgba(88,178,220,0.12),_transparent_55%)] overflow-hidden"
   >
+    <button
+      v-if="titleSubView === 'menu'"
+      type="button"
+      class="absolute top-6 right-8 z-20 inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/85 hover:border-sky-400/70 hover:bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-slate-100 shadow-lg backdrop-blur-sm transition-colors cursor-pointer"
+      aria-label="Switch Profile"
+      @click="profileSwitcherOpen = true"
+    >
+      <UIcon name="i-material-symbols-person" class="text-base text-sky-300" />
+      <span class="max-w-[140px] truncate">{{ metaStore.activeProfile.name }}</span>
+      <span
+        v-if="metaStore.devModeEnabled"
+        class="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-950"
+      >
+        DEV
+      </span>
+      <UIcon name="i-material-symbols-swap-horiz" class="text-sm text-slate-400" />
+    </button>
+
     <Transition :name="transitionName" mode="out-in">
       <!-- Main Title Menu -->
       <div
@@ -1154,6 +1173,7 @@ onBeforeUnmount(() => {
 
     <ModalsStatsModal v-model:open="statsOpen" />
     <ModalsCompendiumModal v-model:open="compendiumOpen" />
+    <ModalsProfileSwitcherModal v-model:open="profileSwitcherOpen" />
 
     <!-- Hover Tooltip for Starting Material Pieces & Set Description Terms -->
     <Teleport to="body">

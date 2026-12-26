@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useClipboard } from "@vueuse/core";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { buildGridKeyMappings } from "~/composables/useGridKeyMap";
 import {
   SAVE_CODEC_VERSION,
@@ -11,9 +11,12 @@ import {
 } from "~/engine/saveCodec";
 import type { CellIndex, GridKeyLayout } from "~/engine/types";
 import {
+  PROFILE_NAME_MAX_LENGTH,
   hydrateMetaSave,
+  summarizeAchievementUnlocks,
   summarizeCompendiumUnlocks,
   useMetaStore,
+  validateProfileName,
   type MetaSaveData,
   type PlaybackSpeed,
 } from "~/stores/useMetaStore";
@@ -22,9 +25,13 @@ import { useRunStore } from "~/stores/useRunStore";
 type SavePanelMode = "idle" | "export" | "import";
 
 interface SavePreviewStats {
+  profileName: string;
+  devModeEnabled: boolean;
+  sourceVersion: 1 | 2;
   unlockedCount: number;
   totalCount: number;
   unlockPercent: number;
+  achievementPercent: number;
   maxRound: number;
   runLabel: string;
   lastUpdatedLabel: string;
@@ -34,6 +41,12 @@ const open = defineModel<boolean>("open", { default: false });
 const metaStore = useMetaStore();
 const runStore = useRunStore();
 const compendiumOpen = ref(false);
+const profileSwitcherOpen = ref(false);
+
+const renameInput = ref("");
+const renameFeedback = ref<string | null>(null);
+const renameError = ref<string | null>(null);
+const deleteProfileConfirmOpen = ref(false);
 
 const savePanelMode = ref<SavePanelMode>("idle");
 const exportedSave = ref("");
@@ -43,9 +56,66 @@ const saveError = ref<string | null>(null);
 const importConfirmOpen = ref(false);
 const clearConfirmOpen = ref(false);
 const pendingImport = ref<SavePayload | null>(null);
+const pendingImportSourceVersion = ref<1 | 2>(2);
+const useIncomingProfileName = ref(true);
 const exportPanelRef = ref<HTMLElement | null>(null);
 
 const { copy, copied, isSupported: clipboardSupported } = useClipboard();
+
+const isInRun = computed(() => runStore.run !== null);
+const isLastProfile = computed(() => metaStore.profileSummaries.length <= 1);
+
+watch(
+  [open, () => metaStore.activeSlot, () => metaStore.activeProfile.name],
+  ([isOpen]) => {
+    if (isOpen) {
+      renameInput.value = metaStore.activeProfile.name;
+      renameFeedback.value = null;
+      renameError.value = null;
+    }
+  },
+  { immediate: true },
+);
+
+const renameValidation = computed(() => validateProfileName(renameInput.value));
+const canSaveRename = computed(
+  () =>
+    renameValidation.value.ok
+    && renameValidation.value.name !== metaStore.activeProfile.name,
+);
+
+function saveRename() {
+  renameFeedback.value = null;
+  renameError.value = null;
+  const res = metaStore.renameProfile(metaStore.activeSlot, renameInput.value);
+  if (!res.ok) {
+    renameError.value = res.error ?? "Could not rename profile.";
+    return;
+  }
+  renameInput.value = metaStore.activeProfile.name;
+  renameFeedback.value = "Profile renamed.";
+}
+
+function openProfileSwitcher() {
+  if (isInRun.value) return;
+  profileSwitcherOpen.value = true;
+}
+
+function requestDeleteProfile() {
+  if (isInRun.value) return;
+  deleteProfileConfirmOpen.value = true;
+}
+
+function confirmDeleteProfile() {
+  deleteProfileConfirmOpen.value = false;
+  metaStore.deleteProfile(metaStore.activeSlot);
+  runStore.returnToTitle();
+  renameInput.value = metaStore.activeProfile.name;
+  savePanelMode.value = "idle";
+  exportedSave.value = "";
+  importSaveText.value = "";
+  clearSaveMessages();
+}
 
 const speedOptions: readonly PlaybackSpeed[] = ["1x", "2x", "4x"];
 
@@ -81,13 +151,22 @@ function formatLastUpdated(value: string | null | undefined): string {
   });
 }
 
-function previewFromMeta(meta: MetaSaveData, runRound: number | null): SavePreviewStats {
+function previewFromMeta(
+  meta: MetaSaveData,
+  runRound: number | null,
+  extra: { profileName: string; devModeEnabled: boolean; sourceVersion: 1 | 2 },
+): SavePreviewStats {
   const hydrated = hydrateMetaSave(meta);
   const unlocks = summarizeCompendiumUnlocks(hydrated);
+  const ach = summarizeAchievementUnlocks(hydrated);
   return {
+    profileName: extra.profileName,
+    devModeEnabled: extra.devModeEnabled,
+    sourceVersion: extra.sourceVersion,
     unlockedCount: unlocks.unlockedCount,
     totalCount: unlocks.totalCount,
     unlockPercent: unlocks.percent,
+    achievementPercent: ach.percent,
     maxRound: hydrated.stats.maxRoundAchieved,
     runLabel: runRound === null ? "None" : `R${runRound}`,
     lastUpdatedLabel: formatLastUpdated(hydrated.lastUpdatedAt),
@@ -98,6 +177,11 @@ const currentSavePreview = computed(() =>
   previewFromMeta(
     metaStore.snapshotMetaForExport(),
     runStore.getExportableRun()?.round ?? null,
+    {
+      profileName: metaStore.activeProfile.name,
+      devModeEnabled: metaStore.devModeEnabled,
+      sourceVersion: 2,
+    },
   ),
 );
 
@@ -110,7 +194,15 @@ const importDecode = computed(() => {
 const incomingSavePreview = computed(() => {
   const decoded = importDecode.value;
   if (!decoded?.ok) return null;
-  return previewFromMeta(decoded.payload.meta, decoded.payload.run?.round ?? null);
+  return previewFromMeta(
+    decoded.payload.meta,
+    decoded.payload.run?.round ?? null,
+    {
+      profileName: decoded.payload.profileName,
+      devModeEnabled: decoded.payload.devModeEnabled,
+      sourceVersion: decoded.sourceVersion,
+    },
+  );
 });
 
 const pendingImportPreview = computed(() => {
@@ -118,6 +210,11 @@ const pendingImportPreview = computed(() => {
   return previewFromMeta(
     pendingImport.value.meta,
     pendingImport.value.run?.round ?? null,
+    {
+      profileName: pendingImport.value.profileName,
+      devModeEnabled: pendingImport.value.devModeEnabled,
+      sourceVersion: pendingImportSourceVersion.value,
+    },
   );
 });
 
@@ -136,12 +233,15 @@ function openExportPanel() {
       format: SAVE_FORMAT,
       version: SAVE_CODEC_VERSION,
       exportedAt: new Date().toISOString(),
+      profileName: metaStore.activeProfile.name,
+      devModeEnabled: metaStore.devModeEnabled,
+      testing: metaStore.snapshotTestingForExport(),
       meta: metaStore.snapshotMetaForExport(),
       run: runStore.getExportableRun(),
     });
   } catch {
     exportedSave.value = "";
-    saveError.value = "Could not export the current save.";
+    saveError.value = "Could not export the current profile.";
   }
 }
 
@@ -183,6 +283,9 @@ function requestImport() {
     return;
   }
   pendingImport.value = decoded.payload;
+  pendingImportSourceVersion.value = decoded.sourceVersion;
+  useIncomingProfileName.value =
+    decoded.sourceVersion === 2 && Boolean(decoded.payload.profileName.trim());
   importConfirmOpen.value = true;
 }
 
@@ -201,7 +304,11 @@ function cancelImportPanel() {
 function confirmImport() {
   const payload = pendingImport.value;
   if (!payload) return;
-  metaStore.applyImportedMeta(payload.meta);
+  metaStore.importProfileIntoSlot(metaStore.activeSlot, payload, {
+    sourceVersion: pendingImportSourceVersion.value,
+    useIncomingName: useIncomingProfileName.value,
+    switchToSlot: true,
+  });
   runStore.applyImportedRun(payload.run);
   runStore.returnToTitle();
   importConfirmOpen.value = false;
@@ -241,6 +348,77 @@ function confirmClearSave() {
   <UModal v-model:open="open" title="Options">
     <template #body>
       <div class="flex flex-col gap-4">
+        <!-- Profile -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-sky-400/60 bg-sky-500/20 text-[10px] font-black text-sky-200 tabular-nums">
+                {{ metaStore.activeSlot }}
+              </span>
+              <span class="text-xs font-bold text-slate-100 truncate">
+                {{ metaStore.activeProfile.name }}
+              </span>
+              <span
+                v-if="metaStore.devModeEnabled"
+                class="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-950"
+              >
+                DEV
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="soft"
+                icon="i-material-symbols-swap-horiz"
+                :disabled="isInRun"
+                @click="openProfileSwitcher"
+              >
+                Manage
+              </UButton>
+              <UButton
+                size="xs"
+                color="error"
+                variant="soft"
+                icon="i-material-symbols-delete"
+                :disabled="isInRun"
+                @click="requestDeleteProfile"
+              >
+                Delete
+              </UButton>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input
+              v-model="renameInput"
+              type="text"
+              :maxlength="PROFILE_NAME_MAX_LENGTH"
+              placeholder="Profile name"
+              class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-100 focus:border-sky-400 focus:outline-none"
+              @keydown.enter.prevent="canSaveRename && saveRename()"
+            >
+            <UButton
+              size="xs"
+              color="primary"
+              variant="soft"
+              :disabled="!canSaveRename"
+              @click="saveRename"
+            >
+              Rename
+            </UButton>
+          </div>
+          <div v-if="renameError" class="text-[10px] text-rose-400">
+            {{ renameError }}
+          </div>
+          <div v-else-if="renameFeedback" class="text-[10px] text-emerald-400">
+            {{ renameFeedback }}
+          </div>
+          <div v-else-if="isInRun" class="text-[10px] text-slate-400">
+            Return to Title to switch or delete profiles.
+          </div>
+        </div>
+
         <!-- Scoring Speed -->
         <div>
           <div
@@ -341,9 +519,9 @@ function confirmClearSave() {
         <!-- Save Data -->
         <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5 flex flex-col gap-2.5">
           <div>
-            <div class="text-xs font-bold text-slate-200">Save Data</div>
+            <div class="text-xs font-bold text-slate-200">Save Data (Active Profile)</div>
             <div class="text-[10px] text-slate-400">
-              Export or import meta progress and the in-progress run as a base64 string.
+              Export or import this profile's meta progress, active run, dev status, and testing flags as a base64 string.
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -421,8 +599,24 @@ function confirmClearSave() {
               class="flex items-stretch gap-2"
             >
               <div class="min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-2 text-[10px] text-slate-300">
-                <div class="font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Incoming Save
+                <div class="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  <span>Incoming Save</span>
+                  <span
+                    v-if="incomingSavePreview.sourceVersion === 2 && incomingSavePreview.devModeEnabled"
+                    class="rounded bg-amber-400 px-1 py-0.5 text-[8px] font-black text-slate-950"
+                  >
+                    DEV
+                  </span>
+                  <span
+                    v-if="incomingSavePreview.sourceVersion === 1"
+                    class="rounded bg-slate-700 px-1 py-0.5 text-[8px] font-bold text-slate-200"
+                  >
+                    v1
+                  </span>
+                </div>
+                <div v-if="incomingSavePreview.sourceVersion === 2 && incomingSavePreview.profileName">
+                  Profile:
+                  <strong class="text-slate-100">{{ incomingSavePreview.profileName }}</strong>
                 </div>
                 <div>
                   Unlocks:
@@ -430,6 +624,10 @@ function confirmClearSave() {
                     {{ incomingSavePreview.unlockedCount }} / {{ incomingSavePreview.totalCount }}
                     ({{ incomingSavePreview.unlockPercent }}%)
                   </strong>
+                </div>
+                <div>
+                  Achievements:
+                  <strong class="text-slate-100">{{ incomingSavePreview.achievementPercent }}%</strong>
                 </div>
                 <div>
                   Max Round:
@@ -556,24 +754,60 @@ function confirmClearSave() {
     <template #body>
       <div class="flex flex-col gap-3">
         <p class="text-xs text-slate-300">
-          Importing will overwrite the current save. Compare the two profiles before continuing.
+          Importing will overwrite <strong class="text-slate-100">{{ metaStore.activeProfile.name }}</strong> (Slot {{ metaStore.activeSlot }}). Compare the two profiles before continuing.
         </p>
         <div class="grid grid-cols-2 gap-2 text-[11px]">
           <div class="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5">
-            <div class="font-bold uppercase tracking-wider text-slate-400 mb-1.5">Current Save</div>
+            <div class="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+              <span>Current</span>
+              <span
+                v-if="currentSavePreview.devModeEnabled"
+                class="rounded bg-amber-400 px-1 py-0.5 text-[8px] font-black text-slate-950"
+              >
+                DEV
+              </span>
+            </div>
+            <div>Name: <strong class="text-slate-100">{{ currentSavePreview.profileName }}</strong></div>
             <div>Unlocks: <strong class="text-slate-100">{{ currentSavePreview.unlockedCount }} / {{ currentSavePreview.totalCount }} ({{ currentSavePreview.unlockPercent }}%)</strong></div>
+            <div>Achievements: <strong class="text-slate-100">{{ currentSavePreview.achievementPercent }}%</strong></div>
             <div>Max Round: <strong class="text-slate-100">R{{ currentSavePreview.maxRound }}</strong></div>
             <div>Run: <strong class="text-slate-100">{{ currentSavePreview.runLabel }}</strong></div>
             <div>Last Update: <strong class="text-slate-100">{{ currentSavePreview.lastUpdatedLabel }}</strong></div>
           </div>
           <div class="rounded-lg border border-amber-500/30 bg-amber-950/20 p-2.5">
-            <div class="font-bold uppercase tracking-wider text-amber-300 mb-1.5">Incoming Save</div>
+            <div class="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-300 mb-1.5">
+              <span>Incoming</span>
+              <span
+                v-if="pendingImportPreview?.sourceVersion === 2 && pendingImportPreview?.devModeEnabled"
+                class="rounded bg-amber-400 px-1 py-0.5 text-[8px] font-black text-slate-950"
+              >
+                DEV
+              </span>
+            </div>
+            <div v-if="pendingImportPreview?.sourceVersion === 2">
+              Name: <strong class="text-slate-100">{{ pendingImportPreview.profileName }}</strong>
+            </div>
             <div>Unlocks: <strong class="text-slate-100">{{ pendingImportPreview?.unlockedCount ?? 0 }} / {{ pendingImportPreview?.totalCount ?? 0 }} ({{ pendingImportPreview?.unlockPercent ?? 0 }}%)</strong></div>
+            <div>Achievements: <strong class="text-slate-100">{{ pendingImportPreview?.achievementPercent ?? 0 }}%</strong></div>
             <div>Max Round: <strong class="text-slate-100">R{{ pendingImportPreview?.maxRound ?? 0 }}</strong></div>
             <div>Run: <strong class="text-slate-100">{{ pendingImportPreview?.runLabel ?? "None" }}</strong></div>
             <div>Last Update: <strong class="text-slate-100">{{ pendingImportPreview?.lastUpdatedLabel ?? "Unknown" }}</strong></div>
           </div>
         </div>
+        <label
+          v-if="pendingImportSourceVersion === 2 && pendingImportPreview?.profileName"
+          class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-xs text-slate-200 cursor-pointer"
+        >
+          <input
+            v-model="useIncomingProfileName"
+            type="checkbox"
+            class="accent-amber-400"
+          >
+          <span>Use incoming profile name (<strong>{{ pendingImportPreview.profileName }}</strong>)</span>
+        </label>
+        <p v-else class="text-[10px] text-slate-400">
+          Legacy v1 save detected: your current profile name, dev status, and testing flags will be kept.
+        </p>
         <div class="flex items-center justify-end gap-2 pt-1">
           <UButton size="sm" color="neutral" variant="soft" @click="cancelImport">
             Cancel
@@ -590,10 +824,11 @@ function confirmClearSave() {
     <template #body>
       <div class="flex flex-col gap-3">
         <p class="text-xs text-slate-300">
-          This deletes all saved progress on this machine, including unlocks, stats, settings, testing flags, and the in-progress run.
+          This resets saved progress for <strong class="text-slate-100">{{ metaStore.activeProfile.name }}</strong> (Slot {{ metaStore.activeSlot }}), including unlocks, stats, settings, testing flags, and the active run. Its slot, name, and dev status are preserved.
         </p>
         <div class="rounded-lg border border-rose-500/30 bg-rose-950/20 p-2.5 text-[11px]">
           <div>Unlocks: <strong class="text-slate-100">{{ currentSavePreview.unlockedCount }} / {{ currentSavePreview.totalCount }} ({{ currentSavePreview.unlockPercent }}%)</strong></div>
+          <div>Achievements: <strong class="text-slate-100">{{ currentSavePreview.achievementPercent }}%</strong></div>
           <div>Max Round: <strong class="text-slate-100">R{{ currentSavePreview.maxRound }}</strong></div>
           <div>Run: <strong class="text-slate-100">{{ currentSavePreview.runLabel }}</strong></div>
           <div>Last Update: <strong class="text-slate-100">{{ currentSavePreview.lastUpdatedLabel }}</strong></div>
@@ -603,12 +838,35 @@ function confirmClearSave() {
             Cancel
           </UButton>
           <UButton size="sm" color="error" @click="confirmClearSave">
-            Clear Everything
+            Clear Save
           </UButton>
         </div>
       </div>
     </template>
   </UModal>
 
+  <UModal v-model:open="deleteProfileConfirmOpen" title="Delete Profile">
+    <template #body>
+      <div class="flex flex-col gap-3">
+        <p class="text-xs text-slate-300">
+          Delete <strong class="text-slate-100">{{ metaStore.activeProfile.name }}</strong> (Slot {{ metaStore.activeSlot }})?
+          This permanently removes its unlocks, stats, settings, dev status, testing flags, and active run.
+        </p>
+        <p v-if="isLastProfile" class="text-[11px] text-amber-300">
+          Because this is your only profile, a fresh <strong>Profile 1</strong> will be created automatically at Slot 1.
+        </p>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <UButton size="sm" color="neutral" variant="soft" @click="deleteProfileConfirmOpen = false">
+            Cancel
+          </UButton>
+          <UButton size="sm" color="error" @click="confirmDeleteProfile">
+            Delete Profile
+          </UButton>
+        </div>
+      </div>
+    </template>
+  </UModal>
+
+  <ModalsProfileSwitcherModal v-model:open="profileSwitcherOpen" />
   <ModalsCompendiumModal v-model:open="compendiumOpen" />
 </template>
