@@ -1,5 +1,5 @@
 import { MOSAIC_TILE_POOL, getSetDef } from '../data/sets'
-import { initCombat } from './combatResolver'
+import { finalizeCombatStart, initCombat, type InitCombatOptions } from './combatResolver'
 import { getEffectiveConfig, type GameConfig } from './config'
 import { createEmptyBeacons, createStarterBag, createUid, createVolatilePiece } from './effects'
 import { bossRuleRegistry, getCharmDef, getTileDef, pieceUpgradeRegistry } from './factories'
@@ -230,12 +230,14 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
   return run
 }
 
-export function beginRoundCombat(run: RunState): EngineActionResult {
+export function beginRoundCombat(run: RunState, opts?: InitCombatOptions): EngineActionResult {
   if (run.phase !== 'ROUND_PREP') {
     return { ok: false, error: 'Can only start combat from ROUND_PREP', events: [] }
   }
-  return initCombat(run)
+  return initCombat(run, opts)
 }
+
+export { finalizeCombatStart }
 
 export function completeRoundClear(run: RunState): { ok: boolean; error?: string } {
   if (run.phase !== 'ROUND_CLEAR') {

@@ -313,6 +313,31 @@ function confirmClearSave() {
           </UButton>
         </div>
 
+        <!-- Skip Boss Animation -->
+        <div
+          class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5"
+        >
+          <div>
+            <div class="text-xs font-bold text-slate-200">Skip Boss Animation</div>
+            <div class="text-[10px] text-slate-400">
+              Enter boss fights directly with the info card on the left
+            </div>
+          </div>
+          <UButton
+            size="xs"
+            :color="metaStore.meta.skipBossAnimation ? 'primary' : 'neutral'"
+            variant="soft"
+            :icon="
+              metaStore.meta.skipBossAnimation
+                ? 'i-material-symbols-fast-forward'
+                : 'i-material-symbols-movie'
+            "
+            @click="metaStore.toggleSkipBossAnimation()"
+          >
+            {{ metaStore.meta.skipBossAnimation ? "On" : "Off" }}
+          </UButton>
+        </div>
+
         <!-- Save Data -->
         <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5 flex flex-col gap-2.5">
           <div>

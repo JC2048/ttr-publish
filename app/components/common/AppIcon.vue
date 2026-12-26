@@ -106,6 +106,11 @@ const tooltipVisible = ref(false)
 const isHovered = ref(false)
 const tooltipStyle = ref<Record<string, string>>({})
 
+const tooltipAccentBorderColor = computed(() => {
+  if (effectiveKind.value !== 'piece' && effectiveKind.value !== 'volatile') return undefined
+  return tailwindColorToCss(props.visual.iconColorClass, 'text', '') || undefined
+})
+
 const shouldEnlarge = computed(() =>
   props.hoverEnlarge && !props.disabled && (props.hoverScale || effectiveKind.value === 'beacon' || effectiveKind.value === 'charm')
 )
@@ -681,6 +686,9 @@ onBeforeUnmount(() => {
           :live-value-color-class="visual.badgeColorClass"
           :growth-badges="growthBadges"
           :active-level="activeLevel"
+          :card-kind="effectiveKind"
+          :accent-border-color="tooltipAccentBorderColor"
+          :floating="true"
           :referenced-cards="extraCards"
           card-class="border-slate-700/90 bg-slate-950/95 shadow-2xl backdrop-blur-md"
         />

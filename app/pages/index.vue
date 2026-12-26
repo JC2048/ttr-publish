@@ -3,7 +3,6 @@ import { animate, spring } from 'animejs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useGridKeyMap } from '~/composables/useGridKeyMap'
-import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getRoundSpec } from '~/engine/combatResolver'
 import { formatHp } from '~/engine/config'
 import { getBossRuleDef } from '~/engine/factories'
@@ -15,16 +14,34 @@ const runStore = useRunStore()
 const playbackStore = usePlaybackStore()
 const metaStore = useMetaStore()
 const interaction = useBoardInteraction()
-const hoverInspector = useHoverInspector()
 const { digitToCell } = useGridKeyMap()
 
 const bagOpen = ref(false)
 const runInfoOpen = ref(false)
 const optionsOpen = ref(false)
 const cheatPanelOpen = ref(false)
+const bossDockHidden = ref(false)
 const enemyHpBarRef = ref<HTMLElement | null>(null)
 const coinsBoxRef = ref<HTMLElement | null>(null)
 const combatFadeWrapRef = ref<HTMLElement | null>(null)
+const gameViewportRef = ref<HTMLElement | null>(null)
+
+watch(() => runStore.pendingBossIntro, (pending) => {
+  bossDockHidden.value = pending
+}, { immediate: true })
+
+function getBossDockTargetRect(): DOMRect | null {
+  return gameViewportRef.value?.querySelector('[data-boss-dock-anchor]')?.getBoundingClientRect() ?? null
+}
+
+function onBossIntroDockReveal() {
+  bossDockHidden.value = false
+}
+
+async function onBossIntroComplete() {
+  bossDockHidden.value = false
+  await runStore.completeBossIntro()
+}
 
 const displayedCoins = computed(() => playbackStore.displayCoins ?? combat.value?.coins ?? runStore.run?.coins ?? 0)
 
@@ -50,20 +67,6 @@ watch(() => runStore.sceneTransition, (mode) => {
 const combat = computed(() => runStore.run?.combat ?? null)
 const roundSpec = computed(() => getRoundSpec(runStore.run?.round ?? 1, runStore.effectiveConfig))
 const activeBossDef = computed(() => getBossRuleDef(combat.value?.bossRule))
-
-function inspectActiveBoss() {
-  const bossDef = activeBossDef.value
-  if (!bossDef || runStore.run?.phase !== 'COMBAT') return
-  hoverInspector.inspectInfo(
-    bossDef.name,
-    bossDef.description,
-    bossDef.bossClass === 'major' ? 'Major Boss' : 'Minor Boss',
-    {
-      iconVisual: bossDef.visual,
-      iconKind: 'circle'
-    }
-  )
-}
 
 const statusPhaseLabel = computed(() => {
   const phase = runStore.run?.phase
@@ -117,6 +120,7 @@ function onKeyDown(ev: KeyboardEvent) {
     interaction.setShiftHeld(true)
   }
   if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return
+  if (runStore.pendingBossIntro) return
   const run = runStore.run
   if (!run) return
 
@@ -205,7 +209,7 @@ onBeforeUnmount(() => {
 <template>
   <!-- Strict 16:9 Viewport Lock centered with dark letterboxing/pillarboxing -->
   <div class="h-screen w-screen overflow-hidden bg-black flex items-center justify-center">
-    <div class="relative aspect-video w-[min(100vw,177.7778vh)] h-[min(100vh,56.25vw)] overflow-hidden flex flex-col bg-slate-950 text-slate-100 shadow-2xl">
+    <div ref="gameViewportRef" class="relative aspect-video w-[min(100vw,177.7778vh)] h-[min(100vh,56.25vw)] overflow-hidden flex flex-col bg-slate-950 text-slate-100 shadow-2xl">
       <!-- Minimal Corner Status (Top-Left) & Options Gear (Top-Right) -->
       <div
         v-if="showCornerChrome"
@@ -213,9 +217,6 @@ onBeforeUnmount(() => {
       >
       <div
         class="rounded-lg border border-slate-800/80 bg-slate-900/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-slate-300 shadow"
-        :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'pointer-events-auto cursor-help' : ''"
-        @mouseenter="inspectActiveBoss"
-        @mouseleave="hoverInspector.clearInspected()"
       >
         <span>R{{ runStore.run?.round ?? 1 }}/{{ runStore.effectiveConfig.totalRounds }}</span>
         <span class="mx-1.5 text-slate-600">·</span>
@@ -275,9 +276,9 @@ onBeforeUnmount(() => {
 
         <!-- Center 3-Column Stage -->
         <main ref="combatFadeWrapRef" class="flex-1 min-h-0 flex items-center justify-center gap-6 px-5 overflow-hidden">
-          <!-- Left Flank (Vertically centered, hidden when nothing is hovered/selected) -->
+          <!-- Left Flank (Vertically centered; shows persistent Boss Info Card during boss fights when idle) -->
           <aside class="w-56 shrink-0 flex flex-col justify-center self-center">
-            <CommonHoverInspectorCard />
+            <CommonHoverInspectorCard :boss-dock-hidden="bossDockHidden" />
           </aside>
 
           <!-- Center: Enemy HP + Board + Live Tally -->
@@ -285,9 +286,6 @@ onBeforeUnmount(() => {
             <div
               ref="enemyHpBarRef"
               class="w-full max-w-[340px] mb-2"
-              :class="activeBossDef && runStore.run?.phase === 'COMBAT' ? 'cursor-help' : ''"
-              @mouseenter="inspectActiveBoss"
-              @mouseleave="hoverInspector.clearInspected()"
             >
               <div class="flex items-baseline justify-between text-xs mb-1">
                 <span
@@ -363,6 +361,15 @@ onBeforeUnmount(() => {
       <UIcon name="i-material-symbols-warning" class="text-base text-rose-400" />
       <span>{{ runStore.lastError }}</span>
     </div>
+
+    <!-- Boss Entry Animation Overlay (blocks all player interaction inside 16:9 frame) -->
+    <CombatBossIntroOverlay
+      v-if="runStore.pendingBossIntro && activeBossDef"
+      :boss-def="activeBossDef"
+      :get-dock-target-rect="getBossDockTargetRect"
+      @dock-reveal="onBossIntroDockReveal"
+      @complete="onBossIntroComplete"
+    />
 
     <!-- Shared Drawers / Modals -->
     <ModalsBagDrawer v-model:open="bagOpen" />

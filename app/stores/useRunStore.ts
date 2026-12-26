@@ -44,6 +44,7 @@ import {
   completeRoundClear,
   createNewRun,
   exitShopToNextRound,
+  finalizeCombatStart,
   getNextBossRoundFrom,
   isStableCheckpointPhase,
   startEndlessFromVictory
@@ -70,6 +71,7 @@ import {
   type WipePreview
 } from '~/engine/types'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
+import { useHoverInspector } from '~/composables/useHoverInspector'
 import { useMetaStore } from './useMetaStore'
 import { usePlaybackStore } from './usePlaybackStore'
 
@@ -92,10 +94,13 @@ export const useRunStore = defineStore('run', () => {
   const selectedDifficultyTier = ref<number>(0)
   const selectedSetId = ref<SetId>('standard')
   const sceneTransition = ref<'none' | 'to_combat' | 'to_shop'>('none')
+  const pendingBossIntro = ref(false)
+  let pendingBossStartEvents: GameEvent[] = []
 
   const metaStore = useMetaStore()
   const playbackStore = usePlaybackStore()
   const interaction = useBoardInteraction()
+  const hoverInspector = useHoverInspector()
 
   const hasSavedRun = computed(() => savedRun.value !== null && savedRun.value.version === 1)
 
@@ -305,12 +310,15 @@ export const useRunStore = defineStore('run', () => {
     if (!savedRun.value) return
     const loaded = migrateLoadedRun(JSON.parse(JSON.stringify(savedRun.value)) as RunState)
     run.value = loaded
+    pendingBossIntro.value = false
+    pendingBossStartEvents = []
     playbackStore.clearCombatFeed()
     if (run.value.combat) {
       playbackStore.rollEnemyHpTo(run.value.combat.enemyHp, true)
     }
     interaction.clearSelection()
     interaction.cancelTrick()
+    hoverInspector.clearInspected()
     setError(null)
   }
 
@@ -340,15 +348,19 @@ export const useRunStore = defineStore('run', () => {
 
   function returnToTitle() {
     run.value = null
+    pendingBossIntro.value = false
+    pendingBossStartEvents = []
     playbackStore.clearCombatFeed()
     interaction.clearSelection()
     interaction.cancelTrick()
+    hoverInspector.clearInspected()
     setError(null)
   }
 
   async function startCombat() {
     if (!run.value) return
-    const res = beginRoundCombat(run.value)
+    const willBossIntro = Boolean(run.value.bossSchedule[run.value.round]) && !metaStore.meta.skipBossAnimation
+    const res = beginRoundCombat(run.value, willBossIntro ? { deferStartHooks: true } : undefined)
     if (!res.ok) {
       setError(res.error ?? 'Could not start combat')
       return
@@ -357,8 +369,41 @@ export const useRunStore = defineStore('run', () => {
     if (run.value.combat?.bossRule) {
       metaStore.discoverItem('bosses', run.value.combat.bossRule)
     }
+    if (willBossIntro) {
+      hoverInspector.clearInspected()
+      interaction.clearSelection()
+      interaction.cancelTrick()
+      playbackStore.rollEnemyHpTo(run.value.combat!.enemyHp, true)
+      pendingBossStartEvents = [...res.events]
+      pendingBossIntro.value = true
+      return
+    }
     await playbackStore.enqueue(res.events)
     if (run.value.combat?.subPhase === 'AI_THINKING') {
+      await runAiStep()
+    }
+    checkpointIfStable()
+  }
+
+  async function completeBossIntro() {
+    if (!run.value || run.value.combat?.subPhase !== 'COMBAT_INIT') {
+      pendingBossIntro.value = false
+      pendingBossStartEvents = []
+      return
+    }
+    pendingBossIntro.value = false
+    const hookRes = finalizeCombatStart(run.value)
+    const combinedEvents = [...pendingBossStartEvents, ...hookRes.events]
+    pendingBossStartEvents = []
+    if (!hookRes.ok) {
+      setError(hookRes.error ?? 'Could not finalize boss combat start')
+      return
+    }
+    if (combinedEvents.length > 0) {
+      await playbackStore.enqueue(combinedEvents)
+    }
+    const nextSubPhase = run.value.combat?.subPhase as CombatState['subPhase'] | undefined
+    if (nextSubPhase === 'AI_THINKING') {
       await runAiStep()
     }
     checkpointIfStable()
@@ -1526,6 +1571,7 @@ export const useRunStore = defineStore('run', () => {
     selectSet,
     lastError,
     sceneTransition,
+    pendingBossIntro,
     effectiveConfig,
     trayCap,
     wipePreview,
@@ -1539,6 +1585,7 @@ export const useRunStore = defineStore('run', () => {
     clearSavedRun,
     returnToTitle,
     startCombat,
+    completeBossIntro,
     playPieceOnCell,
     activateTrick,
     discardAllHandAction,

@@ -6,7 +6,6 @@ import {
 import { getDevCheats } from "./devCheats";
 import {
   BASE_ROUND_HP,
-  ROUND_AI_DEPTH,
   ROUND_HP_TABLES,
   getEffectiveConfig,
   getEndlessEnemyHp,
@@ -51,7 +50,11 @@ import {
   type ScoreSessionCtx,
 } from "./factories";
 import { detectAiLines, detectPlayerLines } from "./lineDetector";
-import { chooseAiMove } from "./minimax";
+import {
+  chooseAiMove,
+  type ConveyorLink,
+  type MinimaxTileContext,
+} from "./minimax";
 import { nextFloat, pickRandom, rollChance, shuffleInPlace } from "./rng";
 import { resolveCopySnapshots, scoreCompletedLine } from "./scoringPipeline";
 import {
@@ -139,7 +142,7 @@ export function getRoundSpec(
     return {
       round,
       baseHp,
-      aiDepth: ROUND_AI_DEPTH[idx] ?? 4,
+      aiDepth: getAiDepthForRun(round, 0, isBoss),
       isBoss,
       label,
     };
@@ -148,7 +151,7 @@ export function getRoundSpec(
   return {
     round,
     baseHp: getEndlessEnemyHp(round, r24Hp),
-    aiDepth: 4,
+    aiDepth: getAiDepthForRun(round, 0, isBoss),
     isBoss,
     label: isMajor
       ? `Major Boss · R${round}`
@@ -168,9 +171,13 @@ export function getEnemyMaxHpForRun(round: number, difficultyTier = 0): number {
   return getEndlessEnemyHp(round, r24Hp);
 }
 
-export function getAiDepthForRun(round: number, _difficultyTier = 0): number {
-  if (round >= 1 && round <= 24) return ROUND_AI_DEPTH[round - 1] ?? 4;
-  return 4;
+export function getAiDepthForRun(
+  round: number,
+  _difficultyTier = 0,
+  isBoss = false,
+): number {
+  const base = round >= 7 ? 5 : 4;
+  return isBoss ? base + 1 : base;
 }
 
 function clonePieceForCombat(piece: PieceInstance): PieceInstance {
@@ -425,13 +432,24 @@ export function finishCombatDefeat(
   events.push({ type: "ROUND_ENDED", winner: "enemy", reason });
 }
 
-export function initCombat(run: RunState): EngineActionResult {
+export interface InitCombatOptions {
+  deferStartHooks?: boolean;
+}
+
+export function initCombat(
+  run: RunState,
+  opts?: InitCombatOptions,
+): EngineActionResult {
   const config = getEffectiveConfig(run.difficultyTier, run.setId);
   const events: GameEvent[] = [];
   const bossRuleId = run.bossSchedule[run.round] ?? null;
   const bossDef = getBossRuleDef(bossRuleId);
   const baseEnemyMaxHp = getEnemyMaxHpForRun(run.round, run.difficultyTier);
-  const aiDepth = getAiDepthForRun(run.round, run.difficultyTier);
+  const aiDepth = getAiDepthForRun(
+    run.round,
+    run.difficultyTier,
+    Boolean(bossRuleId),
+  );
   const stepsUpTo24 = Math.floor((Math.min(run.round, 24) - 1) / config.enemySpeedRoundStepInterval);
   const stepsAfter24 = run.round > 24
     ? Math.floor((run.round - 25) / config.enemySpeedRoundStepInterval) + 1
@@ -600,14 +618,13 @@ export function initCombat(run: RunState): EngineActionResult {
     }
   }
 
-  // Boss combat start hook & modifiers (using getEffectiveBossRuleId so Heckler's Mask disables Minor Bosses)
+  // Boss combat start modifiers (using getEffectiveBossRuleId so Heckler's Mask disables Minor Bosses)
   const effectiveBossAtStart = getBossRuleDef(getEffectiveBossRuleId(state));
   state.wipeBasePlayerOverride = effectiveBossAtStart?.wipeBasePlayerOverride ?? null;
   state.wipeBossPctOverride = effectiveBossAtStart?.wipeBossPctOverride ?? null;
   const enemyMaxHp = Math.floor(baseEnemyMaxHp * (effectiveBossAtStart?.hpMult ?? 1));
   state.enemyMaxHp = enemyMaxHp;
   state.enemyHp = enemyMaxHp;
-  state.enemyGauge = effectiveBossAtStart?.enemyStartGauge ?? 0;
 
   events.push({
     type: "COMBAT_STARTED",
@@ -658,6 +675,34 @@ export function initCombat(run: RunState): EngineActionResult {
     if (b.defId === "toll_lantern") b.runtime.usedSinceEnemyLine = false;
   }
 
+  // Draw initial hand
+  for (let i = 0; i < config.handSize; i++) {
+    drawOnePiece(state, run, events);
+  }
+
+  if (opts?.deferStartHooks) {
+    return { ok: true, events };
+  }
+
+  const hookRes = finalizeCombatStart(run);
+  events.push(...hookRes.events);
+  return { ok: true, events };
+}
+
+export function finalizeCombatStart(run: RunState): EngineActionResult {
+  const state = run.combat;
+  if (!state || run.phase !== "COMBAT") {
+    return { ok: false, error: "No active combat to finalize", events: [] };
+  }
+  if (state.subPhase !== "COMBAT_INIT") {
+    return { ok: false, error: "Combat start already finalized", events: [] };
+  }
+
+  const config = getEffectiveConfig(run.difficultyTier, run.setId);
+  const events: GameEvent[] = [];
+  const effectiveBossAtStart = getBossRuleDef(getEffectiveBossRuleId(state));
+  state.enemyGauge = effectiveBossAtStart?.enemyStartGauge ?? 0;
+
   const baseCtx = makeBaseCtx(run, state, events);
 
   // Boss combat start hook (e.g., Gatekeeper seals a cell — disabled if Heckler's Mask active)
@@ -694,11 +739,6 @@ export function initCombat(run: RunState): EngineActionResult {
         copied,
       );
     }
-  }
-
-  // Draw initial hand
-  for (let i = 0; i < config.handSize; i++) {
-    drawOnePiece(state, run, events);
   }
 
   dispatchNextActor(run, state, events);
@@ -2564,6 +2604,63 @@ export function placePlayerPiece(
   return { ok: true, events };
 }
 
+function buildMinimaxTileContext(state: CombatState): MinimaxTileContext {
+  if (areTilesDisabledByShroud(state)) return {};
+  const lightningRodCells: CellIndex[] = [];
+  const conveyorLinks: ConveyorLink[] = [];
+  const spikeCells: CellIndex[] = [];
+  const playerGainCells: CellIndex[] = [];
+  const highPriorityPlayerGainCells: CellIndex[] = [];
+
+  for (let i = 0; i < 9; i++) {
+    const tile = state.tiles[i];
+    if (!tile) continue;
+    const cell = i as CellIndex;
+    if (tile.defId === "lightning_rod_tile") {
+      if (!tile.runtime.used && state.charge >= 1) {
+        lightningRodCells.push(cell);
+      }
+    } else if (tile.defId === "conveyor_tile") {
+      const { row, col } = getCellCoords(cell);
+      const dir =
+        typeof tile.runtime.direction === "string"
+          ? tile.runtime.direction
+          : "right";
+      const dRow = dir === "up" ? -1 : dir === "down" ? 1 : 0;
+      const dCol = dir === "left" ? -1 : dir === "right" ? 1 : 0;
+      const nRow = row + dRow;
+      const nCol = col + dCol;
+      if (nRow >= 0 && nRow <= 2 && nCol >= 0 && nCol <= 2) {
+        conveyorLinks.push({ from: cell, to: (nRow * 3 + nCol) as CellIndex });
+      }
+    } else if (tile.defId === "spike_tile") {
+      spikeCells.push(cell);
+    } else if (tile.defId === "aegis_tile" || tile.defId === "battery_tile") {
+      const def = getTileDef(tile.defId);
+      if (!def?.isDormant?.(tile, state)) {
+        highPriorityPlayerGainCells.push(cell);
+      }
+    } else if (
+      tile.defId === "mint_tile" ||
+      tile.defId === "fabricator_tile" ||
+      tile.defId === "tempo_tile"
+    ) {
+      const def = getTileDef(tile.defId);
+      if (!def?.isDormant?.(tile, state)) {
+        playerGainCells.push(cell);
+      }
+    }
+  }
+
+  return {
+    lightningRodCells,
+    conveyorLinks,
+    spikeCells,
+    playerGainCells,
+    highPriorityPlayerGainCells,
+  };
+}
+
 export function resolveAiTurn(run: RunState): EngineActionResult {
   const state = run.combat;
   if (!state) return { ok: false, error: "No active combat", events: [] };
@@ -2592,6 +2689,17 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
       goal: config.actionGaugeGoal,
     },
     run.rngState,
+    {
+      flags: {
+        ...config.minimaxFlags,
+        rabbitsFoot:
+          config.minimaxFlags.rabbitsFoot ||
+          hasActiveCharm(state, "rabbits_foot"),
+        deepConsider:
+          config.minimaxFlags.deepConsider || Boolean(state.bossRule),
+      },
+      tiles: buildMinimaxTileContext(state),
+    },
   );
 
   if (aiCell === null) {

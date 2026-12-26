@@ -130,11 +130,12 @@ const nextStageInfo = computed(() => {
   return {
     round: nextRound,
     isBoss: spec.isBoss,
+    bossDef: bossDef ?? null,
     name: bossDef ? bossDef.name : spec.label,
     hp,
     skill: bossDef
       ? bossDef.description
-      : `Standard battle · AI Depth ${spec.aiDepth}`,
+      : "Standard battle",
   };
 });
 
@@ -412,6 +413,7 @@ function onOfferEnter(offer: ShopItemOffer) {
     rarity: meta.rarity,
     sections: meta.sections,
     itemTag: offer.charmTag ?? offer.beaconTag,
+    cardKind: offer.kind,
   });
 }
 
@@ -753,22 +755,20 @@ onMounted(() => {
 
           <!-- Below Shop: Left = Boss / Next Stage Info · Right = Bigger Next Stage Button -->
           <div class="w-full flex items-stretch gap-3">
+            <CombatBossInfoCard
+              v-if="nextStageInfo?.bossDef"
+              :boss-def="nextStageInfo.bossDef"
+              variant="banner"
+              :round-label="`R${nextStageInfo.round}`"
+              :hp-label="`${nextStageInfo.hp} HP`"
+              class="flex-1 min-w-0"
+            />
             <div
-              v-if="nextStageInfo"
-              class="flex-1 rounded-xl border px-3.5 py-2 flex flex-col justify-center"
-              :class="
-                nextStageInfo.isBoss
-                  ? 'border-red-500/50 bg-red-950/25'
-                  : 'border-slate-800 bg-slate-900/70'
-              "
+              v-else-if="nextStageInfo"
+              class="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 flex flex-col justify-center"
             >
               <div class="flex items-center justify-between gap-2">
-                <span
-                  class="text-xs font-black uppercase tracking-wider truncate"
-                  :class="
-                    nextStageInfo.isBoss ? 'text-red-300' : 'text-slate-200'
-                  "
-                >
+                <span class="text-xs font-black uppercase tracking-wider truncate text-slate-200">
                   R{{ nextStageInfo.round }} · {{ nextStageInfo.name }}
                 </span>
                 <span

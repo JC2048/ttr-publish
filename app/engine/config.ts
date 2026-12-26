@@ -105,8 +105,17 @@ export interface GameConfig {
   enemySpeedRoundStepEndless: number
   maxExtraTurnsPerAdvance: number
   maxEnemyPiecesOnBoard: number | null
+  minimaxFlags: MinimaxBehaviorFlags
   economy: EconomyConfig
   shop: ShopTuningConfig
+}
+
+export interface MinimaxBehaviorFlags {
+  avoidDestroy: boolean
+  avoidNegative: boolean
+  preventPlayerGain: boolean
+  rabbitsFoot: boolean
+  deepConsider: boolean
 }
 
 export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> = {
@@ -119,7 +128,7 @@ export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> =
 export const BASE_ROUND_HP: readonly number[] = ROUND_HP_TABLES[1]
 
 export const ROUND_AI_DEPTH: readonly number[] = [
-  1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4
+  4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5
 ] as const
 
 export const HP_CURVE_MULTIPLIERS: Readonly<Record<HpCurveTier, readonly number[]>> = {
@@ -200,6 +209,13 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   enemySpeedRoundStepEndless: 10,
   maxExtraTurnsPerAdvance: 2,
   maxEnemyPiecesOnBoard: null,
+  minimaxFlags: {
+    avoidDestroy: false,
+    avoidNegative: false,
+    preventPlayerGain: false,
+    rabbitsFoot: false,
+    deepConsider: false
+  },
   economy: {
     startingCoins: 6,
     baseClearReward: 3,
@@ -282,6 +298,7 @@ export function getEffectiveConfig(
     trickCap: setDef.trickCap ?? baseConfig.trickCap,
     baseDiscardsPerRound: setDef.baseDiscardsPerRound ?? baseConfig.baseDiscardsPerRound,
     playerBaseSpeed: setDef.playerBaseSpeed ?? baseConfig.playerBaseSpeed,
+    minimaxFlags: { ...baseConfig.minimaxFlags },
     economy: {
       ...baseConfig.economy,
       startingCoins: setDef.startingCoins,
@@ -345,6 +362,7 @@ export function getEffectiveConfig(
     defaultBossWipePct,
     defaultWipeBasePlayerDmg,
     enemyBaseSpeed,
+    minimaxFlags: { ...base.minimaxFlags },
     economy: {
       ...base.economy,
       bossClearBonus

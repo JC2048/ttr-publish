@@ -3,18 +3,37 @@ import { computed } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector, type InspectedTarget } from '~/composables/useHoverInspector'
 import { getItemGrowthBadges, getPieceGrowthBadges, getTileGrowthBadges, isXMultBadge } from '~/composables/useGrowthBadges'
-import { formatBeaconCategory, RARITY_LABEL, RARITY_TEXT_CLASS } from '~/composables/useItemDisplay'
+import { formatBeaconCategory, RARITY_BORDER_CLASS, RARITY_LABEL, RARITY_TEXT_CLASS } from '~/composables/useItemDisplay'
+import { tailwindColorToCss } from '~/composables/usePolygonShape'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
 import { computeAllFocalTiles, getBeaconLevel, getBeaconStepsToNextLevel, getMirroredMaterialForCell } from '~/engine/effects'
-import { getBeaconDef, getTileDef } from '~/engine/factories'
+import { getBeaconDef, getBossRuleDef, getPieceUpgrade, getTileDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
+
+const props = withDefaults(defineProps<{
+  bossDockHidden?: boolean
+}>(), {
+  bossDockHidden: false
+})
 
 const { inspected } = useHoverInspector()
 const interaction = useBoardInteraction()
 const playbackStore = usePlaybackStore()
 const runStore = useRunStore()
+
+const activeBossDef = computed(() =>
+  runStore.run?.phase === 'COMBAT'
+    ? getBossRuleDef(runStore.run.combat?.bossRule)
+    : undefined
+)
+
+const bossExtraCards = computed<KeywordTooltipCard[]>(() => {
+  const boss = activeBossDef.value
+  if (!boss) return []
+  return resolveReferencedTooltips([boss.description], [boss.name])
+})
 
 const selectedPieceFallback = computed<InspectedTarget | null>(() => {
   const sel = interaction.selectedPiece.value
@@ -148,6 +167,31 @@ const pieceGrowthBadges = computed(() => {
 const isCellLocked = computed(() => effectiveTarget.value?.kind === 'cell' && Boolean(effectiveTarget.value.locked))
 const isDualHover = computed(() => Boolean(pieceMeta.value && tileMeta.value))
 
+const cellCardBorder = computed<{ borderClass: string; borderStyle?: Record<string, string> }>(() => {
+  const item = effectiveTarget.value
+  const piece = item?.kind === 'piece' ? item.piece : (item?.kind === 'cell' ? item.piece : null)
+  if (piece) {
+    if (piece.owner === 'enemy') {
+      return { borderClass: 'border-red-500/80' }
+    }
+    if (piece.isAnchor) {
+      return { borderClass: 'border-amber-400/80' }
+    }
+    const upgradeId = piece.tempMaterial ?? piece.material ?? piece.volatileTrait ?? piece.engraving
+    const upgradeDef = upgradeId ? getPieceUpgrade(upgradeId) : undefined
+    if (upgradeDef) {
+      const color = tailwindColorToCss(upgradeDef.visual.iconColorClass, 'text', '')
+      if (color) {
+        return { borderClass: '', borderStyle: { borderColor: color } }
+      }
+    }
+  }
+  if (tileMeta.value?.rarity && RARITY_BORDER_CLASS[tileMeta.value.rarity]) {
+    return { borderClass: RARITY_BORDER_CLASS[tileMeta.value.rarity]! }
+  }
+  return { borderClass: 'border-slate-800/80' }
+})
+
 const extraCards = computed<KeywordTooltipCard[]>(() => {
   const item = effectiveTarget.value
   if (!item) return []
@@ -194,6 +238,8 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
       :growth-badges="effectiveTarget.growthBadges"
       :icon-visual="effectiveTarget.iconVisual"
       :icon-kind="effectiveTarget.iconKind"
+      :card-kind="effectiveTarget.cardKind"
+      :accent-border-color="effectiveTarget.accentBorderColor"
       :referenced-cards="extraCards"
     />
 
@@ -208,13 +254,16 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
       :live-value-color-class="beaconMeta.badgeColorClass"
       :growth-badges="beaconGrowthBadges"
       :active-level="beaconMeta.level"
+      card-kind="beacon"
       :referenced-cards="extraCards"
     />
 
     <div v-else class="flex flex-col gap-2">
       <div
         v-if="isCellLocked || pieceMeta || tileMeta || (effectiveTarget.kind === 'cell' && !effectiveTarget.focal)"
-        class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg"
+        class="rounded-xl border bg-slate-950/85 p-3 shadow-lg"
+        :class="cellCardBorder.borderClass"
+        :style="cellCardBorder.borderStyle"
       >
       <!-- Boss Lock indicator if sealed/cracked -->
       <div
@@ -373,4 +422,36 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
       </div>
     </div>
   </template>
+
+  <!-- Persistent Boss Info Card when nothing else is hovered/selected during a boss fight -->
+  <div
+    v-else-if="activeBossDef"
+    class="flex flex-col gap-2 transition-opacity duration-200"
+    :class="props.bossDockHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'"
+  >
+    <div data-boss-dock-anchor>
+      <CombatBossInfoCard :boss-def="activeBossDef" variant="docked" />
+    </div>
+
+    <div
+      v-for="card in bossExtraCards"
+      :key="card.key"
+      class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-2.5 shadow-lg"
+    >
+      <div
+        class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight"
+        :class="card.headerClass"
+      >
+        <span>{{ card.title }}</span>
+        <span
+          class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300"
+        >
+          {{ card.tag }}
+        </span>
+      </div>
+      <div class="mt-0.5 text-[11px] leading-snug">
+        <CommonSemanticText :text="card.description" :highlight-keywords="false" />
+      </div>
+    </div>
+  </div>
 </template>

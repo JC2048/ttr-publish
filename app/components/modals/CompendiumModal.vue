@@ -23,6 +23,8 @@ import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
 import { getKeywordColorClass, resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
 import { formatBeaconCategory, RARITY_LABEL, stripCharmPrefix } from '~/composables/useItemDisplay'
+import { tailwindColorToCss } from '~/composables/usePolygonShape'
+import { getBossRuleDef } from '~/engine/factories'
 import {
   CHARM_EFFECT_META,
   CHARM_EFFECT_ORDER,
@@ -424,6 +426,22 @@ const volatileVariants = computed(() => [
 ])
 const minorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'minor'))
 const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major'))
+const hoveredBossDef = computed(() => {
+  const entry = hoveredEntry.value
+  if (!entry || !entry.unlocked || !entry.key.startsWith('bosses:')) return undefined
+  return getBossRuleDef(entry.key.slice('bosses:'.length))
+})
+const hoveredUpgradeAccentColor = computed(() => {
+  const entry = hoveredEntry.value
+  if (!entry || !entry.unlocked) return undefined
+  const isUpgrade =
+    entry.key.startsWith('materials:')
+    || entry.key.startsWith('engravings:')
+    || entry.key.startsWith('volatiles:')
+    || entry.key.startsWith('volatileVariants:')
+  if (!isUpgrade) return undefined
+  return tailwindColorToCss(entry.visual.iconColorClass, 'text', '') || undefined
+})
 
 function extractDescKeywords(desc: string): string[] {
   const lower = desc.toLowerCase()
@@ -806,6 +824,27 @@ async function toggleSearchMode() {
               </div>
             </div>
           </div>
+          <div v-else-if="hoveredBossDef" class="flex flex-col gap-2">
+            <CombatBossInfoCard :boss-def="hoveredBossDef" variant="docked" />
+            <div
+              v-for="card in referencedCards"
+              :key="card.key"
+              class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-2.5 shadow-lg"
+            >
+              <div
+                class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight"
+                :class="card.headerClass"
+              >
+                <span>{{ card.title }}</span>
+                <span class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300">
+                  {{ card.tag }}
+                </span>
+              </div>
+              <div class="mt-0.5 text-[11px] leading-snug">
+                <CommonSemanticText :text="card.description" :highlight-keywords="false" />
+              </div>
+            </div>
+          </div>
           <CommonUpgradeDetailCard
             v-else-if="hoveredEntry"
             :title="hoveredEntry.title"
@@ -815,6 +854,8 @@ async function toggleSearchMode() {
             :price="hoveredEntry.unlocked && hoveredEntry.price !== undefined && hoveredEntry.iconKind !== 'tile' ? hoveredEntry.price : undefined"
             :icon-visual="hoveredEntry.visual"
             :icon-kind="hoveredEntry.iconKind"
+            :card-kind="hoveredEntry.unlocked ? hoveredEntry.iconKind : undefined"
+            :accent-border-color="hoveredUpgradeAccentColor"
             :mastery-tier="hoveredEntry.masteryTier"
             :chance-context="null"
             :referenced-cards="referencedCards"

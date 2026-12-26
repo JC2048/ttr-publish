@@ -85,6 +85,7 @@ export interface MetaSaveData {
   achievementStats: Record<AchievementStatKey, number>
   playbackSpeed: PlaybackSpeed
   animationSpeed: PlaybackSpeed
+  skipBossAnimation: boolean
   muted: boolean
   gridKeyLayout: GridKeyLayout
   lastUpdatedAt: string | null
@@ -176,6 +177,7 @@ function createDefaultMeta(): MetaSaveData {
     achievementStats: createDefaultAchievementStats(),
     playbackSpeed: '1x',
     animationSpeed: '1x',
+    skipBossAnimation: false,
     muted: false,
     gridKeyLayout: 'default',
     lastUpdatedAt: null,
@@ -292,6 +294,7 @@ export function hydrateMetaSave(raw: Partial<LegacyMetaSaveData> | null | undefi
     animationSpeed: source.animationSpeed === '1x' || source.animationSpeed === '2x' || source.animationSpeed === '4x'
       ? source.animationSpeed
       : '1x',
+    skipBossAnimation: typeof source.skipBossAnimation === 'boolean' ? source.skipBossAnimation : false,
     muted: typeof source.muted === 'boolean' ? source.muted : false,
     gridKeyLayout: source.gridKeyLayout ?? 'default',
     lastUpdatedAt: isIsoTimestamp(source.lastUpdatedAt) ? source.lastUpdatedAt : null,
@@ -473,6 +476,16 @@ export const useMetaStore = defineStore('meta', () => {
 
   function toggleMute() {
     meta.value.muted = !meta.value.muted
+    touchSaveUpdatedAt()
+  }
+
+  function setSkipBossAnimation(enabled: boolean) {
+    meta.value.skipBossAnimation = enabled
+    touchSaveUpdatedAt()
+  }
+
+  function toggleSkipBossAnimation() {
+    meta.value.skipBossAnimation = !meta.value.skipBossAnimation
     touchSaveUpdatedAt()
   }
 
@@ -758,6 +771,8 @@ export const useMetaStore = defineStore('meta', () => {
     cyclePlaybackSpeed,
     cycleAnimationSpeed,
     toggleMute,
+    setSkipBossAnimation,
+    toggleSkipBossAnimation,
     setUnlockAllDifficultyTiers,
     setUnlockAllSetsForPlaytest,
     setUnlockAllAchievementsForPlaytest,

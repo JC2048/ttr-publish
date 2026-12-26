@@ -33,6 +33,8 @@ export type InspectedTarget =
       growthBadges?: GrowthBadgeSegment[]
       iconVisual?: VisualToken
       iconKind?: DetailIconKind
+      cardKind?: DetailIconKind
+      accentBorderColor?: string
     }
 
 const inspected = ref<InspectedTarget | null>(null)
@@ -61,6 +63,8 @@ export function useHoverInspector() {
       growthBadges?: GrowthBadgeSegment[]
       iconVisual?: VisualToken
       iconKind?: DetailIconKind
+      cardKind?: DetailIconKind
+      accentBorderColor?: string
     }
   ) {
     inspected.value = { kind: 'info', title, description, category, ...extra }

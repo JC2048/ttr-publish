@@ -36,6 +36,46 @@ export const RARITY_TEXT_CLASS: Record<string, string> = {
   cursed: 'text-purple-300'
 }
 
+export const RARITY_BORDER_CLASS: Record<string, string> = {
+  common: 'border-slate-500/80',
+  uncommon: 'border-emerald-400/80',
+  rare: 'border-amber-400/85',
+  mythic: 'border-fuchsia-400/90',
+  cursed: 'border-purple-400/85'
+}
+
+export function getDetailCardClasses(opts: {
+  rarity?: string
+  cardKind?: DetailIconKind
+  floating?: boolean
+  hasAccentBorder?: boolean
+  fallback?: string
+}): string {
+  const isCharm = opts.cardKind === 'charm'
+  const rarity = opts.rarity
+
+  if (isCharm && rarity === 'mythic') {
+    const glow = opts.floating
+      ? 'shadow-[0_0_16px_rgba(217,70,239,0.28),inset_0_0_14px_rgba(217,70,239,0.16)]'
+      : 'shadow-[inset_0_0_14px_rgba(217,70,239,0.18)]'
+    return `border-fuchsia-400/90 bg-gradient-to-br from-np-tetsukon/95 via-fuchsia-950/90 to-slate-950/95 ${glow}`
+  }
+
+  if (isCharm && rarity === 'rare') {
+    const shadow = opts.floating ? 'shadow-2xl' : 'shadow-lg'
+    return `border-amber-400/85 bg-gradient-to-br from-np-kyara/90 via-amber-950/90 to-slate-950/95 ${shadow}`
+  }
+
+  const bg = opts.floating ? 'bg-slate-950/95 shadow-2xl backdrop-blur-md' : 'bg-slate-950/85 shadow-lg'
+  if (opts.hasAccentBorder) {
+    return bg
+  }
+  if (rarity && RARITY_BORDER_CLASS[rarity]) {
+    return `${RARITY_BORDER_CLASS[rarity]} ${bg}`
+  }
+  return opts.fallback ?? `border-slate-800/80 ${bg}`
+}
+
 export const ITEM_TAG_META: Record<ItemTag, { label: string; icon: string; badgeClass: string; textClass: string; desc: string }> = {
   everlasting: {
     label: 'Everlasting',

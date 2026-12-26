@@ -127,7 +127,8 @@ function onOptionEnter(opt: PackOption) {
   hoverInspector.inspectInfo(meta.name, desc, meta.category, {
     rarity: meta.rarity,
     sections: meta.sections,
-    itemTag: opt.charmTag ?? opt.beaconTag
+    itemTag: opt.charmTag ?? opt.beaconTag,
+    cardKind: opt.kind
   })
 }
 

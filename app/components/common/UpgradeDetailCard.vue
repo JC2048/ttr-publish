@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { isXMultBadge, type GrowthBadgeSegment } from '~/composables/useGrowthBadges'
 import {
+  getDetailCardClasses,
   ITEM_TAG_META,
   RARITY_LABEL,
   RARITY_TEXT_CLASS,
@@ -27,6 +28,9 @@ const props = withDefaults(defineProps<{
   growthBadges?: GrowthBadgeSegment[]
   iconVisual?: VisualToken
   iconKind?: DetailIconKind
+  cardKind?: DetailIconKind
+  accentBorderColor?: string
+  floating?: boolean
   masteryTier?: number
   activeLevel?: number
   chanceContext?: ChanceModifierContext | null
@@ -35,6 +39,7 @@ const props = withDefaults(defineProps<{
   cardClass?: string
 }>(), {
   compactKeywords: false,
+  floating: false,
   cardClass: 'border-slate-800/80 bg-slate-950/85 shadow-lg'
 })
 
@@ -42,11 +47,23 @@ const displayCategory = computed(() => (props.category ? stripCharmPrefix(props.
 const tagInfo = computed(() => (props.itemTag ? ITEM_TAG_META[props.itemTag] : null))
 const rarityLabel = computed(() => (props.rarity ? (RARITY_LABEL[props.rarity] ?? props.rarity) : ''))
 const rarityClass = computed(() => (props.rarity ? (RARITY_TEXT_CLASS[props.rarity] ?? 'text-slate-300') : ''))
+const computedCardClass = computed(() =>
+  getDetailCardClasses({
+    rarity: props.rarity,
+    cardKind: props.cardKind ?? props.iconKind,
+    floating: props.floating,
+    hasAccentBorder: Boolean(props.accentBorderColor),
+    fallback: props.cardClass
+  })
+)
+const computedCardStyle = computed(() =>
+  props.accentBorderColor ? { borderColor: props.accentBorderColor } : undefined
+)
 </script>
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="rounded-xl border p-3" :class="cardClass">
+    <div class="rounded-xl border p-3" :class="computedCardClass" :style="computedCardStyle">
       <!-- Header WITH icon (Compendium + Boss hover) -->
       <div v-if="iconVisual" class="flex items-center gap-2.5 min-h-[48px]">
         <CommonAppIcon

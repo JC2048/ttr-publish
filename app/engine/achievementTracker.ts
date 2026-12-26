@@ -262,7 +262,7 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
         if (run.volatileTray.length === 0) meta.unlockAchievement('light_packing')
         if (combat.usedOnlyPlainPiecesThisFight !== false) meta.unlockAchievement('back_to_basics')
         if (combat.scoringSessions === 0) meta.unlockAchievement('pacifist_grid')
-        if (run.playerHp === 1) meta.unlockAchievement('on_the_brink')
+        if (run.round === 24 && run.playerHp === 1) meta.unlockAchievement('on_the_brink')
         if (isMajorBossRound(run.round) && run.tiles.every(t => t === null)) {
           meta.unlockAchievement('clean_floor')
         }

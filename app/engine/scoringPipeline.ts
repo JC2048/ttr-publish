@@ -135,6 +135,7 @@ export function scoreCompletedLine(opts: {
   let lineMult = initialBaseMult
   let followUp = 0
   let engravingTriggersCount = 0
+  let attemptedResonantOnAmplifying = false
   let radiantLv3BeaconTriggers = 0
   const chargeAtStart = state.charge
   let logSeq = 0
@@ -613,7 +614,10 @@ export function scoreCompletedLine(opts: {
           triggerInternalTileRetrigger: (flagKey, src) => {
             if (flagKey === 'resonant') {
               if (!allowResonant || resonantQueued) return
-              if (state.tiles[cell]?.defId === 'amplifying_tile') return
+              if (state.tiles[cell]?.defId === 'amplifying_tile') {
+                attemptedResonantOnAmplifying = true
+                return
+              }
               if (tilesDisabledByShroud) return
               resonantQueued = true
               events.push({ type: 'TRIGGER_BADGE', source: src, label: 'Resonate!', cell, tone: 'count' })
@@ -1396,7 +1400,7 @@ export function scoreCompletedLine(opts: {
     allVolatile: linePieces.length === 3 && linePieces.every(lp => Boolean(lp.piece.isVolatile)),
     allPlain,
     engravedAmberCount: linePieces.filter(lp => getEffectiveMaterial(lp.piece) === 'amber' && Boolean(lp.piece.engraving)).length,
-    allResonantOnAmplifying: linePieces.length === 3 && linePieces.every(lp => lp.piece.engraving === 'resonant' && state.tiles[lp.cell]?.defId === 'amplifying_tile'),
+    allResonantOnAmplifying: attemptedResonantOnAmplifying,
     goldOnMintWithFortuneFocal:
       linePieces.some(lp => getEffectiveMaterial(lp.piece) === 'gold' && state.tiles[lp.cell]?.defId === 'mint_tile')
       && linePieces.some(lp => (lp.cell === state.lastPlacedCell || lp.piece.engraving === 'focusing') && getSessionFocal(lp.cell)?.category === 'fortune'),
