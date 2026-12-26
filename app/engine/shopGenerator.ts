@@ -83,26 +83,55 @@ export function rollBeaconTag(run: RunState, config: GameConfig): BeaconTag | un
   return undefined
 }
 
-export function getEffectiveRarityWeights(run: RunState): { common: number; uncommon: number; rare: number } {
-  const hasRabbitsFoot = run.charms.some(c => c.defId === 'rabbits_foot' && !c.locked)
-  if (hasRabbitsFoot) {
-    return { common: 50, uncommon: 35, rare: 15 }
-  }
-  return getEffectiveConfig(run.difficultyTier, run.setId).shop.rarityWeights
+export interface ItemRarityWeights {
+  common: number
+  uncommon: number
+  rare: number
 }
 
-function rollRarity(
+export function getEffectiveRarityWeights(
   run: RunState,
-  forceRare = false,
-  weightsOverride?: { common: number; uncommon: number; rare: number }
-): Rarity {
-  if (forceRare) return 'rare'
-  const weights = weightsOverride ?? getEffectiveRarityWeights(run)
-  const total = weights.common + weights.uncommon + weights.rare
-  const r = nextInt(run.rngState, total)
-  if (r < weights.common) return 'common'
-  if (r < weights.common + weights.uncommon) return 'uncommon'
-  return 'rare'
+  opts?: { isRareCharmPack?: boolean }
+): ItemRarityWeights {
+  const shop = getEffectiveConfig(run.difficultyTier, run.setId).shop
+  const hasRabbitsFoot = run.charms.some(c => c.defId === 'rabbits_foot' && !c.locked)
+  if (opts?.isRareCharmPack) {
+    return hasRabbitsFoot
+      ? shop.rareCharmPackRabbitsFootWeights
+      : shop.rareCharmPackItemRarityWeights
+  }
+  return hasRabbitsFoot
+    ? shop.rabbitsFootItemRarityWeights
+    : shop.itemRarityWeights
+}
+
+export function pickWeightedByItemRarity<T extends { id: string; rarity: Rarity }>(
+  run: RunState,
+  pool: readonly T[],
+  weights: ItemRarityWeights,
+  extraItemWeightFn?: (item: T) => number
+): T | null {
+  const eligible = pool.filter(item => item.rarity !== 'mythic' && item.rarity !== 'cursed')
+  if (eligible.length === 0) return null
+  let total = 0
+  const itemWeights = eligible.map(item => {
+    const baseW = item.rarity === 'common'
+      ? weights.common
+      : item.rarity === 'uncommon'
+        ? weights.uncommon
+        : weights.rare
+    const w = Math.max(0, baseW * (extraItemWeightFn?.(item) ?? 1))
+    total += w
+    return w
+  })
+  if (total <= 0) return pickRandom(eligible, run.rngState)
+  let r = nextFloat(run.rngState) * total
+  for (let i = 0; i < eligible.length; i++) {
+    const w = itemWeights[i]!
+    if (r < w) return eligible[i]!
+    r -= w
+  }
+  return eligible[eligible.length - 1] ?? null
 }
 
 function hasSignalRegistry(run: RunState): boolean {
@@ -120,43 +149,21 @@ function getNonMaxedOwnedBeaconIds(run: RunState): Set<string> {
   return set
 }
 
-function pickWeightedBeacon<T extends { id: string }>(
-  run: RunState,
-  pool: readonly T[],
-  boostIds: ReadonlySet<string>,
-  boostWeight = 4
-): T | null {
-  if (pool.length === 0) return null
-  if (boostIds.size === 0) return pickRandom(pool, run.rngState)
-  let total = 0
-  for (const item of pool) {
-    total += boostIds.has(item.id) ? boostWeight : 1
-  }
-  let r = nextInt(run.rngState, total)
-  for (const item of pool) {
-    const w = boostIds.has(item.id) ? boostWeight : 1
-    if (r < w) return item
-    r -= w
-  }
-  return pool[pool.length - 1] ?? null
-}
-
 function pickDistinctByRarity<T extends { id: string; rarity: Rarity }>(
   run: RunState,
   pool: readonly T[],
   count: number,
   beaconBoostIds?: ReadonlySet<string>,
-  weightsOverride?: { common: number; uncommon: number; rare: number }
+  weightsOverride?: ItemRarityWeights
 ): T[] {
-  const remaining = [...pool]
+  const remaining = pool.filter(item => item.rarity !== 'mythic' && item.rarity !== 'cursed')
   const picked: T[] = []
+  const weights = weightsOverride ?? getEffectiveRarityWeights(run)
+  const boostFn = beaconBoostIds && beaconBoostIds.size > 0
+    ? (item: T) => (beaconBoostIds.has(item.id) ? 4 : 1)
+    : undefined
   while (picked.length < count && remaining.length > 0) {
-    const targetRarity = rollRarity(run, false, weightsOverride)
-    const rarityPool = remaining.filter(item => item.rarity === targetRarity)
-    const candidatePool = rarityPool.length > 0 ? rarityPool : remaining
-    const chosen = beaconBoostIds && beaconBoostIds.size > 0
-      ? pickWeightedBeacon(run, candidatePool, beaconBoostIds)
-      : pickRandom(candidatePool, run.rngState)
+    const chosen = pickWeightedByItemRarity(run, remaining, weights, boostFn)
     if (!chosen) break
     picked.push(chosen)
     const idx = remaining.findIndex(item => item.id === chosen.id)
@@ -168,7 +175,11 @@ function pickDistinctByRarity<T extends { id: string; rarity: Rarity }>(
 export function getShopRerollCost(run: RunState): number {
   if (run.bankedFreeRerolls > 0) return 0
   const config = getEffectiveConfig(run.difficultyTier, run.setId)
-  const base = Math.max(1, config.economy.baseRerollCost - run.wholesaleDiscounts)
+  const hasCouponBook = run.charms.some(c => c.defId === 'coupon_book' && !c.locked)
+  const rawBase = hasCouponBook
+    ? Math.min(3, config.economy.baseRerollCost)
+    : config.economy.baseRerollCost
+  const base = Math.max(1, rawBase - run.wholesaleDiscounts)
   const used = run.shop?.rerollsUsed ?? 0
   return base + used * config.economy.rerollIncrement
 }
@@ -179,9 +190,9 @@ function pickOfferForKind(
   forceRare: boolean,
   excludedCharmIds?: ReadonlySet<string>
 ): ShopItemOffer | null {
-  const targetRarity = rollRarity(run, forceRare)
   const config = getEffectiveConfig(run.difficultyTier, run.setId)
   const unlocks = getUnlockStatus()
+  const weights = getEffectiveRarityWeights(run)
 
   if (kind === 'charm') {
     const ownedIds = new Set(run.charms.map(c => c.defId))
@@ -193,11 +204,10 @@ function pickOfferForKind(
       && !excludedCharmIds?.has(d.id)
       && !setExcluded.has(d.id)
     )
-    let pool = all.filter(d => d.rarity === targetRarity)
-    if (pool.length === 0 && targetRarity === 'rare') {
-      pool = all.filter(d => d.rarity === 'uncommon')
-    }
-    const def = pickRandom(pool.length > 0 ? pool : all, run.rngState)
+    const rarePool = forceRare ? all.filter(d => d.rarity === 'rare') : []
+    const def = rarePool.length > 0
+      ? pickRandom(rarePool, run.rngState)
+      : pickWeightedByItemRarity(run, all, weights)
     if (!def) return null
     const charmTag = rollCharmTag(run, config)
     const price = charmTag === 'rental'
@@ -214,12 +224,14 @@ function pickOfferForKind(
     }
   } else {
     const all = Array.from(beaconRegistry.values()).filter(d => unlocks.isBeaconUnlocked(d.id))
-    let pool = all.filter(d => d.rarity === targetRarity)
-    if (pool.length === 0 && targetRarity === 'rare') {
-      pool = all.filter(d => d.rarity === 'uncommon')
-    }
     const boostIds = hasSignalRegistry(run) ? getNonMaxedOwnedBeaconIds(run) : new Set<string>()
-    const def = pickWeightedBeacon(run, pool.length > 0 ? pool : all, boostIds)
+    const boostFn = boostIds.size > 0
+      ? (item: { id: string }) => (boostIds.has(item.id) ? 4 : 1)
+      : undefined
+    const rarePool = forceRare ? all.filter(d => d.rarity === 'rare') : []
+    const def = rarePool.length > 0
+      ? pickWeightedByItemRarity(run, rarePool, weights, boostFn)
+      : pickWeightedByItemRarity(run, all, weights, boostFn)
     if (!def) return null
     const beaconTag = rollBeaconTag(run, config)
     return {
@@ -318,7 +330,7 @@ function populateShopOffers(
     if (offer) itemOffers.push(offer)
   }
 
-  // Reworked Packs shelf: 3 packs rolled from the 5 types (repeats allowed)
+  // Reworked Packs shelf: 3 packs rolled from the 11 active types (repeats allowed)
   const packOffers: ShopPackOffer[] = []
   for (let i = 0; i < config.shop.packSlotCount; i++) {
     const pk = pickRandom(ALL_PACK_KINDS, run.rngState) ?? 'piece'
@@ -651,13 +663,15 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     }
     const withoutShelf = baseUnowned.filter(d => !shelfCharmIds.has(d.id))
     const unowned = withoutShelf.length > 0 ? withoutShelf : baseUnowned
-    const weightsOverride = pack.packKind === 'rare_charm' ? config.shop.rareCharmPackRarityWeights : undefined
+    const weightsOverride = getEffectiveRarityWeights(run, {
+      isRareCharmPack: pack.packKind === 'rare_charm'
+    })
     const distinctCharms = pickDistinctByRarity(run, unowned, config.shop.packOfferCount, undefined, weightsOverride)
     if (pack.packKind === 'rare_charm' && unlocks.areMythicsUnlocked() && distinctCharms.length > 0) {
       const unownedMythics = Array.from(charmRegistry.values()).filter(
         d => d.rarity === 'mythic' && !ownedIds.has(d.id)
       )
-      if (unownedMythics.length > 0 && nextFloat(run.rngState) < 0.01) {
+      if (unownedMythics.length > 0 && nextFloat(run.rngState) < 0.003) {
         const mythicDef = pickRandom(unownedMythics, run.rngState)
         if (mythicDef) {
           distinctCharms[nextInt(run.rngState, distinctCharms.length)] = mythicDef
@@ -666,7 +680,7 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     }
     for (const c of distinctCharms) {
       let charmTag = rollCharmTag(run, config)
-      if (c.rarity === 'mythic' && charmTag === 'rental') {
+      if (c.rarity === 'mythic') {
         charmTag = undefined
       }
       options.push({

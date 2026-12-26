@@ -348,7 +348,7 @@ const UTILITY_TRICKS = [
     id: 'flash_paper',
     name: 'Flash Paper',
     category: 'Trick · Bag/Destroy',
-    description: 'Permanently destroy the selected piece in Hand (requires Bag size 9+). Usable in Shop and Combat.',
+    description: 'Permanently destroy the selected piece in Hand. Usable in Shop and Combat.',
     rarity: 'uncommon',
     cost: 3,
     trickGroup: 'utility',
@@ -359,9 +359,6 @@ const UTILITY_TRICKS = [
       bgClass: 'bg-np-kuwazome/80', borderClass: 'border-np-kohaku', iconColorClass: 'text-np-usugaki'
     },
     canUse(run, target) {
-      if (getEffectivePermanentBagSize(run) < 9) {
-        return { ok: false, reason: 'Bag at minimum floor (8)' }
-      }
       if (run.combat) {
         if (!target?.pieceUid) return { ok: false, reason: 'Select a Hand Piece first' }
         const found = run.combat.hand.find(p => p?.uid === target.pieceUid)
@@ -375,9 +372,6 @@ const UTILITY_TRICKS = [
       return { ok: false, reason: 'Shop or Combat only' }
     },
     execute(ctx, target) {
-      if (getEffectivePermanentBagSize(ctx.run) < 9) {
-        return { ok: false, error: 'Bag at minimum floor (8)' }
-      }
       const idx = ctx.state.hand.findIndex(p => p?.uid === target?.pieceUid)
       if (idx < 0) return { ok: false, error: 'Select a Piece in Hand first' }
       ctx.state.hand[idx] = null
@@ -386,9 +380,6 @@ const UTILITY_TRICKS = [
       return { ok: true }
     },
     executeInShop(run, target) {
-      if (getEffectivePermanentBagSize(run) < 9) {
-        return { ok: false, error: 'Bag at minimum floor (8)' }
-      }
       if (!run.shop || !target?.pieceUid) return { ok: false, error: 'Select a Piece first' }
       const idx = run.shop.previewHand.findIndex(p => p.uid === target.pieceUid)
       if (idx < 0) return { ok: false, error: 'Select a Piece in Sample Hand' }
@@ -504,7 +495,7 @@ const UTILITY_TRICKS = [
     id: 'overclock',
     name: 'Overclock',
     category: 'Trick · Charge',
-    description: 'Spend all current Charge (up to cap) to Advance action {count:25%} per Charge spent, then gain {charge:+2 Charge}.',
+    description: 'Spend all current Charge (up to cap) to advance action {count:25%} per Charge spent, then gain {charge:+2 Charge}.',
     rarity: 'rare',
     cost: 5,
     trickGroup: 'utility',

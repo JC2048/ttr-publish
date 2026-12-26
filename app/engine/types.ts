@@ -1,3 +1,5 @@
+import type { CharmShapeId } from '../composables/usePolygonShape'
+
 export type CellIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 export type LineId = 'R0' | 'R1' | 'R2' | 'C0' | 'C1' | 'C2' | 'D0' | 'D1'
 
@@ -74,6 +76,9 @@ export interface VisualToken {
   iconColorClass: string
   badgeText?: string
   badgeColorClass?: string
+  charmShape?: CharmShapeId
+  mythicGlow?: boolean
+  hideIcon?: boolean
 }
 
 export interface RngState {
@@ -99,6 +104,7 @@ export interface PieceInstance {
   movedThisTurn?: boolean
   placedTurn?: number
   obsidianSurviveUsed?: boolean
+  disabledThisRound?: boolean
   /** Plain JSON metadata for upgrade-specific counters. */
   runtime?: JsonRecord
 }
@@ -271,6 +277,7 @@ export interface ScoredLineSnapshot {
   handMaterials: (MaterialId | null)[]
   nonEmptyHandCount: number
   radiantLv3BeaconTriggers: number
+  hasDisabledPiece?: boolean
 }
 
 export interface CombatState {
@@ -300,8 +307,6 @@ export interface CombatState {
   enemyGauge: number
   queuedPlayerTurns: number
   playerSpeedSurgeRemaining: number
-  instantAdvancesUsedThisSession: number
-  extraTurnsFromAdvanceThisSession: number
   playerBaseSpeed: number
   playerBonusSpeedThisRound: number
   enemyBaseSpeed: number
@@ -321,6 +326,14 @@ export interface CombatState {
   discardsRemaining: number
   solarDialLineId: string | null
   solarDialTurns: number
+  sovereignNegatedThisFight?: boolean
+  shroudClearedThisFight?: boolean
+  titheDisabledCharmUid?: string | null
+  minorBossDisabledByMask?: boolean
+  tridentCrestLineId?: LineId | null
+  tridentCrestScoredThisRound?: boolean
+  spurredHeelActiveThisRound?: boolean
+  paperLanternBurnedOut?: boolean
   consecutivePlayerActions: number
   enemyTurnsTakenThisRound: number
   gaugeAdvanceUsedThisScore: number
@@ -591,9 +604,11 @@ export interface ScoreLogNode {
   sideEffects?: string[]
   snapshotBase?: number
   snapshotMult?: number
+  snapshotForkMult?: number
   balancedFromBase?: number
   balancedFromMult?: number
   totalDamage?: number
+  isFork?: boolean
   defaultExpanded?: boolean
   children?: ScoreLogNode[]
 }

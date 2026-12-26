@@ -1,6 +1,6 @@
 import type { GameConfig } from './config'
 import { getBeaconLevel, getEffectiveBeaconLevel, getEffectiveBossRuleId, hasActiveCharm, isCharmActive } from './effects'
-import { getBeaconDef, getCharmDef } from './factories'
+import { getBeaconDef, getBossRuleDef, getCharmDef } from './factories'
 import { resolveCopySnapshots } from './scoringPipeline'
 import {
   LINE_ORDER,
@@ -52,6 +52,9 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
     }
   }
 
+  const effectiveBossId = getEffectiveBossRuleId(state)
+  const bossDef = getBossRuleDef(effectiveBossId)
+  const pacemakerBonus = bossDef?.enemySpeedPctBonus ?? 0
   let enemySlowPct = 0
   if (!isJammer) {
     const baseEnemyBeforeSlow = Math.max(1, enemySpeed)
@@ -64,7 +67,9 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
     const pctSlow = state.enemySlowPctUntilNextMove ?? 0
     const spikeSlowPct = state.spikeTileSlowActive ? 0.15 : 0
     enemySlowPct = Math.min(globalSlowCap, flatPenaltyPct + slowMotionPct + chillPct + pctSlow + spikeSlowPct)
-    enemySpeed = Math.max(1, Math.round(baseEnemyBeforeSlow * (1 - enemySlowPct)))
+    enemySpeed = Math.max(1, Math.round(baseEnemyBeforeSlow * Math.max(0.05, 1 + pacemakerBonus - enemySlowPct)))
+  } else if (pacemakerBonus > 0) {
+    enemySpeed = Math.max(1, Math.round(Math.max(1, enemySpeed) * (1 + pacemakerBonus)))
   }
 
   if (state.chronophageStacks > 0) {
@@ -79,7 +84,7 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
 }
 
 /**
- * Pure ATB-style Action Gauge advancement with 5× Player Speed Surge overflow.
+ * Pure ATB-style Action Gauge advancement with 2× Player Speed Surge overflow.
  * Tie-break: if both reach `goal` simultaneously, Player acts first.
  */
 export function advanceToNextActor(
@@ -89,7 +94,7 @@ export function advanceToNextActor(
   enemySpeed: number,
   goal = 100,
   playerSpeedSurgeRemaining = 0,
-  surgeMult = 5
+  surgeMult = 2
 ): GaugeStepResult {
   const safePSpeed = Math.max(1, playerSpeed)
   const safeESpeed = Math.max(1, enemySpeed)
@@ -192,7 +197,12 @@ export function predictNextActors(
 
   let pendingSkips = state.misdirectionStacks ?? 0
   while (queue.length < count) {
-    const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal, surge)
+    if (pG >= goal) {
+      pG = Number((pG - goal).toFixed(4))
+      queue.push('player')
+      continue
+    }
+    const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal, surge, 2)
     pG = step.nextPlayerGauge
     eG = step.nextEnemyGauge
     surge = step.nextPlayerSpeedSurgeRemaining
@@ -239,48 +249,16 @@ export function advancePlayerGauge(
     }
   }
 
-  const goal = config.actionGaugeGoal
-  const maxInstantTurns = hasTachyon ? 2 : 1
-  const maxExtraTurns = hasTachyon ? config.maxExtraTurnsPerAdvance * 2 : config.maxExtraTurnsPerAdvance
-  const totalWithAdvance = state.playerGauge + allowed
-
-  if (totalWithAdvance < goal) {
-    state.playerGauge = totalWithAdvance
-  } else {
-    // Crossing >= 100%:
-    let remainingAfterFirst = totalWithAdvance
-    let grantedInstant = false
-    while (
-      remainingAfterFirst >= goal
-      && state.instantAdvancesUsedThisSession < maxInstantTurns
-      && state.extraTurnsFromAdvanceThisSession < maxExtraTurns
-    ) {
-      state.instantAdvancesUsedThisSession += 1
-      state.queuedPlayerTurns += 1
-      state.extraTurnsFromAdvanceThisSession += 1
-      remainingAfterFirst -= goal
-      state.playerGauge = 0
-      grantedInstant = true
-    }
-    if (!grantedInstant) {
-      // Already used instant turn(s) this session: leave gauge at goal boundary and put excess into surge.
-      remainingAfterFirst -= state.playerGauge
-    }
-
-    // Any remaining advance beyond instant turn(s) enters the 5× Player Speed surge buffer.
-    // Cap surge so total extra turns from advances in this session <= maxExtraTurns.
-    const remainingTurnsAllowed = Math.max(0, maxExtraTurns - state.extraTurnsFromAdvanceThisSession)
-    if (remainingTurnsAllowed > 0 && remainingAfterFirst > 0) {
-      const maxSurge = remainingTurnsAllowed * goal - state.playerGauge
-      const nextSurge = Math.min(
-        Math.max(0, maxSurge),
-        (state.playerSpeedSurgeRemaining ?? 0) + remainingAfterFirst
-      )
-      state.playerSpeedSurgeRemaining = Number(nextSurge.toFixed(2))
-    } else if (remainingTurnsAllowed <= 0) {
-      // Keep gauge just under goal if no more extra turns are permitted.
-      state.playerGauge = Math.min(goal - 0.01, state.playerGauge)
-    }
+  const bankCap = hasTachyon ? config.maxActionAdvanceBank * 2 : config.maxActionAdvanceBank
+  const surgeCap = hasTachyon ? config.maxActionAdvanceSurge * 2 : config.maxActionAdvanceSurge
+  const total = state.playerGauge + allowed
+  const nextGauge = Math.min(bankCap, total)
+  const overflow = Math.max(0, total - bankCap)
+  state.playerGauge = Number(nextGauge.toFixed(2))
+  if (overflow > 0) {
+    state.playerSpeedSurgeRemaining = Number(
+      Math.min(surgeCap, (state.playerSpeedSurgeRemaining ?? 0) + overflow).toFixed(2)
+    )
   }
 
   const applied = Number(allowed.toFixed(2))

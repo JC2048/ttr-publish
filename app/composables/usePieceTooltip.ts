@@ -155,6 +155,14 @@ export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: Mater
       description: 'Permanently removed on clear, Wipe, or round end instead of returning to your Discard Pile.'
     })
   }
+  if (piece.disabledThisRound) {
+    sections.push({
+      title: 'Disabled',
+      tag: 'Round Status',
+      headerClass: 'text-rose-400',
+      description: 'Disabled for the rest of this round (0 Base, 0 Mult, no Material/Engraving/Tile/Beacon/Charm triggers).'
+    })
+  }
 
   return {
     name: parts.length > 0 ? parts.join(' ') : 'Plain X',
@@ -166,12 +174,12 @@ export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: Mater
     liveValue: totalBonusMult > 0 ? `+${formatScoreNumber(totalBonusMult)}×` : (totalBonusBase > 0 ? `+${formatScoreNumber(totalBonusBase)}` : undefined),
     visual: {
       icon: eng?.visual.icon ?? vol?.visual.icon ?? 'i-material-symbols-close',
-      bgClass: mirroredMat?.visual.bgClass ?? mat?.visual.bgClass ?? 'bg-slate-800',
+      bgClass: mat?.visual.bgClass ?? 'bg-slate-800',
       borderClass: mirroredMat
         ? mirroredMat.visual.borderClass
         : (piece.isVolatile ? (vol?.visual.borderClass ?? 'border-orange-400 border-dashed') : (mat?.visual.borderClass ?? 'border-slate-300')),
       // Engraving symbols use their own distinct color independently of Material color.
-      iconColorClass: eng?.visual.iconColorClass ?? vol?.visual.iconColorClass ?? mirroredMat?.visual.iconColorClass ?? mat?.visual.iconColorClass ?? 'text-slate-50',
+      iconColorClass: eng?.visual.iconColorClass ?? vol?.visual.iconColorClass ?? mat?.visual.iconColorClass ?? 'text-slate-50',
       badgeColorClass: totalBonusMult > 0 ? 'text-rose-500' : (totalBonusBase > 0 ? 'text-sky-400' : 'text-slate-100')
     }
   }

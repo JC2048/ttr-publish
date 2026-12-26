@@ -53,7 +53,7 @@ export const VOLATILES = [
     name: "Surging",
     category: "Volatile · Spatial",
     description:
-      "On place, copies its Material to {count:1} adjacent Pieces. (prioritizes pieces with no Material).",
+      "On place, copies its Material to {count:1} adjacent Piece (prioritizes pieces with no Material).",
     visual: {
       icon: "i-material-symbols-open-with",
       bgClass: "bg-np-kyara/70",
@@ -239,7 +239,7 @@ export const VOLATILES = [
     name: "Gilding",
     category: "Volatile · Currency",
     description:
-      "When scored, gain {coins:$} equal to half the cube root of the total score (max {coins:$25}).",
+      "When scored, gain {coins:$} scaling logarithmically with total score (max {coins:$8}).",
     visual: {
       icon: "i-material-symbols-monetization-on",
       bgClass: "bg-np-kyara/80",
@@ -248,8 +248,8 @@ export const VOLATILES = [
     },
     onLineScoreFinal(ctx, finalDamage) {
       const coins = Math.min(
-        25,
-        Math.floor(0.5 * Math.cbrt(Math.max(0, finalDamage))),
+        8,
+        Math.floor(Math.log10(Math.max(1, finalDamage)) * 1.35),
       );
       if (coins > 0) {
         addCoins(ctx.state, coins, ctx.events, "Gilding");

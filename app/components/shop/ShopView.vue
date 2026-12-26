@@ -825,7 +825,7 @@ onMounted(() => {
               color="neutral"
               variant="ghost"
               icon="i-material-symbols-receipt-long"
-              class="ttr-bloom-btn ttr-bloom-neutral text-[10px]"
+              class="text-[10px]"
             >
               Log
             </UButton>

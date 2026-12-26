@@ -79,12 +79,22 @@ const labelClass = computed(() => {
           <span class="text-sky-400">{{ formatScoreNumber(node.snapshotBase) }}</span>
           <span class="text-slate-500">×</span>
           <span class="text-rose-400">{{ formatScoreNumber(node.snapshotMult) }}</span>
+          <template v-if="node.snapshotForkMult !== undefined && node.snapshotForkMult !== 1">
+            <span class="text-slate-500">×</span>
+            <span class="text-rose-300">{{ formatScoreNumber(node.snapshotForkMult) }}</span>
+          </template>
+        </template>
+        <template v-else-if="node.snapshotBase !== undefined">
+          <span class="text-sky-400">{{ formatScoreNumber(node.snapshotBase) }}</span>
+        </template>
+        <template v-else-if="node.snapshotMult !== undefined">
+          <span class="text-rose-400">{{ formatScoreNumber(node.snapshotMult) }}</span>
         </template>
         <template v-for="(part, idx) in summaryParts" :key="idx">
           <span :class="part.className">{{ part.text }}</span>
         </template>
         <span v-if="node.totalDamage !== undefined" class="text-sky-300 font-extrabold">
-          ={{ formatLargeDamage(node.totalDamage) }}
+          = {{ formatLargeDamage(node.totalDamage) }}
         </span>
       </div>
     </div>

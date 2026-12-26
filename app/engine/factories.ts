@@ -190,7 +190,8 @@ export interface BeaconDef {
   getLiveBadge?: (item: OwnedItemState) => string | undefined
 }
 
-export type CharmVisualInput = Pick<VisualToken, 'icon' | 'badgeText' | 'badgeColorClass'>
+export type CharmVisualInput = Pick<VisualToken, 'icon' | 'badgeText' | 'badgeColorClass' | 'charmShape' | 'hideIcon'>
+  & Partial<Pick<VisualToken, 'bgClass' | 'borderClass' | 'iconColorClass'>>
 
 export interface CharmDef {
   id: string
@@ -307,6 +308,17 @@ export interface BossRuleDef {
   rotatesBoardOnClear?: boolean
   speedGainPerClear?: number
   sovereignHpThresholdPct?: number
+  sovereignNegateOverkillMult?: number
+  hpMult?: number
+  enemySpeedPctBonus?: number
+  enemyStartGauge?: number
+  disablesTilesUntilWipe?: boolean
+  halvesMaxChargeAndShocksOnFull?: boolean
+  overkillCapThresholdMult?: number
+  overkillCapDamagePct?: number
+  overkillCapPlayerDmg?: number
+  disablesOnePiecePerScoredLine?: boolean
+  titheRotatesDisabledCharm?: boolean
   onCombatStart?: (ctx: HookBaseCtx) => void
   onLineCleared?: (ctx: LineClearedCtx) => void
   onEnemyLineScored?: (ctx: HookBaseCtx) => void
@@ -355,11 +367,14 @@ export function defineCharm(cfg: CharmDefInput): CharmDef {
     ...cfg,
     visual: {
       icon: cfg.visual.icon,
-      bgClass: triggerMeta.bgClass,
-      borderClass: triggerMeta.borderClass,
-      iconColorClass: effectMeta.iconColorClass,
+      bgClass: cfg.visual.bgClass ?? triggerMeta.bgClass,
+      borderClass: cfg.visual.borderClass ?? triggerMeta.borderClass,
+      iconColorClass: cfg.visual.iconColorClass ?? effectMeta.iconColorClass,
       ...(cfg.visual.badgeText !== undefined ? { badgeText: cfg.visual.badgeText } : {}),
-      ...(cfg.visual.badgeColorClass !== undefined ? { badgeColorClass: cfg.visual.badgeColorClass } : {})
+      ...(cfg.visual.badgeColorClass !== undefined ? { badgeColorClass: cfg.visual.badgeColorClass } : {}),
+      ...(cfg.visual.charmShape !== undefined ? { charmShape: cfg.visual.charmShape } : {}),
+      ...(cfg.visual.hideIcon ? { hideIcon: true } : {}),
+      ...(cfg.rarity === 'mythic' ? { mythicGlow: true } : {})
     }
   }
   charmRegistry.set(resolved.id, resolved)

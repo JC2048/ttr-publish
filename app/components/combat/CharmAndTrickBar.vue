@@ -26,7 +26,15 @@ const interaction = useBoardInteraction()
 const isDraggingAny = interaction.isDraggingAny
 
 const charms = computed<OwnedItemState[]>(() => runStore.run?.combat?.charms ?? runStore.run?.charms ?? [])
-const lockedUids = computed<string[]>(() => runStore.run?.combat?.lockedCharmUids ?? [])
+const lockedUids = computed<string[]>(() => {
+  const c = runStore.run?.combat
+  if (!c) return []
+  const list = [...c.lockedCharmUids]
+  if (c.titheDisabledCharmUid && !list.includes(c.titheDisabledCharmUid)) {
+    list.push(c.titheDisabledCharmUid)
+  }
+  return list
+})
 
 const fallbackVisual: VisualToken = {
   icon: 'i-material-symbols-help',
@@ -310,7 +318,13 @@ function sellActiveCharm() {
                 <template #overlay>
                   <span
                     v-if="item.defId === 'solar_dial' && getCharmMeta(item).liveValue"
-                    class="pointer-events-none absolute -bottom-1 -right-1 z-20 rounded bg-slate-950/95 border border-slate-600 px-1 py-0 text-[9px] font-black leading-tight text-slate-100 shadow"
+                    class="pointer-events-none absolute -bottom-1 -right-1 z-20 rounded bg-slate-950/95 border border-amber-300/60 px-1 py-0 text-[9px] font-black leading-tight text-amber-200 shadow"
+                  >
+                    {{ getCharmMeta(item).liveValue }}
+                  </span>
+                  <span
+                    v-else-if="item.defId === 'trident_crest' && getCharmMeta(item).liveValue"
+                    class="pointer-events-none absolute -bottom-1 -right-1 z-20 rounded bg-slate-950/95 border border-cyan-400/60 px-1 py-0 text-[9px] font-black leading-tight text-cyan-300 shadow"
                   >
                     {{ getCharmMeta(item).liveValue }}
                   </span>

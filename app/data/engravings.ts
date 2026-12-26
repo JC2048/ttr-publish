@@ -110,7 +110,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Swift',
     category: 'Engraving · Tempo',
-    description: 'On score, advance Player Gauge by {count:+25%}.',
+    description: 'On piece scored: Advance action {count:25%}.',
     visual: {
       icon: 'i-material-symbols-bolt',
       bgClass: 'bg-np-sumi',

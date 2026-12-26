@@ -69,11 +69,11 @@ const CORE_KEYWORDS: readonly KeywordSpec[] = [
   },
   {
     key: 'advance_action',
-    pattern: /\bAdvance action\b/gi,
-    title: 'Advance action',
+    pattern: /\b(?:Action advancing|[Aa]dvance action)\b/g,
+    title: 'Action advancing',
     tag: 'Keyword',
     headerClass: 'text-np-sora',
-    description: 'Adds progress to your Action Gauge. First {count:100%} crossing grants an immediate extra turn; overflow becomes a {count:5×} Player Speed surge (max {count:2} extra turns).'
+    description: 'Adds progress to your Action Gauge. Banks up to {count:100%} (each {count:100%} grants an immediate turn); overflow becomes a {count:2×} Player Speed surge (up to {count:300%}).'
   },
   {
     key: 'radiant',

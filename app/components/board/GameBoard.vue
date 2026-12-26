@@ -13,6 +13,11 @@ import {
 } from "~/composables/useGrowthBadges";
 import { useGridKeyMap } from "~/composables/useGridKeyMap";
 import { useHoverInspector } from "~/composables/useHoverInspector";
+import {
+  computeLineHighlights,
+  getLineHighlightClass,
+  getLineHighlightStyle,
+} from "~/composables/useLineHighlights";
 import { buildPieceTooltip } from "~/composables/usePieceTooltip";
 import {
   BOARD_CELL_POLYGON_POINTS,
@@ -28,7 +33,6 @@ import {
   getMirroredMaterialForCell,
   getSellValueForBeacon,
   isBeaconMaxed,
-  isCharmActive,
 } from "~/engine/effects";
 import { getBeaconDef, getTileDef } from "~/engine/factories";
 import { previewPlacementLines } from "~/engine/lineDetector";
@@ -80,22 +84,14 @@ function flashTransformCell(cell: CellIndex) {
 const topBeacons: readonly LineId[] = ["D0", "C0", "C1", "C2", "D1"];
 const leftBeacons: readonly LineId[] = ["R0", "R1", "R2"];
 
-const hasSolarDial = computed(() => {
-  const run = runStore.run;
-  if (!run) return false;
-  if (run.combat) {
-    return run.combat.charms.some(
-      (c) => c.defId === "solar_dial" && isCharmActive(run.combat!, c.uid),
-    );
-  }
-  return run.charms.some((c) => c.defId === "solar_dial");
-});
+const perimeterLineHighlights = computed(() => computeLineHighlights(runStore.run));
 
-function isSolarDialTarget(lineId: LineId): boolean {
-  const run = runStore.run;
-  if (!run || !hasSolarDial.value) return false;
-  const targetLine = run.combat?.solarDialLineId ?? run.solarDialLineId;
-  return targetLine === lineId;
+function perimeterHighlightClass(lineId: LineId): string {
+  return getLineHighlightClass(perimeterLineHighlights.value[lineId]);
+}
+
+function perimeterHighlightStyle(lineId: LineId): Record<string, string> {
+  return getLineHighlightStyle(perimeterLineHighlights.value[lineId]);
 }
 
 const activeTiles = computed<(OwnedItemState | null)[]>(() => {
@@ -455,24 +451,17 @@ function getTileIcon(cell: CellIndex): string {
   return meta.def.visual.icon;
 }
 
-const MIRROR_GLOW_CLASSES: Partial<Record<MaterialId, string>> = {
-  steel:
-    "ring-2 ring-sky-400/90 shadow-[0_0_16px_rgba(56,189,248,0.85)] rounded-full",
-  gold: "ring-2 ring-amber-400/90 shadow-[0_0_16px_rgba(251,191,36,0.85)] rounded-full",
-  glass:
-    "ring-2 ring-cyan-300/90 shadow-[0_0_16px_rgba(103,232,249,0.85)] rounded-full",
-  fiberglass:
-    "ring-2 ring-cyan-300/90 shadow-[0_0_16px_rgba(103,232,249,0.85)] rounded-full",
-  jade: "ring-2 ring-emerald-400/90 shadow-[0_0_16px_rgba(52,211,153,0.85)] rounded-full",
-  clear_jade:
-    "ring-2 ring-emerald-400/90 shadow-[0_0_16px_rgba(52,211,153,0.85)] rounded-full",
-  obsidian:
-    "ring-2 ring-purple-400/90 shadow-[0_0_16px_rgba(192,132,252,0.85)] rounded-full",
-  amber:
-    "ring-2 ring-orange-400/90 shadow-[0_0_16px_rgba(251,146,60,0.85)] rounded-full",
-  copper:
-    "ring-2 ring-teal-400/90 shadow-[0_0_16px_rgba(45,212,191,0.85)] rounded-full",
-  neon: "ring-2 ring-pink-400/90 shadow-[0_0_16px_rgba(244,114,182,0.85)] rounded-full",
+const MIRROR_GLOW_COLORS: Partial<Record<MaterialId, string>> = {
+  steel: "rgba(56,189,248,0.55)",
+  gold: "rgba(251,191,36,0.55)",
+  glass: "rgba(103,232,249,0.55)",
+  fiberglass: "rgba(103,232,249,0.55)",
+  jade: "rgba(52,211,153,0.55)",
+  clear_jade: "rgba(52,211,153,0.55)",
+  obsidian: "rgba(192,132,252,0.55)",
+  amber: "rgba(251,146,60,0.55)",
+  copper: "rgba(45,212,191,0.55)",
+  neon: "rgba(244,114,182,0.55)",
 };
 
 function getMirroredMat(cell: CellIndex): MaterialId | null {
@@ -481,9 +470,9 @@ function getMirroredMat(cell: CellIndex): MaterialId | null {
   return getMirroredMaterialForCell(combat, cell);
 }
 
-function getMirrorGlowClass(cell: CellIndex): string {
+function getMirrorGlowColor(cell: CellIndex): string | undefined {
   const mat = getMirroredMat(cell);
-  return mat ? (MIRROR_GLOW_CLASSES[mat] ?? "") : "";
+  return mat ? MIRROR_GLOW_COLORS[mat] : undefined;
 }
 
 function getPieceMeta(piece: PieceInstance, cell?: CellIndex) {
@@ -509,7 +498,7 @@ function cellPopSeq(cell: CellIndex): number {
   const target = playbackStore.activePopTarget;
   if (!target) return 0;
   if (
-    (target.kind === "piece" || target.kind === "tile") &&
+    (target.kind === "piece" || target.kind === "tile" || target.kind === "beacon") &&
     target.cell === cell
   ) {
     return target.seq;
@@ -595,20 +584,68 @@ function onBeaconLeave(lineId: LineId) {
   }
 }
 
-function onCellEnter(cell: CellIndex) {
-  interaction.setHoveredCell(cell);
+function syncHoveredCellInspector(cell: CellIndex) {
   const piece = grid.value[cell] ?? null;
   const tile = activeTiles.value[cell] ?? null;
   const locked = isCellBlocked(cell);
   const focal = focalTiles.value[cell] ?? null;
   if (!piece && !tile && !locked && !focal) {
-    if (hoverInspector.inspected.value?.kind === "cell") {
+    if (
+      hoverInspector.inspected.value?.kind === "cell" &&
+      hoverInspector.inspected.value.cell === cell
+    ) {
       hoverInspector.clearInspected();
     }
     return;
   }
   hoverInspector.inspectCell(cell, piece, tile, locked, focal);
 }
+
+function onCellEnter(cell: CellIndex) {
+  interaction.setHoveredCell(cell);
+  syncHoveredCellInspector(cell);
+}
+
+watch(
+  () => {
+    const cell = interaction.hoveredCell.value;
+    if (cell === null) return null;
+    return {
+      cell,
+      dragging: interaction.isDraggingAny.value,
+      piece: grid.value[cell] ?? null,
+      tile: activeTiles.value[cell] ?? null,
+      locked: isCellBlocked(cell),
+      focal: focalTiles.value[cell] ?? null,
+    };
+  },
+  (snap) => {
+    if (!snap || snap.dragging) return;
+    const cur = hoverInspector.inspected.value;
+    if (cur !== null && (cur.kind !== "cell" || cur.cell !== snap.cell)) return;
+    syncHoveredCellInspector(snap.cell);
+  },
+  { deep: true },
+);
+
+watch(
+  () => {
+    const lineId = interaction.hoveredBeaconLine.value;
+    if (!lineId) return null;
+    return {
+      lineId,
+      dragging: interaction.isDraggingAny.value,
+      beacon: activeBeacons.value[lineId] ?? null,
+    };
+  },
+  (snap) => {
+    if (!snap || snap.dragging) return;
+    const cur = hoverInspector.inspected.value;
+    if (cur?.kind !== "beacon" || cur.lineId !== snap.lineId) return;
+    hoverInspector.inspectBeacon(snap.lineId, snap.beacon);
+  },
+  { deep: true },
+);
 
 function onCellLeave(cell: CellIndex) {
   if (interaction.hoveredCell.value === cell) interaction.setHoveredCell(null);
@@ -932,11 +969,8 @@ onBeforeUnmount(() => {
           </button>
           <div
             class="relative rounded-xl"
-            :class="
-              isSolarDialTarget(lineId)
-                ? 'ring-2 ring-white/95 shadow-[0_0_14px_rgba(255,255,255,0.9)]'
-                : ''
-            "
+            :class="perimeterHighlightClass(lineId)"
+            :style="perimeterHighlightStyle(lineId)"
           >
             <CommonAppIcon
               kind="beacon"
@@ -1051,11 +1085,8 @@ onBeforeUnmount(() => {
           </button>
           <div
             class="relative flex flex-col items-center rounded-xl"
-            :class="
-              isSolarDialTarget(rowLine)
-                ? 'ring-2 ring-white/95 shadow-[0_0_14px_rgba(255,255,255,0.9)]'
-                : ''
-            "
+            :class="perimeterHighlightClass(rowLine)"
+            :style="perimeterHighlightStyle(rowLine)"
           >
             <CommonAppIcon
               kind="beacon"
@@ -1255,13 +1286,12 @@ onBeforeUnmount(() => {
             </div>
           </template>
 
-          <!-- Piece Badge (Circle silhouette, fixed hover dock instead of cursor tooltip) -->
+          <!-- Piece Badge (shape follows Set pieceShape, fixed hover dock instead of cursor tooltip) -->
           <div
             v-if="grid[rIdx * 3 + cIdx - 1]"
             class="placed-piece-wrap relative z-10"
             :class="[
               grid[rIdx * 3 + cIdx - 1]!.isVanishing ? 'opacity-35' : '',
-              getMirrorGlowClass((rIdx * 3 + cIdx - 1) as CellIndex),
             ]"
           >
             <CommonAppIcon
@@ -1311,6 +1341,8 @@ onBeforeUnmount(() => {
               "
               :growth-badges="getPieceGrowthBadges(grid[rIdx * 3 + cIdx - 1]!)"
               :volatile="grid[rIdx * 3 + cIdx - 1]!.isVolatile"
+              :disabled-piece="Boolean(grid[rIdx * 3 + cIdx - 1]!.disabledThisRound)"
+              :mirror-glow-color="getMirrorGlowColor((rIdx * 3 + cIdx - 1) as CellIndex)"
               :size="compact ? 'sm' : 'lg'"
               :pop-seq="cellPopSeq((rIdx * 3 + cIdx - 1) as CellIndex)"
               :suppress-floating-tooltip="true"
@@ -1413,3 +1445,23 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+@keyframes ttr-perimeter-alt {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--ttr-lh-a),
+      0 0 14px var(--ttr-lh-a);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--ttr-lh-b),
+      0 0 14px var(--ttr-lh-b);
+  }
+}
+
+.ttr-perimeter-highlight-alt {
+  animation: ttr-perimeter-alt 2.2s ease-in-out infinite;
+}
+</style>

@@ -146,7 +146,7 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
       case 'SCORE_LOG_COMMITTED': {
         const dmg = ev.sessionNode.totalDamage ?? 0
         if (dmg > sessionDamageMax) sessionDamageMax = dmg
-        if (ev.sessionNode.children?.some(c => c.category === 'fork')) {
+        if (ev.sessionNode.isFork || ev.sessionNode.children?.some(c => c.category === 'fork')) {
           sessionHadFork = true
           meta.incrementAchievementStat('forksTriggered', 1)
         }
@@ -197,7 +197,7 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
   // --- 2. Line / Session Checks ---
   if (sessionDamageMax >= 1_000_000) meta.unlockAchievement('seven_figures')
   if (sessionDamageMax >= 100_000_000) meta.unlockAchievement('nine_figures')
-  if (sessionDamageMax >= 10_000_000_000) meta.unlockAchievement('beyond_the_scale')
+  if (sessionDamageMax >= 1_000_000_000) meta.unlockAchievement('beyond_the_scale')
   if (run.biggestFork >= 4) meta.unlockAchievement('starburst')
 
   if (combat) {
@@ -215,6 +215,7 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
       if (snap.goldOnMintWithFortuneFocal) meta.unlockAchievement('gold_standard')
       if (snap.allResonantOnAmplifying) meta.unlockAchievement('feedback_loop')
       if (snap.allThreeTilesWatchedByVanguard) meta.unlockAchievement('foundation')
+      if (snap.hasDisabledPiece) meta.unlockAchievement('dead_weight')
     }
     combat.lineSnapshotsThisAction = []
 
@@ -250,10 +251,11 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
     if (combat.liveWireTriggered) meta.unlockAchievement('live_wire')
     if (combat.machGridTriggered) meta.unlockAchievement('mach_grid')
 
+    if (combat.paperLanternBurnedOut) meta.unlockAchievement('going_out_in_style')
+
     if (run.phase === 'ROUND_CLEAR') {
       const isBoss = Boolean(run.lastRoundClear?.isBossRound)
       if (combat.charge >= 6) meta.unlockAchievement('power_saver')
-      if (combat.paperLanternBurnedThisSession) meta.unlockAchievement('going_out_in_style')
       if (wonByBoardWipe) meta.unlockAchievement('scorched_earth')
       if (combat.defeatedDuringAiTurn) meta.unlockAchievement('self_destruct')
       if (isBoss) {

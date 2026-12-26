@@ -2,6 +2,7 @@
 import { animate, createScope, spring } from 'animejs'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  CHARM_SHAPE_DEFS,
   isDashedBorder,
   POLYGON_POINTS,
   tailwindColorToCss,
@@ -35,6 +36,8 @@ const props = withDefaults(defineProps<{
   selected?: boolean
   volatile?: boolean
   disabled?: boolean
+  disabledPiece?: boolean
+  mirrorGlowColor?: string
   draggable?: boolean
   locked?: boolean
   price?: number
@@ -54,6 +57,7 @@ const props = withDefaults(defineProps<{
   selected: false,
   volatile: false,
   disabled: false,
+  disabledPiece: false,
   draggable: false,
   locked: false,
   popSeq: 0,
@@ -136,6 +140,16 @@ const isPolygonKind = computed(() =>
   effectiveKind.value === 'tile' || effectiveKind.value === 'beacon' || effectiveKind.value === 'charm'
 )
 
+const isCharmKind = computed(() => effectiveKind.value === 'charm')
+
+const charmShapeDef = computed(() =>
+  CHARM_SHAPE_DEFS[props.visual.charmShape ?? 'omamori']
+)
+
+const isMythicCharm = computed(() =>
+  isCharmKind.value && Boolean(props.visual.mythicGlow || props.rarity === 'mythic')
+)
+
 const isPieceKind = computed(() =>
   effectiveKind.value === 'piece' || effectiveKind.value === 'volatile'
 )
@@ -159,7 +173,7 @@ const showClockHands = computed(() =>
 )
 
 const polygonPoints = computed(() => {
-  if (!isPolygonKind.value) return ''
+  if (!isPolygonKind.value || isCharmKind.value) return ''
   return POLYGON_POINTS[effectiveKind.value as PolygonShapeKind]
 })
 
@@ -179,9 +193,6 @@ const polygonStroke = computed(() => {
   if (props.selected) return 'var(--color-sky-400)'
   if (props.activeGlow && !isShapeGlowKind.value) return 'var(--color-amber-300)'
   if (props.locked) return 'var(--color-red-500)'
-  if (activePieceShape.value === 'reuleaux_triangle' && isPieceKind.value && effectiveKind.value === 'piece') {
-    return 'none'
-  }
   return tailwindColorToCss(props.visual.borderClass, 'border', isPieceKind.value ? 'var(--color-slate-300)' : 'var(--color-slate-500)')
 })
 
@@ -199,7 +210,7 @@ const polygonDasharray = computed(() => {
 const svgStrokeWidth = computed(() => {
   if (activePieceShape.value === 'reuleaux_triangle' && isPieceKind.value) {
     if (props.selected || props.activeGlow || props.locked) return 2.5
-    return effectiveKind.value === 'volatile' ? 2 : 0
+    return 2
   }
   return 2
 })
@@ -218,9 +229,12 @@ const polygonFilterStyle = computed<Record<string, string>>(() => {
   if (props.selected) {
     return { filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.65))' }
   }
+  if (props.mirrorGlowColor) {
+    return { filter: `drop-shadow(0 0 7px ${props.mirrorGlowColor})` }
+  }
   if (isShapePulseGlow.value) {
     return {
-      '--ttr-glow-color': itemBloomColor.value,
+      '--ttr-glow-color': isMythicCharm.value ? 'var(--color-purple-400)' : itemBloomColor.value,
       '--ttr-glow-brightness': hoverBloomActive.value ? '1.08' : '1'
     }
   }
@@ -228,15 +242,24 @@ const polygonFilterStyle = computed<Record<string, string>>(() => {
     return { filter: 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.65))' }
   }
   if (hoverBloomActive.value) {
-    return { filter: `drop-shadow(0 0 10px ${itemBloomColor.value}) brightness(1.08)` }
+    const bloom = isMythicCharm.value ? 'rgba(192, 132, 252, 0.85)' : itemBloomColor.value
+    return { filter: `drop-shadow(0 0 10px ${bloom}) brightness(1.08)` }
   }
   if (props.locked) {
     return { filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.55))' }
+  }
+  if (isMythicCharm.value) {
+    return { filter: 'drop-shadow(0 0 4px rgba(192, 132, 252, 0.5)) drop-shadow(0 0 8px rgba(168, 85, 247, 0.28))' }
   }
   return {} as Record<string, string>
 })
 
 const hoverBloomStyle = computed<Record<string, string>>(() => {
+  if (props.mirrorGlowColor) {
+    return {
+      filter: `drop-shadow(0 0 7px ${props.mirrorGlowColor})`
+    }
+  }
   if (hoverBloomActive.value) {
     return {
       boxShadow: `0 0 12px 3px color-mix(in srgb, ${itemBloomColor.value} 70%, transparent)`
@@ -403,6 +426,7 @@ onBeforeUnmount(() => {
         class="pointer-events-none relative flex h-full w-full items-center justify-center transition-[transform,colors,opacity,box-shadow] duration-200 ease-out"
         :class="[
           silhouetteClass,
+          disabledPiece ? 'opacity-50 grayscale' : '',
           !isSvgSilhouette ? visual.bgClass : '',
           !isSvgSilhouette ? visual.borderClass : '',
           !isSvgSilhouette && selected ? 'ring-2 ring-sky-400 scale-105 shadow-lg shadow-sky-500/40' : '',
@@ -417,7 +441,46 @@ onBeforeUnmount(() => {
         :style="isSvgSilhouette ? polygonFilterStyle : hoverBloomStyle"
       >
         <svg
-          v-if="isPolygonKind"
+          v-if="isCharmKind"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="xMidYMid meet"
+          class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <path
+            class="ttr-svg-fade"
+            :d="charmShapeDef.path"
+            :fill="polygonFill"
+            :stroke="polygonStroke"
+            stroke-width="2"
+            stroke-linejoin="round"
+            :stroke-dasharray="polygonDasharray"
+            vector-effect="non-scaling-stroke"
+          />
+          <path
+            v-if="charmShapeDef.accentPath"
+            :d="charmShapeDef.accentPath"
+            fill="none"
+            :stroke="polygonStroke"
+            stroke-opacity="0.28"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+            vector-effect="non-scaling-stroke"
+          />
+          <circle
+            v-if="charmShapeDef.eyelet"
+            :cx="charmShapeDef.eyelet.cx"
+            :cy="charmShapeDef.eyelet.cy"
+            :r="charmShapeDef.eyelet.r"
+            fill="none"
+            :stroke="polygonStroke"
+            stroke-opacity="0.55"
+            stroke-width="1.6"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        <svg
+          v-else-if="isPolygonKind"
           viewBox="0 0 100 100"
           :preserveAspectRatio="effectiveKind === 'beacon' ? 'xMidYMid meet' : 'none'"
           class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
@@ -515,13 +578,14 @@ onBeforeUnmount(() => {
           <circle cx="50" cy="50" r="4.5" fill="currentColor" />
         </svg>
         <UIcon
-          v-else-if="!plainRect"
+          v-else-if="!plainRect && !visual.hideIcon"
           :name="visual.icon"
           class="relative z-10"
           :class="[
             iconSizeClass,
             visual.iconColorClass,
-            effectiveKind === 'charm' ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]' : '',
+            isCharmKind ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]' : '',
+            isCharmKind && charmShapeDef.iconOffsetClass ? charmShapeDef.iconOffsetClass : '',
             isPieceKind && activePieceShape === 'reuleaux_triangle' ? 'translate-y-[8%]' : ''
           ]"
         />
@@ -534,6 +598,16 @@ onBeforeUnmount(() => {
       name="i-material-symbols-lock"
       class="pointer-events-none absolute -top-1.5 -left-1.5 z-20 text-xs text-red-400 bg-slate-950 rounded-full p-0.5"
     />
+
+    <!-- Disabled piece overlay (subtle diagonal slash + block icon) -->
+    <span
+      v-if="disabledPiece"
+      class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden"
+      aria-hidden="true"
+    >
+      <span class="absolute h-[2px] w-[125%] -rotate-45 bg-rose-400/80 shadow-[0_0_4px_rgba(244,63,94,0.8)]" />
+      <UIcon name="i-material-symbols-block" class="relative text-lg text-rose-300/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]" />
+    </span>
 
     <!-- Top-Right: Permanent growth pill badge (Base / Mult / ×Mult) -->
     <span

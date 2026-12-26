@@ -2,10 +2,10 @@ import { tryNegateBossSealCrackLock } from "../engine/effects";
 import { defineBossRule } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
 
-// 12 Minor Bosses (non-multiples of 12) + 6 Major Bosses (multiples of 12).
+// 19 Minor Bosses (non-multiples of 12) + 7 Major Bosses (multiples of 12).
 export const BOSS_RULES = [
   // =========================================================================
-  // MINOR BOSSES (12)
+  // MINOR BOSSES (19)
   // =========================================================================
   defineBossRule({
     id: "gatekeeper",
@@ -112,7 +112,7 @@ export const BOSS_RULES = [
     name: "Jammer",
     bossClass: "minor",
     description:
-      "Immune to any form of speed slows and gauge delays; Advance action is {count:50%} effective.",
+      "Immune to any form of speed slows and gauge delays; Action advancing is {count:50%} effective.",
     immuneToSlowAndDelay: true,
     visual: {
       icon: "i-material-symbols-signal-wifi-off",
@@ -203,8 +203,106 @@ export const BOSS_RULES = [
     },
   }),
 
+  defineBossRule({
+    id: "sovereign",
+    name: "Sovereign",
+    bossClass: "minor",
+    description:
+      "Once: Hits dealing more than {count:10×} the Boss HP will be negated and lock {count:1} random Charm until Board Wipe.",
+    sovereignNegateOverkillMult: 10,
+    visual: {
+      icon: "i-material-symbols-workspace-premium",
+      bgClass: "bg-np-kuwazome/85",
+      borderClass: "border-np-yamabuki",
+      iconColorClass: "text-np-nadeshiko",
+    },
+  }),
+  defineBossRule({
+    id: "auditor",
+    name: "Auditor",
+    bossClass: "minor",
+    description:
+      "Board Wipes deal {dmg:0%} Boss damage and steal up to {coins:$3}.",
+    wipeBossPctOverride: 0,
+    visual: {
+      icon: "i-material-symbols-receipt-long",
+      bgClass: "bg-np-kuwazome/85",
+      borderClass: "border-np-enji",
+      iconColorClass: "text-np-yamabuki",
+    },
+  }),
+  defineBossRule({
+    id: "rotator",
+    name: "The Rotator",
+    bossClass: "minor",
+    description:
+      "After every scored line clear, remaining pieces rotate {count:90°} clockwise (Tiles & Beacons stay fixed).",
+    rotatesBoardOnClear: true,
+    visual: {
+      icon: "i-material-symbols-rotate-right",
+      bgClass: "bg-np-kuwazome/85",
+      borderClass: "border-np-fuji",
+      iconColorClass: "text-np-fuji",
+    },
+  }),
+  defineBossRule({
+    id: "bastion",
+    name: "The Bastion",
+    bossClass: "minor",
+    description: "Boss Max HP is {dmg:2×} normal.",
+    hpMult: 2,
+    visual: {
+      icon: "i-material-symbols-shield",
+      bgClass: "bg-np-kuwazome/85",
+      borderClass: "border-np-enji",
+      iconColorClass: "text-np-nadeshiko",
+    },
+  }),
+  defineBossRule({
+    id: "pacemaker",
+    name: "The Pacemaker",
+    bossClass: "minor",
+    description:
+      "Enemy Speed {dmg:+20%} (additive with slows) and starts combat at {count:50%} Action Gauge.",
+    enemySpeedPctBonus: 0.2,
+    enemyStartGauge: 50,
+    visual: {
+      icon: "i-material-symbols-speed",
+      bgClass: "bg-np-kuwazome/85",
+      borderClass: "border-np-mizu",
+      iconColorClass: "text-np-mizu",
+    },
+  }),
+  defineBossRule({
+    id: "shroud",
+    name: "The Shroud",
+    bossClass: "minor",
+    description: "All installed Tiles are disabled until a Board Wipe occurs.",
+    disablesTilesUntilWipe: true,
+    visual: {
+      icon: "i-material-symbols-visibility-off",
+      bgClass: "bg-np-kuwazome/85",
+      borderClass: "border-np-ainezumi",
+      iconColorClass: "text-np-shironezumi",
+    },
+  }),
+  defineBossRule({
+    id: "static",
+    name: "The Static",
+    bossClass: "minor",
+    description:
+      "Max Charge cap is halved. On reaching Full Charge, reset Charge to {charge:0} and take {dmg:1 HP} damage.",
+    halvesMaxChargeAndShocksOnFull: true,
+    visual: {
+      icon: "i-material-symbols-bolt",
+      bgClass: "bg-np-kuwazome/85",
+      borderClass: "border-np-fuji",
+      iconColorClass: "text-np-fuji",
+    },
+  }),
+
   // =========================================================================
-  // MAJOR BOSSES (6 — Multiples of 12: R12, R24, R36, ...)
+  // MAJOR BOSSES (7 — Multiples of 12: R12, R24, R36, ...)
   // =========================================================================
   defineBossRule({
     id: "fracture",
@@ -248,48 +346,6 @@ export const BOSS_RULES = [
     },
   }),
   defineBossRule({
-    id: "sovereign",
-    name: "Sovereign",
-    bossClass: "major",
-    description:
-      "Single hits dealing {dmg:40%+} of Boss Max HP lock {count:1} random unlocked Charm until the next Board Wipe.",
-    sovereignHpThresholdPct: 0.4,
-    visual: {
-      icon: "i-material-symbols-workspace-premium",
-      bgClass: "bg-np-kachi/95",
-      borderClass: "border-np-yamabuki",
-      iconColorClass: "text-np-nadeshiko",
-    },
-  }),
-  defineBossRule({
-    id: "auditor",
-    name: "Auditor",
-    bossClass: "major",
-    description:
-      "Board Wipes deal {dmg:0%} Boss damage and steal up to {coins:$3}.",
-    wipeBossPctOverride: 0,
-    visual: {
-      icon: "i-material-symbols-receipt-long",
-      bgClass: "bg-np-kachi/95",
-      borderClass: "border-np-enji",
-      iconColorClass: "text-np-yamabuki",
-    },
-  }),
-  defineBossRule({
-    id: "rotator",
-    name: "The Rotator",
-    bossClass: "major",
-    description:
-      "After every scored line clear, remaining pieces rotate {count:90°} clockwise (Tiles & Beacons stay fixed).",
-    rotatesBoardOnClear: true,
-    visual: {
-      icon: "i-material-symbols-rotate-right",
-      bgClass: "bg-np-kachi/95",
-      borderClass: "border-np-fuji",
-      iconColorClass: "text-np-fuji",
-    },
-  }),
-  defineBossRule({
     id: "eclipse",
     name: "The Eclipse",
     bossClass: "major",
@@ -316,6 +372,63 @@ export const BOSS_RULES = [
       bgClass: "bg-np-kachi/95",
       borderClass: "border-np-mizu",
       iconColorClass: "text-np-mizu",
+    },
+  }),
+  defineBossRule({
+    id: "monolith",
+    name: "The Monolith",
+    bossClass: "major",
+    description: "Boss Max HP is {dmg:4×} normal.",
+    hpMult: 4,
+    visual: {
+      icon: "i-material-symbols-account-balance",
+      bgClass: "bg-np-kachi/95",
+      borderClass: "border-np-enji",
+      iconColorClass: "text-np-nadeshiko",
+    },
+  }),
+  defineBossRule({
+    id: "crucible",
+    name: "The Crucible",
+    bossClass: "major",
+    description:
+      "On dealing more than {count:10×} Boss Max HP in {count:1} scoring: cap damage to {dmg:25%} of Boss Max HP and take {dmg:1 HP} damage.",
+    overkillCapThresholdMult: 10,
+    overkillCapDamagePct: 0.25,
+    overkillCapPlayerDmg: 1,
+    visual: {
+      icon: "i-material-symbols-local-fire-department",
+      bgClass: "bg-np-kachi/95",
+      borderClass: "border-np-kohaku",
+      iconColorClass: "text-np-kohaku",
+    },
+  }),
+  defineBossRule({
+    id: "saboteur",
+    name: "The Saboteur",
+    bossClass: "major",
+    description:
+      "After scoring, disables {count:1} piece from each scored line for the rest of the round (prioritizes non-disabled pieces).",
+    disablesOnePiecePerScoredLine: true,
+    visual: {
+      icon: "i-material-symbols-block",
+      bgClass: "bg-np-kachi/95",
+      borderClass: "border-np-imayoh",
+      iconColorClass: "text-np-imayoh",
+    },
+  }),
+  defineBossRule({
+    id: "tithe",
+    name: "The Tithe",
+    bossClass: "major",
+    description:
+      "Disables {count:1} random Charm at combat start; disabled Charm changes after each scored line.",
+    titheRotatesDisabledCharm: true,
+    visual: {
+      icon: "i-material-symbols-lock",
+      bgClass: "bg-np-kachi/95",
+      borderClass: "border-np-yamabuki",
+      iconColorClass: "text-np-yamabuki",
     },
   }),
 ];

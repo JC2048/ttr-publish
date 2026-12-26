@@ -43,11 +43,17 @@ const draggingCharmIndex = ref<number | null>(null)
 const draggingCharmUid = ref<string | null>(null)
 const draggingCharmPayout = ref<number>(0)
 const isDraggingCharm = ref(false)
-const isDraggingAny = computed(() =>
-  Boolean(draggingPiece.value?.active || draggingTrick.value?.active || isDraggingCharm.value)
-)
 const draggingBeaconLine = ref<LineId | null>(null)
 const draggingShopBeaconOfferUid = ref<string | null>(null)
+const isDraggingAny = computed(() =>
+  Boolean(
+    draggingPiece.value?.active
+    || draggingTrick.value?.active
+    || isDraggingCharm.value
+    || draggingBeaconLine.value !== null
+    || draggingShopBeaconOfferUid.value !== null
+  )
+)
 const shopHoveredKind = ref<'tile' | 'beacon' | null>(null)
 const shiftHeld = ref(false)
 const hoveredSellZone = ref<'volatile' | 'trick' | 'charm' | null>(null)

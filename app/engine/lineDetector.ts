@@ -1,5 +1,5 @@
 import type { GameConfig } from './config'
-import { getEffectiveBossRuleId, getEffectiveMaterial, hasActiveCharm, isCharmActive } from './effects'
+import { getEffectiveBossRuleId, getEffectiveMaterial, getMirroredMaterialForCell, hasActiveCharm, isCharmActive } from './effects'
 import { getBossRuleDef, getCharmDef } from './factories'
 import { resolveCopySnapshots } from './scoringPipeline'
 import {
@@ -60,17 +60,27 @@ export function detectPlayerLines(
   const lines: CompletedLine[] = []
   const grid = state.grid
 
-  // Amber cannot trigger a line score when it is the completing piece.
+  // Amber (or mirrored Amber) cannot trigger a line score when it is the completing piece.
   if (
     !opts?.skipAmberCompletionCheck
     && state.lastPlacedBy === 'player'
     && state.lastPlacedCell !== null
   ) {
     const placed = grid[state.lastPlacedCell]
-    if (placed && getEffectiveMaterial(placed) === 'amber') {
+    if (
+      placed
+      && (
+        getEffectiveMaterial(placed) === 'amber'
+        || getMirroredMaterialForCell(state, state.lastPlacedCell) === 'amber'
+      )
+    ) {
       return []
     }
   }
+
+  const isCellAmber = (cell: CellIndex, p: PieceInstance): boolean => (
+    getEffectiveMaterial(p) === 'amber' || getMirroredMaterialForCell(state, cell) === 'amber'
+  )
 
   const doubleAgent = hasDoubleAgent(state)
 
@@ -83,9 +93,9 @@ export function detectPlayerLines(
     ) {
       // A line made of 3 Amber pieces remains dormant and does not score.
       if (
-        getEffectiveMaterial(grid[a]!) === 'amber'
-        && getEffectiveMaterial(grid[b]!) === 'amber'
-        && getEffectiveMaterial(grid[c]!) === 'amber'
+        isCellAmber(a, grid[a]!)
+        && isCellAmber(b, grid[b]!)
+        && isCellAmber(c, grid[c]!)
       ) {
         continue
       }
@@ -102,7 +112,7 @@ export function detectPlayerLines(
         cell => grid[cell]?.owner === 'enemy' && EDGE_CELLS.includes(cell)
       )
       if (playerCells.length === 2 && enemyEdgeCells.length === 1) {
-        if (playerCells.every(cell => getEffectiveMaterial(grid[cell]!) === 'amber')) {
+        if (playerCells.every(cell => isCellAmber(cell, grid[cell]!))) {
           continue
         }
         lines.push({
@@ -125,9 +135,9 @@ export function detectPlayerLines(
         && grid[c]?.owner === 'player'
       ) {
         if (
-          getEffectiveMaterial(grid[a]!) === 'amber'
-          && getEffectiveMaterial(grid[b]!) === 'amber'
-          && getEffectiveMaterial(grid[c]!) === 'amber'
+          isCellAmber(a, grid[a]!)
+          && isCellAmber(b, grid[b]!)
+          && isCellAmber(c, grid[c]!)
         ) {
           continue
         }
@@ -151,9 +161,9 @@ export function detectPlayerLines(
         && grid[c]?.owner === 'player'
       ) {
         if (
-          getEffectiveMaterial(grid[a]!) === 'amber'
-          && getEffectiveMaterial(grid[b]!) === 'amber'
-          && getEffectiveMaterial(grid[c]!) === 'amber'
+          isCellAmber(a, grid[a]!)
+          && isCellAmber(b, grid[b]!)
+          && isCellAmber(c, grid[c]!)
         ) {
           continue
         }
@@ -207,14 +217,18 @@ export function previewPlacementLines(
   ) {
     return { lines: [], forkMult: 1 }
   }
-  // Amber cannot trigger a line score as the completing piece.
-  if (getEffectiveMaterial(piece) === 'amber') {
-    return { lines: [], forkMult: 1 }
-  }
+  // Amber (or mirrored Amber) cannot trigger a line score as the completing piece.
   const clonedGrid = state.grid.slice()
   clonedGrid[targetCell] = piece
+  const previewState = { ...state, grid: clonedGrid, lastPlacedCell: targetCell, lastPlacedBy: 'player' as const }
+  if (
+    getEffectiveMaterial(piece) === 'amber'
+    || getMirroredMaterialForCell(previewState, targetCell) === 'amber'
+  ) {
+    return { lines: [], forkMult: 1 }
+  }
   const lines = detectPlayerLines(
-    { ...state, grid: clonedGrid, lastPlacedCell: targetCell, lastPlacedBy: 'player' },
+    previewState,
     { skipAmberCompletionCheck: true }
   )
   const hasTrifurca = hasActiveCharm(state, 'trifurca')

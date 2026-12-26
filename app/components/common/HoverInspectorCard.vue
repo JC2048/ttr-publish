@@ -6,12 +6,14 @@ import { getItemGrowthBadges, getPieceGrowthBadges, getTileGrowthBadges, isXMult
 import { formatBeaconCategory, RARITY_LABEL, RARITY_TEXT_CLASS } from '~/composables/useItemDisplay'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
-import { getBeaconLevel, getBeaconStepsToNextLevel, getMirroredMaterialForCell } from '~/engine/effects'
+import { computeAllFocalTiles, getBeaconLevel, getBeaconStepsToNextLevel, getMirroredMaterialForCell } from '~/engine/effects'
 import { getBeaconDef, getTileDef } from '~/engine/factories'
+import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
 
 const { inspected } = useHoverInspector()
 const interaction = useBoardInteraction()
+const playbackStore = usePlaybackStore()
 const runStore = useRunStore()
 
 const selectedPieceFallback = computed<InspectedTarget | null>(() => {
@@ -30,17 +32,52 @@ const selectedPieceFallback = computed<InspectedTarget | null>(() => {
   return piece ? { kind: 'piece', piece } : null
 })
 
-const effectiveTarget = computed<InspectedTarget | null>(() =>
-  inspected.value ?? selectedPieceFallback.value
-)
+const effectiveTarget = computed<InspectedTarget | null>(() => {
+  const raw = inspected.value ?? selectedPieceFallback.value
+  const run = runStore.run
+  if (!raw || !run) return raw
+  if (raw.kind === 'cell') {
+    const combat = run.combat
+    const grid = playbackStore.displayGrid ?? combat?.grid ?? null
+    const tiles = combat?.tiles ?? run.tiles
+    const beacons = combat?.beacons ?? run.beacons
+    const locked = Boolean(
+      combat && (combat.sealedCells.includes(raw.cell) || combat.crackedCells.includes(raw.cell))
+    )
+    const focal = computeAllFocalTiles(beacons)[raw.cell] ?? null
+    return {
+      kind: 'cell',
+      cell: raw.cell,
+      piece: grid ? (grid[raw.cell] ?? null) : null,
+      tile: tiles[raw.cell] ?? null,
+      locked,
+      focal
+    }
+  }
+  if (raw.kind === 'beacon') {
+    const beacons = run.combat?.beacons ?? run.beacons
+    return {
+      kind: 'beacon',
+      lineId: raw.lineId,
+      beacon: beacons[raw.lineId] ?? null
+    }
+  }
+  return raw
+})
 
 const pieceMeta = computed(() => {
   const item = effectiveTarget.value
   if (!item) return null
   if (item.kind === 'piece') return buildPieceTooltip(item.piece)
   if (item.kind === 'cell' && item.piece) {
-    const mirrored = runStore.run?.combat
-      ? getMirroredMaterialForCell(runStore.run.combat, item.cell)
+    const combat = runStore.run?.combat
+    const mirrored = combat
+      ? getMirroredMaterialForCell(
+          playbackStore.displayGrid !== null
+            ? { ...combat, grid: playbackStore.displayGrid }
+            : combat,
+          item.cell
+        )
       : null
     return buildPieceTooltip(item.piece, mirrored)
   }

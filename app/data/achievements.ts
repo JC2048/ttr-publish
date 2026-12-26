@@ -46,15 +46,15 @@ export const ACHIEVEMENT_STAT_KEYS: readonly AchievementStatKey[] = [
 export const MYTHIC_PRESTIGE_REQUIREMENT = 4
 
 /**
- * 79 total achievements:
- * - 15 Rare Charm Unlocks
+ * 80 total achievements:
+ * - 16 Rare Charm Unlocks
  * - 19 Common Charm Unlocks
  * - 10 Uncommon Charm Unlocks
  * - 11 Beacon Unlocks
  * - 24 Prestige Achievements
  */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  // --- Rare Charm Unlocks (15) ---
+  // --- Rare Charm Unlocks (16) ---
   {
     id: 'first_blood',
     name: 'First Blood',
@@ -174,6 +174,14 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     icon: 'i-material-symbols-crisis-alert',
     category: 'unlock_charm',
     unlocksCharmId: 'double_agent'
+  },
+  {
+    id: 'seeing_double',
+    name: 'Seeing Double',
+    description: 'Hold 5+ pieces with the same Material & Engraving in Bag.',
+    icon: 'i-material-symbols-flip',
+    category: 'unlock_charm',
+    unlocksCharmId: 'corner_mirror'
   },
 
   // --- Common Charm Unlocks (19) ---
@@ -406,12 +414,12 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     unlocksCharmId: 'abyssal_kiln'
   },
   {
-    id: 'seeing_double',
-    name: 'Seeing Double',
-    description: 'Hold 5+ pieces with the same Material & Engraving in Bag.',
-    icon: 'i-material-symbols-flip',
+    id: 'dead_weight',
+    name: 'Dead Weight',
+    description: 'Score a line containing a disabled piece.',
+    icon: 'i-material-symbols-block',
     category: 'unlock_charm',
-    unlocksCharmId: 'corner_mirror'
+    unlocksCharmId: 'hecklers_mask'
   },
   {
     id: 'solar_flare',
@@ -574,7 +582,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'beyond_the_scale',
     name: 'Beyond the Scale',
-    description: 'Deal 10,000,000,000+ (1e10) damage in a single scoring session.',
+    description: 'Deal 1,000,000,000+ (1e9) damage in a single scoring session.',
     hiddenDescription: 'Shatter the numerical scale with a single scoring session.',
     icon: 'i-material-symbols-all-inclusive',
     category: 'prestige'
@@ -606,8 +614,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'going_out_in_style',
     name: 'Going Out in Style',
-    description: 'Have Paper Lantern burn up on the winning scoring session of a round.',
-    hiddenDescription: 'Let a fragile flame spend its last light on the final blow.',
+    description: 'Let Paper Lantern burn out.',
+    hiddenDescription: 'Let a fragile flame spend its last light.',
     icon: 'i-material-symbols-lightbulb',
     category: 'prestige'
   },

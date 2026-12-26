@@ -36,12 +36,22 @@ export interface ShopTuningConfig {
     big_tricks: number
     upgrade_tricks: number
   }
-  rarityWeights: {
+  itemRarityWeights: {
     common: number
     uncommon: number
     rare: number
   }
-  rareCharmPackRarityWeights: {
+  rabbitsFootItemRarityWeights: {
+    common: number
+    uncommon: number
+    rare: number
+  }
+  rareCharmPackItemRarityWeights: {
+    common: number
+    uncommon: number
+    rare: number
+  }
+  rareCharmPackRabbitsFootWeights: {
     common: number
     uncommon: number
     rare: number
@@ -88,6 +98,11 @@ export interface GameConfig {
   baseChargeCap: number
   globalEnemySlowCap: number
   actionAdvanceSurgeMult: number
+  maxActionAdvanceBank: number
+  maxActionAdvanceSurge: number
+  enemySpeedRoundStepInterval: number
+  enemySpeedRoundStepBase: number
+  enemySpeedRoundStepEndless: number
   maxExtraTurnsPerAdvance: number
   maxEnemyPiecesOnBoard: number | null
   economy: EconomyConfig
@@ -177,7 +192,12 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   maxGaugeAdvancePerScore: 300,
   baseChargeCap: 4,
   globalEnemySlowCap: 0.8,
-  actionAdvanceSurgeMult: 5,
+  actionAdvanceSurgeMult: 2,
+  maxActionAdvanceBank: 100,
+  maxActionAdvanceSurge: 300,
+  enemySpeedRoundStepInterval: 6,
+  enemySpeedRoundStepBase: 5,
+  enemySpeedRoundStepEndless: 10,
   maxExtraTurnsPerAdvance: 2,
   maxEnemyPiecesOnBoard: null,
   economy: {
@@ -188,7 +208,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     interestEnabled: true,
     interestStep: 5,
     interestCap: 5,
-    baseRerollCost: 2,
+    baseRerollCost: 4,
     rerollIncrement: 1,
     sellRatio: 0.5,
     minSellValue: 1,
@@ -196,34 +216,44 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   },
   // TODO: Provisional shop slot counts, pack prices, and rarity weights pending final balance pass.
   shop: {
-    charmBeaconSlots: 4,
+    charmBeaconSlots: 3,
     beaconOfferChance: 0.6,
-    trickSlots: 3,
+    trickSlots: 2,
     packSlotCount: 3,
     packOfferCount: 3,
     packPrices: {
-      piece: 3,
-      large_piece: 5,
-      volatile: 4,
-      large_volatile: 6,
-      tile: 3,
-      large_tile: 5,
+      piece: 4,
+      large_piece: 6,
+      volatile: 5,
+      large_volatile: 7,
+      tile: 4,
+      large_tile: 6,
       beacon: 5,
-      charm: 5,
-      rare_charm: 6,
-      general_tricks: 2,
-      big_tricks: 4,
-      upgrade_tricks: 3
+      charm: 6,
+      rare_charm: 8,
+      general_tricks: 3,
+      big_tricks: 5,
+      upgrade_tricks: 4
     },
-    rarityWeights: {
-      common: 60,
-      uncommon: 30,
-      rare: 10
+    itemRarityWeights: {
+      common: 4,
+      uncommon: 3,
+      rare: 2
     },
-    rareCharmPackRarityWeights: {
-      common: 35,
-      uncommon: 45,
-      rare: 20
+    rabbitsFootItemRarityWeights: {
+      common: 5,
+      uncommon: 4,
+      rare: 3
+    },
+    rareCharmPackItemRarityWeights: {
+      common: 2,
+      uncommon: 3,
+      rare: 4
+    },
+    rareCharmPackRabbitsFootWeights: {
+      common: 2,
+      uncommon: 3,
+      rare: 5
     }
   }
 }
@@ -263,8 +293,10 @@ export function getEffectiveConfig(
     shop: {
       ...baseConfig.shop,
       packPrices: { ...baseConfig.shop.packPrices },
-      rarityWeights: { ...baseConfig.shop.rarityWeights },
-      rareCharmPackRarityWeights: { ...baseConfig.shop.rareCharmPackRarityWeights }
+      itemRarityWeights: { ...baseConfig.shop.itemRarityWeights },
+      rabbitsFootItemRarityWeights: { ...baseConfig.shop.rabbitsFootItemRarityWeights },
+      rareCharmPackItemRarityWeights: { ...baseConfig.shop.rareCharmPackItemRarityWeights },
+      rareCharmPackRabbitsFootWeights: { ...baseConfig.shop.rareCharmPackRabbitsFootWeights }
     }
   }
 
@@ -272,9 +304,9 @@ export function getEffectiveConfig(
   const bossClearBonus = tier >= 1 ? Math.max(0, base.economy.bossClearBonus - 1) : base.economy.bossClearBonus
   const hpCurveTier: HpCurveTier = tier >= 10 ? 10 : tier >= 5 ? 5 : tier >= 2 ? 2 : 1
   const enemyBaseSpeed = tier >= 5
-    ? Math.round(base.enemyBaseSpeed * 1.2)
+    ? 65
     : tier >= 2
-      ? Math.round(base.enemyBaseSpeed * 1.1)
+      ? 60
       : base.enemyBaseSpeed
   const defaultWipeBasePlayerDmg = tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg
   const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp
@@ -320,8 +352,10 @@ export function getEffectiveConfig(
     shop: {
       ...base.shop,
       packPrices: { ...base.shop.packPrices },
-      rarityWeights: { ...base.shop.rarityWeights },
-      rareCharmPackRarityWeights: { ...base.shop.rareCharmPackRarityWeights }
+      itemRarityWeights: { ...base.shop.itemRarityWeights },
+      rabbitsFootItemRarityWeights: { ...base.shop.rabbitsFootItemRarityWeights },
+      rareCharmPackItemRarityWeights: { ...base.shop.rareCharmPackItemRarityWeights },
+      rareCharmPackRabbitsFootWeights: { ...base.shop.rareCharmPackRabbitsFootWeights }
     }
   }
 }

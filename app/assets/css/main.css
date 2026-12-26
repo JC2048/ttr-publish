@@ -35,6 +35,18 @@
   --color-np-byakuroku: #A8D8B9;
 }
 
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+body.ttr-dragging,
+body.ttr-dragging * {
+  cursor: grabbing !important;
+}
+
 html,
 body,
 #__nuxt {

@@ -117,6 +117,7 @@ const totalCount = computed(() =>
                 :sections="buildPieceTooltip(piece).sections"
                 :live-value="buildPieceTooltip(piece).liveValue"
                 :growth-badges="getPieceGrowthBadges(piece)"
+                :disabled-piece="Boolean(piece.disabledThisRound)"
                 size="md"
               />
             </div>

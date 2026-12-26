@@ -2,6 +2,7 @@ import type { GameConfig } from './config'
 import { advancePlayerGauge } from './actionGauge'
 import {
   addCoins,
+  areTilesDisabledByShroud,
   computeFocalTileForCell,
   getConnectedCopperTileCells,
   getEffectiveBeaconLevel,
@@ -13,7 +14,8 @@ import {
   hasActiveCharm,
   isChargeGainingBeacon,
   isCharmActive,
-  isPlainPiece
+  isPlainPiece,
+  spendCharge
 } from './effects'
 import {
   getBeaconDef,
@@ -129,7 +131,8 @@ export function scoreCompletedLine(opts: {
     )
 
   let lineBase = 0
-  let lineMult = config.baseLineMult ?? 2
+  const initialBaseMult = config.baseLineMult ?? 2
+  let lineMult = initialBaseMult
   let followUp = 0
   let engravingTriggersCount = 0
   let radiantLv3BeaconTriggers = 0
@@ -380,7 +383,9 @@ export function scoreCompletedLine(opts: {
   const pieceExecutions: Record<number, number> = {}
   let lineRetriggerCount = 0
   const copperConductedCells = new Set<CellIndex>()
+  const amplifyingFreeUsedCells = new Set<CellIndex>()
   const triggeredBeaconLines = new Set<LineId>()
+  const tilesDisabledByShroud = areTilesDisabledByShroud(state)
 
   const makeLineCtx = (target: StepTarget, isPrismCopy = false, actorUid?: string): ScoreLineCtx => {
     activeTarget = target
@@ -406,6 +411,7 @@ export function scoreCompletedLine(opts: {
 
   // Helper to run a Beacon trigger + notify onBeaconTriggered Charms (+ Pillar Pin with Tollbooth & Blueprint Prism)
   const triggerPillarPinForCell = (targetCell: CellIndex | undefined) => {
+    if (tilesDisabledByShroud) return
     const fallbackCell = linePieces[0]?.cell
     const pinCell = targetCell ?? fallbackCell
     if (pinCell === undefined) return
@@ -516,6 +522,13 @@ export function scoreCompletedLine(opts: {
   // 1. Per-piece pipeline in strict 0 -> 8 order.
   for (let idx = 0; idx < linePieces.length; idx++) {
     const { cell, piece } = linePieces[idx]!
+    if (piece.disabledThisRound) {
+      pieceExecutions[cell] = 0
+      const disabledLog = makeLogNode('piece', `Disabled @ Cell ${cell}`, piece.uid)
+      pushLogNode('pieces_tiles', disabledLog)
+      emitStep('Disabled', 'Disabled', 'count', 0, { targetKind: 'piece', cell })
+      continue
+    }
     const isCompletingPiece = state.lastPlacedCell === cell
     const silencerBlocksPiece = isSilencer && isPlainPiece(piece)
 
@@ -600,6 +613,8 @@ export function scoreCompletedLine(opts: {
           triggerInternalTileRetrigger: (flagKey, src) => {
             if (flagKey === 'resonant') {
               if (!allowResonant || resonantQueued) return
+              if (state.tiles[cell]?.defId === 'amplifying_tile') return
+              if (tilesDisabledByShroud) return
               resonantQueued = true
               events.push({ type: 'TRIGGER_BADGE', source: src, label: 'Resonate!', cell, tone: 'count' })
               emitStep('Resonate!', src, 'count', 1, resolvedTarget)
@@ -609,6 +624,7 @@ export function scoreCompletedLine(opts: {
       }
 
       const runTileBeneathCore = (): boolean => {
+        if (tilesDisabledByShroud) return false
         const tileItem = state.tiles[cell]
         const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
         if (!tileItem || !tileDef?.onScorePiece) return false
@@ -628,7 +644,9 @@ export function scoreCompletedLine(opts: {
         const tileLog = makeLogNode('tile', `${tileDef.name} @ Cell ${cell}`, tileItem.defId)
         activeLogGroup = 'pieces_tiles'
         activeLogNode = tileLog
-        pushLogNode('pieces_tiles', tileLog)
+        if (tileItem.defId !== 'amplifying_tile') {
+          pushLogNode('pieces_tiles', tileLog)
+        }
         amplifyingQueued = false
         tileDef.onScorePiece(makePieceCtx('tile'), tileItem)
         activeLogNode = null
@@ -639,6 +657,7 @@ export function scoreCompletedLine(opts: {
       }
 
       const runCopperConductivity = () => {
+        if (tilesDisabledByShroud) return
         const effMatForCopper = getEffectiveMaterial(piece)
         const mirroredForCopper = getMirroredMaterialForCell(state, cell)
         if (
@@ -781,83 +800,9 @@ export function scoreCompletedLine(opts: {
           activeLogNode = pieceLog
         }
 
-        // 5.5 Per-Piece Beacons (Voltaic-first): runs after Engraving & Tile/Copper/Resonant and before Material (Glass/Fiberglass ×2).
-        // onPieceScoredOnLine fires only on the piece's first execution pass (preserving V9 no-retrigger-stacking).
-        // onScorePiece (watched line) fires on every execution pass.
-        if (!silencerBlocksPiece) {
-          const pieceBeacons: Array<{
-            kind: 'onPieceScoredOnLine' | 'onScorePiece'
-            bLineId: LineId
-            bItem: OwnedItemState
-            bDef: NonNullable<ReturnType<typeof getBeaconDef>>
-            effLvl: number
-          }> = []
-          if (executionsForPiece === 1 && !silencerBlocks) {
-            for (const bLineId of LINE_ORDER) {
-              if (!STANDARD_LINES[bLineId].includes(cell)) continue
-              const bItem = state.beacons[bLineId]
-              if (!bItem) continue
-              const bDef = getBeaconDef(bItem.defId)
-              if (!bDef?.onPieceScoredOnLine) continue
-              const effLvl = getEffectiveBeaconLevel(bItem, bDef, state.crowningActiveThisSession, astrolabeBonus)
-              pieceBeacons.push({ kind: 'onPieceScoredOnLine', bLineId, bItem, bDef, effLvl })
-            }
-          }
-          if (watchedBeacon && watchedBeaconDef?.onScorePiece && line.beaconLineId) {
-            pieceBeacons.push({
-              kind: 'onScorePiece',
-              bLineId: line.beaconLineId,
-              bItem: watchedBeacon,
-              bDef: watchedBeaconDef,
-              effLvl: watchedEffLevel
-            })
-          }
-          pieceBeacons.sort((a, b) => {
-            const chargeDiff = Number(isChargeGainingBeacon(b.bItem)) - Number(isChargeGainingBeacon(a.bItem))
-            if (chargeDiff !== 0) return chargeDiff
-            return LINE_ORDER.indexOf(a.bLineId) - LINE_ORDER.indexOf(b.bLineId)
-          })
-          for (const pb of pieceBeacons) {
-            triggeredBeaconLines.add(pb.bLineId)
-            const repeats = pb.bLineId === line.beaconLineId && pb.bDef.beaconCategory === 'radiant'
-              ? 1 + extraRadiantBeaconTriggers
-              : 1
-            for (let r = 0; r < repeats; r++) {
-              if (pb.bDef.beaconCategory === 'radiant' && pb.effLvl >= 3) {
-                radiantLv3BeaconTriggers += 1
-              }
-              const logLabel = pb.kind === 'onPieceScoredOnLine'
-                ? `${pb.bDef.name} (${pb.bLineId}) @ Cell ${cell}`
-                : `${pb.bDef.name} @ Cell ${cell}`
-              const bLog = makeLogNode('beacon_piece', logLabel, pb.bItem.defId)
-              activeLogGroup = 'beacon_piece'
-              activeLogNode = bLog
-              pushLogNode('beacon_piece', bLog)
-              const bTarget: StepTarget = {
-                targetKind: 'beacon',
-                lineId: pb.bLineId,
-                popupCell: cell,
-                beaconName: pb.bDef.name
-              }
-              if (pb.kind === 'onPieceScoredOnLine') {
-                const bCtx: ScoreLineCtx = {
-                  ...makeLineCtx(bTarget),
-                  triggeredCell: cell
-                }
-                pb.bDef.onPieceScoredOnLine!(bCtx, pb.bLineId, pb.bItem, pb.effLvl, cell, piece)
-              } else {
-                const bCtx = makePieceCtx('piece', bTarget)
-                pb.bDef.onScorePiece!(bCtx, pb.bLineId, pb.bItem, pb.effLvl)
-              }
-              activeLogNode = null
-              notifyBeaconCharms(pb.bLineId, pb.bItem, pb.bDef, pb.effLvl, cell)
-            }
-          }
-          activeLogGroup = 'pieces_tiles'
-          activeLogNode = pieceLog
-        }
+        // 5.5 Per-Piece Beacons moved to Step 2a (post-piece loop).
 
-        // 6. Material (onScore) — runs after Tile, Engraving & Beacons so Glass/Fiberglass ×2 multiply all additive Mult.
+        // 6. Material (onScore) — runs after Tile & Engraving so Glass/Fiberglass ×2 multiply all additive Mult.
         const postTileCtx = getPieceCtx()
         const matDef = getPieceUpgrade(mat)
         matDef?.onScore?.(postTileCtx)
@@ -910,17 +855,70 @@ export function scoreCompletedLine(opts: {
         activeLogGroup = 'pieces_tiles'
         activeLogNode = null
 
-        // Tier 4 — Tile Pass (Amplifying Tile): rerun Piece + non-retrigger upgrades after current pass finishes.
+        // Amplifying Tile: retrigger Material & Engraving only (1 free per line; subsequent triggers on the same cell cost 1 Charge). Cannot nest retriggers.
         for (let a = 0; a < pendingAmplifyCount; a++) {
           if (executionsForPiece >= config.retriggerHardCap) break
+          if (!amplifyingFreeUsedCells.has(cell)) {
+            amplifyingFreeUsedCells.add(cell)
+          } else {
+            const spent = spendCharge(run, state, config, 1, events, 'Amplifying Tile', { duringScoring: true, cell })
+            if (spent < 1) {
+              events.push({ type: 'TRIGGER_BADGE', source: 'Amplifying Tile', label: 'Need 1 Charge', cell, tone: 'chance' })
+              break
+            }
+          }
           lineRetriggerCount += 1
+          executionsForPiece += 1
           const prevEcho = allowEchoing
           const prevRes = allowResonant
           const prevAmp = allowAmplifying
           allowEchoing = false
           allowResonant = false
           allowAmplifying = false
-          runPieceAndUpgrades(`Amplifying Tile @ Cell ${cell}`, true, { runTile: false, runCopper: false })
+
+          const ampLog = makeLogNode('retrigger', `Amplifying Tile @ Cell ${cell}`, 'amplifying_tile')
+          activeLogGroup = 'pieces_tiles'
+          activeLogNode = ampLog
+
+          const ampCtx: ScorePieceCtx = {
+            ...makePieceCtx('piece', { targetKind: 'piece', cell }),
+            triggerInternalPieceRetrigger: () => {},
+            triggerInternalTileRetrigger: () => {}
+          }
+          // Engraving only (respecting Eraser)
+          if (piece.engraving && eraserCell !== cell) {
+            const engDef = getPieceUpgrade(piece.engraving)
+            const engRuns = computeEngRuns()
+            for (let er = 0; er < engRuns; er++) {
+              engDef?.onScore?.(ampCtx)
+              engravingTriggersCount += 1
+            }
+          }
+          // Material + mirrored Material
+          const ampMatDef = getPieceUpgrade(mat)
+          ampMatDef?.onScore?.(ampCtx)
+          if (mirroredMat && mirroredMat !== 'jade') {
+            const mirrorMatDef = getPieceUpgrade(mirroredMat)
+            if (mirrorMatDef?.onScore) {
+              events.push({
+                type: 'TRIGGER_BADGE',
+                source: 'Mirror Tile',
+                label: `Mirrored ${mirrorMatDef.name}`,
+                cell,
+                tone: 'count'
+              })
+              mirrorMatDef.onScore(ampCtx)
+            }
+          }
+          activeLogNode = null
+          if (
+            ampLog.deltaBase
+            || ampLog.deltaMult
+            || (ampLog.mulMult !== undefined && ampLog.mulMult !== 1)
+          ) {
+            pushLogNode('pieces_tiles', ampLog)
+          }
+
           allowEchoing = prevEcho
           allowResonant = prevRes
           allowAmplifying = prevAmp
@@ -946,7 +944,7 @@ export function scoreCompletedLine(opts: {
           echoAvailable.push('engraving')
         }
         const echoTile = state.tiles[cell]
-        if (echoTile && getTileDef(echoTile.defId)?.onScorePiece) echoAvailable.push('tile')
+        if (!tilesDisabledByShroud && echoTile && getTileDef(echoTile.defId)?.onScorePiece) echoAvailable.push('tile')
 
         if (echoAvailable.length > 0) {
           for (let ec = 0; ec < echoChamberCount; ec++) {
@@ -1010,18 +1008,76 @@ export function scoreCompletedLine(opts: {
         }
       }
 
-      // Tier 2 — Volatile Pass (Echoing)
+      // Tier 2 — Volatile Pass (Echoing): full piece excluding Tile, Beacons, and nested retriggers.
       if (echoingQueued && executionsForPiece < config.retriggerHardCap) {
         echoingQueued = false
         lineRetriggerCount += 1
         allowEchoing = false
-        allowResonant = true
-        allowAmplifying = true
-        runPieceAndUpgrades(`Echoing @ Cell ${cell}`, true, { runTile: true, runCopper: false })
+        allowResonant = false
+        allowAmplifying = false
+        runPieceAndUpgrades(`Echoing @ Cell ${cell}`, true, { runTile: false, runCopper: false })
       }
     }
 
     pieceExecutions[cell] = executionsForPiece
+  }
+
+  // 2a. Post-Piece Per-Piece Beacons (onPieceScoredOnLine) — Voltaic first, then LINE_ORDER.
+  // Skips disabled pieces, Silencer-blocked Plain pieces, and Trojan lines.
+  if (!line.isTrojan && !silencerBlocks) {
+    for (const { cell, piece } of linePieces) {
+      if (piece.disabledThisRound) continue
+      const silencerBlocksPiece = isSilencer && isPlainPiece(piece)
+      if (silencerBlocksPiece) continue
+      const pieceBeacons: Array<{
+        bLineId: LineId
+        bItem: OwnedItemState
+        bDef: NonNullable<ReturnType<typeof getBeaconDef>>
+        effLvl: number
+      }> = []
+      for (const bLineId of LINE_ORDER) {
+        if (!STANDARD_LINES[bLineId].includes(cell)) continue
+        const bItem = state.beacons[bLineId]
+        if (!bItem) continue
+        const bDef = getBeaconDef(bItem.defId)
+        if (!bDef?.onPieceScoredOnLine) continue
+        const effLvl = getEffectiveBeaconLevel(bItem, bDef, state.crowningActiveThisSession, astrolabeBonus)
+        pieceBeacons.push({ bLineId, bItem, bDef, effLvl })
+      }
+      pieceBeacons.sort((a, b) => {
+        const chargeDiff = Number(isChargeGainingBeacon(b.bItem)) - Number(isChargeGainingBeacon(a.bItem))
+        if (chargeDiff !== 0) return chargeDiff
+        return LINE_ORDER.indexOf(a.bLineId) - LINE_ORDER.indexOf(b.bLineId)
+      })
+      for (const pb of pieceBeacons) {
+        triggeredBeaconLines.add(pb.bLineId)
+        const repeats = pb.bLineId === line.beaconLineId && pb.bDef.beaconCategory === 'radiant'
+          ? 1 + extraRadiantBeaconTriggers
+          : 1
+        for (let r = 0; r < repeats; r++) {
+          if (pb.bDef.beaconCategory === 'radiant' && pb.effLvl >= 3) {
+            radiantLv3BeaconTriggers += 1
+          }
+          const bLog = makeLogNode('beacon_piece', `${pb.bDef.name} (${pb.bLineId}) @ Cell ${cell}`, pb.bItem.defId)
+          activeLogGroup = 'beacon_piece'
+          activeLogNode = bLog
+          pushLogNode('beacon_piece', bLog)
+          const bTarget: StepTarget = {
+            targetKind: 'beacon',
+            lineId: pb.bLineId,
+            popupCell: cell,
+            beaconName: pb.bDef.name
+          }
+          const bCtx: ScoreLineCtx = {
+            ...makeLineCtx(bTarget),
+            triggeredCell: cell
+          }
+          pb.bDef.onPieceScoredOnLine!(bCtx, pb.bLineId, pb.bItem, pb.effLvl, cell, piece)
+          activeLogNode = null
+          notifyBeaconCharms(pb.bLineId, pb.bItem, pb.bDef, pb.effLvl, cell)
+        }
+      }
+    }
   }
 
   const triggerBeacon = (bLineId: LineId, bItem: OwnedItemState, repeats = 1) => {
@@ -1103,7 +1159,7 @@ export function scoreCompletedLine(opts: {
           run
         })
       } else if (focal.category === 'fortune') {
-        const coins = ([1, 3, 6][focal.level - 1]) ?? 1
+        const coins = ([1, 2, 2][focal.level - 1]) ?? 1
         focalLog.sideEffects = focalLog.sideEffects ?? []
         focalLog.sideEffects.push(`+$${coins}`)
         addCoins(state, coins, events, `Fortune Focal Lv${focal.level}`)
@@ -1297,16 +1353,27 @@ export function scoreCompletedLine(opts: {
       ? `Line ${line.beaconLineId}`
       : (line.isTorus ? 'Torus Line' : line.isRefracted ? 'Refracted Line' : `Line ${line.id}`))
 
+  const lineChildren: ScoreLogNode[] = [
+    {
+      id: nextLogId('base-mult'),
+      category: 'group',
+      label: 'Base Mult',
+      snapshotMult: initialBaseMult
+    },
+    ...groupNodes
+  ]
+
   const logNode: ScoreLogNode = {
     id: nextLogId('line'),
     category: 'line',
     label: lineLabel,
     snapshotBase: finalBase,
     snapshotMult: finalMult,
+    ...(forkMult !== 1 ? { snapshotForkMult: forkMult } : {}),
     ...(followUp !== 0 ? { followUp } : {}),
     totalDamage,
     defaultExpanded: true,
-    children: groupNodes
+    children: lineChildren
   }
 
   state.retriggersThisSession = (state.retriggersThisSession ?? 0) + lineRetriggerCount
@@ -1344,7 +1411,8 @@ export function scoreCompletedLine(opts: {
     finishingMaterial,
     handMaterials: nonEmptyHand.map(h => getEffectiveMaterial(h) ?? null),
     nonEmptyHandCount: nonEmptyHand.length,
-    radiantLv3BeaconTriggers
+    radiantLv3BeaconTriggers,
+    hasDisabledPiece: linePieces.some(lp => Boolean(lp.piece.disabledThisRound))
   }
   if (!state.lineSnapshotsThisAction) state.lineSnapshotsThisAction = []
   state.lineSnapshotsThisAction.push(snapshot)

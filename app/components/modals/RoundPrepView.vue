@@ -48,7 +48,14 @@ const bossDef = computed(() => getBossRuleDef(runStore.run?.bossSchedule[round.v
         <span class="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-emerald-400">
           ♥ {{ runStore.run?.playerHp ?? 0 }} / {{ runStore.run?.playerMaxHp ?? 10 }}
         </span>
-        <UButton size="xs" color="neutral" variant="soft" icon="i-material-symbols-inventory-2" @click="emit('openBag')">
+        <UButton
+          size="xs"
+          :color="(runStore.run?.permanentBag.length ?? 0) <= 8 ? 'error' : 'neutral'"
+          :variant="(runStore.run?.permanentBag.length ?? 0) <= 8 ? 'outline' : 'soft'"
+          icon="i-material-symbols-inventory-2"
+          :class="(runStore.run?.permanentBag.length ?? 0) <= 8 ? 'border-rose-500/80 text-amber-400 ring-1 ring-amber-500/40' : ''"
+          @click="emit('openBag')"
+        >
           {{ runStore.run?.permanentBag.length ?? 0 }}
         </UButton>
         <UButton size="xs" color="neutral" variant="soft" icon="i-material-symbols-info" @click="emit('openRunInfo')">

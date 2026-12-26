@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import '~/data'
+import { advancePlayerGauge } from '~/engine/actionGauge'
 import {
   discardAllHand as engineDiscardAllHand,
   finishCombatDefeat,
@@ -844,6 +845,27 @@ export const useRunStore = defineStore('run', () => {
     return { ok: true, message: `Queued +${n} extra turn${n > 1 ? 's' : ''} (total: ${combat.queuedPlayerTurns})` }
   }
 
+  function devAdvancePlayerGauge(amount: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.round(amount)
+    if (!Number.isFinite(val) || val <= 0) return { ok: false, message: 'Amount must be greater than 0' }
+    const events: GameEvent[] = []
+    const applied = advancePlayerGauge(combat, val, effectiveConfig.value, events, 'Dev cheat', {
+      run: check.run
+    })
+    playbackStore.displayPlayerGauge = combat.playerGauge
+    playbackStore.playerGaugePunchSeq += 1
+    const surge = Math.round(combat.playerSpeedSurgeRemaining ?? 0)
+    const surgeSuffix = surge > 0 ? ` · Surge: ${surge}%` : ''
+    return {
+      ok: true,
+      message: `Action advancing +${applied}% (Gauge: ${Math.round(combat.playerGauge)}%${surgeSuffix})`
+    }
+  }
+
   function devSetPlayerBaseSpeed(speed: number): DevActionResult {
     const check = requireDevRun()
     if (!check.ok) return check
@@ -1541,6 +1563,7 @@ export const useRunStore = defineStore('run', () => {
     shopNextRound,
     continueEndless,
     devInsertExtraTurn,
+    devAdvancePlayerGauge,
     devSetPlayerBaseSpeed,
     devSetEnemyBaseSpeed,
     devDealDamageToBoss,

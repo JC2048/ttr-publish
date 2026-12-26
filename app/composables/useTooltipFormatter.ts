@@ -67,12 +67,13 @@ export function resolveChanceDisplay(
   const baseProb = Math.min(1, Math.max(0, baseNum / den))
   const singleProb = Math.min(1, Math.max(0, effNum / den))
   const finalProb = (!isHazard && ctx.hasGuidingStar) ? (1 - Math.pow(1 - singleProb, 2)) : singleProb
-  const modified = Math.abs(finalProb - baseProb) > 1e-6
+  const modified = effNum !== baseNum || Math.abs(finalProb - baseProb) > 1e-6
 
-  const cappedNum = Math.min(den, Math.max(0, effNum))
-  const label = (!isHazard && ctx.hasGuidingStar && effNum < den && modified)
-    ? `${cappedNum} / ${den}★`
-    : `${modified ? cappedNum : baseNum} / ${den}`
+  // Display scales independently from clamped probability (no simplification, no den/den cap).
+  const displayedNum = effNum
+  const label = (!isHazard && ctx.hasGuidingStar && effNum < den && Math.abs(finalProb - singleProb) > 1e-6)
+    ? `${displayedNum} / ${den}★`
+    : `${displayedNum} / ${den}`
   return { text: label, modified }
 }
 

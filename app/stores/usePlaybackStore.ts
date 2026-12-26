@@ -137,6 +137,10 @@ export const usePlaybackStore = defineStore('playback', () => {
   let scoreStepCounter = 0
   let currentTimeline: ReturnType<typeof createTimeline> | null = null
   let currentResolve: (() => void) | null = null
+  let isSkipping = false
+  let playbackRunId = 0
+  let pendingEventsForSkip: GameEvent[] = []
+  let nextEventIdxForSkip = 0
   let activePieceLookup: Record<string, PieceInstance> = {}
   let activeCharmNames: Record<string, number> = {}
   let activeBeaconNames: Record<string, LineId> = {}
@@ -230,7 +234,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     if (ev.type === 'SCORE_STEP') {
       return {
         kind: ev.targetKind,
-        cell: ev.cell,
+        cell: ev.cell ?? (ev.targetKind === 'beacon' ? ev.popupCell : undefined),
         lineId: ev.lineId,
         charmIndex: ev.charmIndex
       }
@@ -241,6 +245,9 @@ export const usePlaybackStore = defineStore('playback', () => {
 
     // Explicit cell on event
     if ('cell' in ev && typeof ev.cell === 'number') {
+      if (cleanSrc && activeBeaconNames[cleanSrc] !== undefined) {
+        return { kind: 'beacon', lineId: activeBeaconNames[cleanSrc], cell: ev.cell as CellIndex }
+      }
       if (cleanSrc.includes('Tile')) {
         return { kind: 'tile', cell: ev.cell as CellIndex }
       }
@@ -347,20 +354,53 @@ export const usePlaybackStore = defineStore('playback', () => {
   }
 
   function skipCurrentPlayback() {
-    // Detach currentTimeline BEFORE calling .complete() to prevent re-entrant recursion.
+    playbackRunId += 1
+    isSkipping = true
     const tl = currentTimeline
     currentTimeline = null
     if (tl) {
       try {
-        tl.complete()
+        tl.pause()
+        ;(tl as { cancel?: () => void }).cancel?.()
       } catch {
-        // Always finish teardown even if an animation callback fails.
+        // Always finish teardown even if timeline cancellation fails.
       }
     }
-    resetDisplaysToLive()
-    isPlaying.value = false
+    // Silently commit non-popup, non-SFX summary events so score log and HUD stay accurate.
+    const remaining = pendingEventsForSkip.slice(nextEventIdxForSkip)
+    pendingEventsForSkip = []
+    nextEventIdxForSkip = 0
+    for (const ev of remaining) {
+      if (ev.type === 'COMBAT_STARTED') {
+        displayedEnemyHp.value = ev.enemyMaxHp
+      } else if (ev.type === 'SCORE_LOG_COMMITTED') {
+        scoreLogSessions.value.unshift(ev.sessionNode)
+        if (scoreLogSessions.value.length > 3) {
+          scoreLogSessions.value.pop()
+        }
+      } else if (ev.type === 'LINE_SCORED') {
+        lastLineSummary.value = {
+          lineLabel: ev.line.beaconLineId ?? ev.line.id,
+          lineCount: ev.lineCount,
+          base: ev.base,
+          mult: ev.mult,
+          forkMult: ev.forkMult,
+          globalMult: ev.globalMult,
+          followUp: ev.followUp,
+          totalDamage: ev.totalDamage,
+          cells: [...ev.line.cells]
+        }
+      }
+    }
+    floatingPopups.value = []
+    exitingPieces.value = []
     highlightedCells.value = []
     activePopTarget.value = null
+    tally.value.visible = false
+    resetDisplaysToLive()
+    isPlaying.value = false
+    allowEarlyInput.value = false
+    isSkipping = false
     const done = currentResolve
     currentResolve = null
     done?.()
@@ -511,7 +551,7 @@ export const usePlaybackStore = defineStore('playback', () => {
           ? { kind: 'line', lineId: ev.lineId }
           : {
               kind: ev.targetKind,
-              cell: ev.cell,
+              cell: ev.cell ?? (ev.targetKind === 'beacon' ? ev.popupCell : undefined),
               lineId: ev.lineId,
               charmIndex: ev.charmIndex
             }
@@ -816,6 +856,10 @@ export const usePlaybackStore = defineStore('playback', () => {
       skipCurrentPlayback()
     }
 
+    const runId = ++playbackRunId
+    pendingEventsForSkip = [...events]
+    nextEventIdxForSkip = 0
+    isSkipping = false
     isPlaying.value = true
     allowEarlyInput.value = Boolean(opts?.allowEarlyInput)
 
@@ -857,7 +901,10 @@ export const usePlaybackStore = defineStore('playback', () => {
     return new Promise<void>(resolve => {
       currentResolve = resolve
       const finish = () => {
+        if (isSkipping || runId !== playbackRunId) return
         currentTimeline = null
+        pendingEventsForSkip = []
+        nextEventIdxForSkip = 0
         resetDisplaysToLive()
         isPlaying.value = false
         allowEarlyInput.value = false
@@ -879,7 +926,8 @@ export const usePlaybackStore = defineStore('playback', () => {
       const scaleStep = (baseMs: number, useScoring: boolean) =>
         Math.round(baseMs / (useScoring ? getScoringRate() : getAnimationRate()))
 
-      for (const ev of events) {
+      for (let evIdx = 0; evIdx < events.length; evIdx++) {
+        const ev = events[evIdx]!
         const isTriggerBadgeDuplicate =
           ev.type === 'TRIGGER_BADGE'
           && !ev.label.startsWith('Grew ')
@@ -913,6 +961,7 @@ export const usePlaybackStore = defineStore('playback', () => {
           const tone = 'tone' in ev ? ev.tone : (ev.type === 'COINS_CHANGED' ? 'coins' : ev.type === 'PLAYER_HEALED' ? 'hp' : 'count')
           const label = 'label' in ev ? ev.label : ''
           tl.call(() => {
+            if (isSkipping || runId !== playbackRunId) return
             try {
               inScoringVisualContext = stepUsesScoring
               activeEventSpeedRate.value = stepRate
@@ -926,7 +975,10 @@ export const usePlaybackStore = defineStore('playback', () => {
         }
 
         // Beat 2: Corresponding Change Occurs
+        const capturedIdx = evIdx
         tl.call(() => {
+          if (isSkipping || runId !== playbackRunId) return
+          nextEventIdxForSkip = Math.max(nextEventIdxForSkip, capturedIdx + 1)
           try {
             inScoringVisualContext = stepUsesScoring
             activeEventSpeedRate.value = stepRate

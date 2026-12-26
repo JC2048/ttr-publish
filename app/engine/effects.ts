@@ -122,18 +122,29 @@ export function getMaterialMatches(piece: PieceInstance, targets: readonly Mater
   return false
 }
 
+export function areTilesDisabledByShroud(state: Pick<CombatState, 'bossRule' | 'minorBossDisabledByMask' | 'shroudClearedThisFight'>): boolean {
+  const effectiveBoss = getEffectiveBossRuleId(state as CombatState)
+  if (!effectiveBoss) return false
+  const def = getBossRuleDef(effectiveBoss)
+  return Boolean(def?.disablesTilesUntilWipe && !state.shroudClearedThisFight)
+}
+
 export function getMirroredMaterialForCell(
-  state: Pick<CombatState, 'grid' | 'tiles'>,
+  state: Pick<CombatState, 'grid' | 'tiles'> & Partial<Pick<CombatState, 'bossRule' | 'minorBossDisabledByMask' | 'shroudClearedThisFight'>>,
   cell: CellIndex
 ): MaterialId | null {
   if (cell === 4) return null
+  if (state.bossRule !== undefined && areTilesDisabledByShroud(state as Pick<CombatState, 'bossRule' | 'minorBossDisabledByMask' | 'shroudClearedThisFight'>)) {
+    return null
+  }
   if (state.tiles[cell]?.defId !== 'mirror_tile') return null
   const occupant = state.grid[cell]
-  if (!occupant || occupant.owner !== 'player') return null
+  if (!occupant || occupant.owner !== 'player' || occupant.disabledThisRound) return null
   const center = state.grid[4]
-  if (!center || center.owner !== 'player') return null
+  if (!center || center.owner !== 'player' || center.disabledThisRound) return null
   const rawMat = getEffectiveMaterial(center)
   if (!rawMat) return null
+  if (getEffectiveMaterial(occupant) === rawMat) return null
   return rawMat
 }
 
@@ -327,6 +338,10 @@ export function getBaseChargeCap(state: CombatState, config: GameConfig): number
     const bonus = getCharmDef(c.defId)?.chargeCapBonus
     if (bonus) cap += bonus
   }
+  const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
+  if (bossDef?.halvesMaxChargeAndShocksOnFull) {
+    return Math.max(1, Math.floor(cap / 2))
+  }
   return Math.max(1, cap)
 }
 
@@ -398,6 +413,7 @@ export function gainCharge(
       for (let i = 0; i < state.tiles.length; i++) {
         const tile = state.tiles[i]
         if (!tile) continue
+        if (areTilesDisabledByShroud(state)) continue
         getTileDef(tile.defId)?.onFullChargeReached?.({
           state,
           config,
@@ -405,6 +421,52 @@ export function gainCharge(
           item: tile,
           cell: i as CellIndex
         })
+      }
+      const effectiveBoss = getEffectiveBossRuleId(state)
+      const bossDef = getBossRuleDef(effectiveBoss)
+      if (bossDef?.halvesMaxChargeAndShocksOnFull) {
+        state.charge = 0
+        events.push({
+          type: 'CHARGE_CHANGED',
+          delta: -baseCap,
+          total: 0,
+          baseCap,
+          maxCap,
+          source: bossDef.name,
+          cell: opts.cell
+        })
+        events.push({
+          type: 'BOSS_EVENT',
+          bossRule: bossDef.id,
+          message: 'Charge discharged! (-1 HP)',
+          cell: opts.cell
+        })
+        if (state.aegisStacks > 0 && !getDevCheats().lockPlayerHp) {
+          state.aegisStacks -= 1
+          const finalDmg = Math.min(config.aegisCap, Math.max(0, 1 - config.aegisAbsorb))
+          const blocked = Math.max(0, 1 - finalDmg)
+          if (blocked > 0) state.damageBlockedThisCombat = (state.damageBlockedThisCombat ?? 0) + blocked
+          if (finalDmg > 0) {
+            state.playerHp = Math.max(0, state.playerHp - finalDmg)
+            if (opts.run) opts.run.tookHpDamageThisRun = true
+          }
+          events.push({
+            type: 'PLAYER_DAMAGED',
+            amount: finalDmg,
+            remainingHp: state.playerHp,
+            source: `${bossDef.name} (Aegis)`,
+            blockedByAegis: true
+          })
+        } else if (!getDevCheats().lockPlayerHp) {
+          state.playerHp = Math.max(0, state.playerHp - 1)
+          if (opts.run) opts.run.tookHpDamageThisRun = true
+          events.push({
+            type: 'PLAYER_DAMAGED',
+            amount: 1,
+            remainingHp: state.playerHp,
+            source: bossDef.name
+          })
+        }
       }
     }
   }
@@ -598,6 +660,7 @@ export function createPieceInstance(opts: {
   baseValue?: number
   isAnchor?: boolean
   isVolatile?: boolean
+  disabledThisRound?: boolean
   material?: MaterialId
   engraving?: EngravingId
   volatileTrait?: VolatileId
@@ -610,6 +673,7 @@ export function createPieceInstance(opts: {
     bonusMult: 0,
     ...(opts.isAnchor ? { isAnchor: true } : {}),
     ...(opts.isVolatile ? { isVolatile: true } : {}),
+    ...(opts.disabledThisRound ? { disabledThisRound: true } : {}),
     ...(opts.material ? { material: opts.material } : {}),
     ...(opts.engraving ? { engraving: opts.engraving } : {}),
     ...(opts.volatileTrait ? { volatileTrait: opts.volatileTrait } : {}),
@@ -639,15 +703,18 @@ export function createStarterBag(run: RunState, config: GameConfig, setDef?: Set
 }
 
 export function getEffectiveMaterial(piece: PieceInstance): MaterialId | undefined {
+  if (piece.disabledThisRound) return undefined
   return piece.tempMaterial ?? piece.material
 }
 
 export function isPlainPiece(piece: PieceInstance): boolean {
+  if (piece.disabledThisRound) return false
   return !piece.isAnchor && !getEffectiveMaterial(piece) && !piece.engraving && !piece.volatileTrait
 }
 
 export function isCharmActive(state: CombatState, charmUid: string): boolean {
   if (state.lockedCharmUids.includes(charmUid)) return false
+  if (state.titheDisabledCharmUid === charmUid) return false
   const charm = state.charms.find(c => c.uid === charmUid)
   if (!charm) return false
   if (typeof charm.brittleRoundsLeft === 'number' && charm.brittleRoundsLeft <= 0) return false
@@ -656,7 +723,7 @@ export function isCharmActive(state: CombatState, charmUid: string): boolean {
 
 export function getEffectiveBossRuleId(state: CombatState): string | null {
   if (!state.bossRule) return null
-  if (hasActiveCharm(state, 'hecklers_mask')) {
+  if (state.minorBossDisabledByMask) {
     const def = getBossRuleDef(state.bossRule)
     if (def?.bossClass === 'minor') return null
   }
@@ -899,8 +966,9 @@ export function getGuidingStarRollsForCell(
 
 export function calculateWipePreview(state: CombatState, config: GameConfig): WipePreview {
   const nextWipeNumber = state.wipeCountThisFight + 1
+  const effectiveBoss = getEffectiveBossRuleId(state)
   const bossPct = state.wipeBossPctOverride ?? config.defaultBossWipePct
-  const rawBossDmg = state.bossRule === 'auditor' || state.bossRule === 'chronophage'
+  const rawBossDmg = effectiveBoss === 'auditor' || effectiveBoss === 'chronophage'
     ? 0
     : Math.floor(state.enemyMaxHp * bossPct)
 

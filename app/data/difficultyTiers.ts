@@ -15,7 +15,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Base",
     name: "Coin Palm",
     description:
-      "Baseline difficulty. Boss every 4 rounds. Aegis block damage completely.",
+      "Baseline difficulty. Boss every 4 rounds. Aegis blocks damage completely.",
     visual: {
       icon: "i-material-symbols-stars",
       bgClass: "bg-slate-800",

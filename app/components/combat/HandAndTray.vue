@@ -9,7 +9,7 @@ import {
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { buildPieceTooltip, buildTrickTooltip } from '~/composables/usePieceTooltip'
-import { getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
+import { countPermanentBagPieces, getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
 import { getTrickDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
@@ -71,6 +71,10 @@ const bagCount = computed(() => {
   if (c) return c.drawPile.length + c.discardPile.length
   return runStore.run?.permanentBag.length ?? 0
 })
+const permanentBagSize = computed(() =>
+  runStore.run ? countPermanentBagPieces(runStore.run) : 0
+)
+const isLowBag = computed(() => permanentBagSize.value <= 8)
 
 const volatileAreaStyle = computed(() => {
   const slots = Math.max(1, volatileTray.value.length)
@@ -595,6 +599,7 @@ onBeforeUnmount(() => {
                 :live-value="pieceMeta(piece).liveValue"
                 :growth-badges="getPieceGrowthBadges(piece)"
                 :volatile="true"
+                :disabled-piece="Boolean(piece.disabledThisRound)"
                 :selected="!isDraggingAny && interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid"
                 :suppress-floating-tooltip="true"
                 size="md"
@@ -628,10 +633,12 @@ onBeforeUnmount(() => {
         <UButton
           data-bag-button
           size="xs"
-          color="neutral"
-          variant="soft"
+          :color="isLowBag ? 'error' : 'neutral'"
+          :variant="isLowBag ? 'outline' : 'soft'"
           icon="i-material-symbols-inventory-2"
           class="justify-center font-bold cursor-pointer"
+          :class="isLowBag ? 'border-rose-500/80 text-amber-400 ring-1 ring-amber-500/40' : ''"
+          :title="isLowBag ? `Low bag warning: ${permanentBagSize} permanent pieces remaining` : undefined"
           @click="emit('openBag')"
         >
           Bag (<span data-bag-count>{{ bagCount }}</span>)
@@ -674,6 +681,7 @@ onBeforeUnmount(() => {
               :sections="pieceMeta(piece).sections"
               :live-value="pieceMeta(piece).liveValue"
               :growth-badges="getPieceGrowthBadges(piece)"
+              :disabled-piece="Boolean(piece.disabledThisRound)"
               :selected="!isDraggingAny && interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
               :suppress-floating-tooltip="true"
               size="lg"

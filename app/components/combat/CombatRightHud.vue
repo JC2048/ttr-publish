@@ -17,6 +17,7 @@ const hoverInspector = useHoverInspector()
 const rootRef = ref<HTMLElement | null>(null)
 const hpBoxRef = ref<HTMLElement | null>(null)
 const playerBarRef = ref<HTMLElement | null>(null)
+const playerOverflowBarRef = ref<HTMLElement | null>(null)
 const enemyBarRef = ref<HTMLElement | null>(null)
 const firstBadgeRef = ref<HTMLElement | null>(null)
 const scoreReceiptOpen = ref(false)
@@ -29,6 +30,9 @@ const hpPercent = computed(() => Math.max(0, Math.min(100, (displayedPlayerHp.va
 const displayedAegis = computed(() => Math.min(2, playbackStore.displayAegis ?? combat.value?.aegisStacks ?? 0))
 
 const playerGauge = computed(() => Math.round(playbackStore.displayPlayerGauge ?? combat.value?.playerGauge ?? 0))
+const playerOverflowGauge = computed(() => Math.min(100, Math.max(0, playerGauge.value - 100)))
+const playerSurgeRemaining = computed(() => Math.round(combat.value?.playerSpeedSurgeRemaining ?? 0))
+const isPlayerSurging = computed(() => playerSurgeRemaining.value > 0)
 const enemyGauge = computed(() => Math.round(playbackStore.displayEnemyGauge ?? combat.value?.enemyGauge ?? 0))
 const speeds = computed(() =>
   combat.value ? getEffectiveSpeeds(combat.value, runStore.effectiveConfig.globalEnemySlowCap) : { playerSpeed: 100, enemySpeed: 50, enemySlowPct: 0 }
@@ -81,10 +85,10 @@ const playerStatuses = computed<StatusBadge[]>(() => {
     list.push({
       id: 'surge',
       icon: 'i-material-symbols-fast-forward',
-      colorClass: 'text-sky-300',
-      bgClass: 'bg-sky-950/80 border-sky-400/60',
-      title: '5× Speed Surge',
-      description: `Player ticks at {count:5×} speed for {count:${Math.round(c.playerSpeedSurgeRemaining)}%} remaining gauge distance.`
+      colorClass: 'text-purple-300',
+      bgClass: 'bg-purple-950/80 border-purple-400/60',
+      title: '2× Speed Surge',
+      description: `Surging (2× Speed) · {count:${Math.round(c.playerSpeedSurgeRemaining)}%} remaining.`
     })
   }
   return list
@@ -166,11 +170,35 @@ function inspectWipe() {
   )
 }
 
+function inspectPlayerSpeed() {
+  if (isPlayerSurging.value) {
+    hoverInspector.inspectInfo(
+      'Player Speed (Surging)',
+      `Surging (2× Speed) · ${playerSurgeRemaining.value}% remaining`,
+      'Action Speed'
+    )
+  } else {
+    hoverInspector.inspectInfo(
+      'Player Speed',
+      `Current effective Speed: {count:${speeds.value.playerSpeed}}.`,
+      'Action Speed'
+    )
+  }
+}
+
 function animateBars() {
   const rate = playbackStore.activeEventSpeedRate
   if (playerBarRef.value) {
     animate(playerBarRef.value, {
       width: `${Math.min(100, Math.max(0, playerGauge.value))}%`,
+      ease: 'outQuart',
+      duration: 240,
+      playbackRate: rate
+    })
+  }
+  if (playerOverflowBarRef.value) {
+    animate(playerOverflowBarRef.value, {
+      width: `${playerOverflowGauge.value}%`,
       ease: 'outQuart',
       duration: 240,
       playbackRate: rate
@@ -306,17 +334,28 @@ onBeforeUnmount(() => {
     <!-- Player Action Container (2 rows: speed/bar/% + status icons) -->
     <div class="rounded-xl border border-sky-500/30 bg-slate-900/80 px-3 py-2 flex flex-col gap-1.5">
       <div class="flex items-center gap-2">
-        <span class="shrink-0 flex items-center gap-0.5 text-[10px] font-bold text-sky-300 tabular-nums w-10">
-          {{ speeds.playerSpeed }}<UIcon name="i-material-symbols-sprint" class="text-xs text-sky-400" />
+        <span
+          class="shrink-0 flex items-center gap-0.5 text-[10px] font-bold tabular-nums min-w-10 transition-colors cursor-help"
+          :class="isPlayerSurging ? 'text-purple-300 animate-pulse' : 'text-sky-300'"
+          :title="isPlayerSurging ? `Surging (2× Speed) · ${playerSurgeRemaining}% remaining` : undefined"
+          @pointerenter="inspectPlayerSpeed"
+          @pointerleave="hoverInspector.clearInspected()"
+        >
+          {{ speeds.playerSpeed }}<UIcon name="i-material-symbols-sprint" class="text-xs" :class="isPlayerSurging ? 'text-purple-300' : 'text-sky-400'" />
         </span>
-        <div class="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+        <div class="relative flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
           <div
             ref="playerBarRef"
             class="h-full rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)]"
             style="width: 0%"
           />
+          <div
+            ref="playerOverflowBarRef"
+            class="pointer-events-none absolute inset-y-0 left-0 h-full rounded-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.85)]"
+            style="width: 0%"
+          />
         </div>
-        <span class="w-8 text-right text-[10px] font-bold text-sky-300 tabular-nums">{{ playerGauge }}%</span>
+        <span class="min-w-8 text-right text-[10px] font-bold tabular-nums" :class="playerGauge > 100 ? 'text-purple-300' : 'text-sky-300'">{{ playerGauge }}%</span>
       </div>
       <div class="flex items-center gap-1 min-h-[18px]">
         <span class="text-[9px] font-bold uppercase tracking-wider text-sky-400/70 mr-1">You</span>
@@ -393,7 +432,6 @@ onBeforeUnmount(() => {
           variant="outline"
           block
           icon="i-material-symbols-receipt-long"
-          class="ttr-bloom-btn ttr-bloom-neutral"
         >
           Scoring Log
         </UButton>

@@ -1,12 +1,13 @@
 import { getEffectiveSpeeds } from '~/engine/actionGauge'
 import type { GameConfig } from '~/engine/config'
 import {
+  countPermanentBagPieces,
   countPermanentMaterial,
+  getEffectiveBeaconLevel,
   getEffectiveMaterial,
-  getEffectivePermanentBagSize,
   getMaterialMatches,
   getSellValueForCharm,
-  getVolatileTrayCap,
+  hasActiveCharm,
   isCharmActive,
   isPlainPiece
 } from '~/engine/effects'
@@ -53,8 +54,12 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'stopwatch_chain':
       return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
-    case 'trident_crest':
-      return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'multBonus'))} Mult})`
+    case 'trident_crest': {
+      const lineId = typeof charm.runtime.targetLineId === 'string'
+        ? charm.runtime.targetLineId
+        : (combat?.tridentCrestLineId ?? 'None')
+      return `(Line: ${lineId} · {mult:×${formatScoreNumber(1 + numRuntime(charm, 'multBonus'))} Mult})`
+    }
     case 'shatter_jar':
       return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
     case 'etchers_loupe': {
@@ -80,8 +85,21 @@ export function getCharmDynamicValueSuffix(
       const cat = typeof charm.runtime.targetCategory === 'string' ? charm.runtime.targetCategory : 'radiant'
       return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult} · Target: ${cat})`
     }
-    case 'scarlet_core':
-      return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
+    case 'scarlet_core': {
+      const astrolabeBonus = combat && hasActiveCharm(combat, 'astrolabe') ? 1 : 0
+      const crowned = Boolean(combat?.crowningActiveThisSession)
+      let totalLevels = 0
+      if (beacons) {
+        for (const lineId of LINE_ORDER) {
+          const b = beacons[lineId]
+          if (!b) continue
+          const bDef = getBeaconDef(b.defId)
+          if (!bDef || bDef.beaconCategory !== 'radiant') continue
+          totalLevels += getEffectiveBeaconLevel(b, bDef, crowned, astrolabeBonus)
+        }
+      }
+      return `(Current: {mult:×${formatScoreNumber(1 + 0.1 * totalLevels)} Mult} · ${totalLevels} Radiant Lv)`
+    }
     case 'jetstream_dial': {
       const adv = combat
         ? Math.max(0, Math.floor(
@@ -142,7 +160,7 @@ export function getCharmDynamicValueSuffix(
     case 'solar_dial': {
       const lineId = combat?.solarDialLineId ?? run?.solarDialLineId ?? null
       const turns = combat?.solarDialTurns ?? run?.solarDialTurns ?? 0
-      const multStr = formatScoreNumber(1 + 0.5 * turns)
+      const multStr = formatScoreNumber(1 + 0.25 * turns)
       return `(Currently scoring ${lineId ?? 'None'} · {mult:×${multStr} Mult})`
     }
     case 'collectors_tray': {
@@ -176,9 +194,33 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {mult:×${formatScoreNumber(1 + 0.2 * count)} Mult})`
     }
     case 'empty_holster': {
-      const cap = getVolatileTrayCap({ charms }, config)
-      const empty = Math.max(0, cap - volatileTray.length)
-      return `(Current: {mult:×${formatScoreNumber(Math.max(1, empty))} Mult})`
+      const active = volatileTray.length === 0
+      return active ? '(Active: {mult:×2.5 Mult})' : '(Inactive: Tray not empty)'
+    }
+    case 'hecklers_mask': {
+      const rem = typeof charm.runtime.chargesRemaining === 'number' ? charm.runtime.chargesRemaining : 3
+      return `(Remaining: {count:${Math.max(0, rem)} / 3})`
+    }
+    case 'paper_lantern': {
+      const cur = typeof charm.runtime.currentMult === 'number' ? charm.runtime.currentMult : 2.0
+      return `(Current: {mult:×${formatScoreNumber(cur)} Mult})`
+    }
+    case 'chalk_slate': {
+      const disc = combat ? Math.max(0, combat.discardsRemaining) : 0
+      return `(Current: {base:+${formatScoreNumber(disc * 25)} Base})`
+    }
+    case 'bottom_of_the_bag': {
+      const extra = run ? Math.max(0, countPermanentBagPieces(run) - 16) : 0
+      return `(Current: {mult:+${formatScoreNumber(extra * 2)} Mult})`
+    }
+    case 'against_the_wall': {
+      const enemyCount = combat ? combat.grid.filter(p => p?.owner === 'enemy').length : 0
+      const bonus = enemyCount >= 1 ? 2 * Math.pow(2, enemyCount - 1) : 0
+      return `(Current: {mult:+${formatScoreNumber(bonus)} Mult})`
+    }
+    case 'kindling_core': {
+      const rmx = numRuntime(charm, 'roundMultX')
+      return `(Current: {mult:×${formatScoreNumber(1 + rmx)} Mult})`
     }
     case 'appraisers_scale': {
       const sum = charms
@@ -277,8 +319,10 @@ export function getCharmDynamicValueSuffix(
       }
       return `(Current: {mult:×${formatScoreNumber(1 + unique.size * 0.25)} Mult})`
     }
-    case 'catalyst_core':
-      return `(Current: {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
+    case 'catalyst_core': {
+      const cat = typeof charm.runtime.targetCategory === 'string' ? charm.runtime.targetCategory : 'radiant'
+      return `(Target: ${cat} · {mult:×${formatScoreNumber(1 + numRuntime(charm, 'bonusMultX'))} Mult})`
+    }
     case 'tally_chalk':
       return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'ice_cube':
@@ -319,13 +363,14 @@ export function isCharmGlowing(
   if (!item || !isCharmActive(combat, item.uid)) return false
 
   switch (item.defId) {
+    case 'hecklers_mask':
+      return Boolean(combat.minorBossDisabledByMask)
     case 'abyssal_kiln':
-      return (!item.runtime.usedThisRound && (getEffectivePermanentBagSize(run) >= 9 || combat.volatileTray.length > 0))
-        || Boolean(item.runtime.activeThisRound)
+      return !item.runtime.usedThisRound || Boolean(item.runtime.activeThisRound)
     case 'corner_mirror':
       return !item.runtime.usedThisRound
     case 'tribute_chute':
-      return !item.runtime.usedThisRound && (getEffectivePermanentBagSize(run) >= 9 || combat.volatileTray.length > 0)
+      return !item.runtime.usedThisRound
     case 'scribes_nib':
       return !item.runtime.usedThisRound
     case 'slipstream_boot':

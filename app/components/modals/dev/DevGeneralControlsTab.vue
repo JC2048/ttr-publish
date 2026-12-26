@@ -21,6 +21,7 @@ const effectiveSpeeds = computed(() => {
 })
 
 const damageAmount = ref(100)
+const actionAdvanceInput = ref(50)
 const playerSpeedInput = ref(100)
 const bossSpeedInput = ref(100)
 const coinsInput = ref(50)
@@ -184,6 +185,69 @@ async function onTriggerWipe() {
             @click="notify(runStore.devInsertExtraTurn(3))"
           >
             +3 Extra Turns
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Action advancing -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2">
+        <div class="flex items-center justify-between text-xs gap-2">
+          <span class="font-bold text-slate-200">Action advancing</span>
+          <span class="text-[11px] font-bold tabular-nums text-sky-300">
+            {{ Math.round(combat?.playerGauge ?? 0) }}%<template v-if="(combat?.playerSpeedSurgeRemaining ?? 0) > 0">
+              <span class="text-purple-300"> · Surge {{ Math.round(combat!.playerSpeedSurgeRemaining) }}%</span>
+            </template>
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input
+            v-model.number="actionAdvanceInput"
+            type="number"
+            min="1"
+            step="10"
+            :disabled="!inCombat"
+            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+          >
+          <UButton
+            size="xs"
+            color="info"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devAdvancePlayerGauge(actionAdvanceInput))"
+          >
+            Grant
+          </UButton>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <UButton
+            size="xs"
+            color="info"
+            variant="outline"
+            class="justify-center font-bold"
+            :disabled="!inCombat"
+            @click="notify(runStore.devAdvancePlayerGauge(25))"
+          >
+            +25%
+          </UButton>
+          <UButton
+            size="xs"
+            color="info"
+            variant="outline"
+            class="justify-center font-bold"
+            :disabled="!inCombat"
+            @click="notify(runStore.devAdvancePlayerGauge(50))"
+          >
+            +50%
+          </UButton>
+          <UButton
+            size="xs"
+            color="info"
+            variant="outline"
+            class="justify-center font-bold"
+            :disabled="!inCombat"
+            @click="notify(runStore.devAdvancePlayerGauge(100))"
+          >
+            +100%
           </UButton>
         </div>
       </div>
