@@ -616,7 +616,6 @@ export function scoreCompletedLine(opts: {
               if (!allowResonant || resonantQueued) return
               if (state.tiles[cell]?.defId === 'amplifying_tile') {
                 attemptedResonantOnAmplifying = true
-                return
               }
               if (tilesDisabledByShroud) return
               resonantQueued = true
@@ -889,8 +888,8 @@ export function scoreCompletedLine(opts: {
             triggerInternalPieceRetrigger: () => {},
             triggerInternalTileRetrigger: () => {}
           }
-          // Engraving only (respecting Eraser)
-          if (piece.engraving && eraserCell !== cell) {
+          // Engraving only (respecting Eraser; explicitly cannot trigger Resonant)
+          if (piece.engraving && eraserCell !== cell && piece.engraving !== 'resonant') {
             const engDef = getPieceUpgrade(piece.engraving)
             const engRuns = computeEngRuns()
             for (let er = 0; er < engRuns; er++) {

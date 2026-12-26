@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector, type InspectedTarget } from '~/composables/useHoverInspector'
 import { getItemGrowthBadges, getPieceGrowthBadges, getTileGrowthBadges, isXMultBadge } from '~/composables/useGrowthBadges'
-import { formatBeaconCategory, RARITY_BORDER_CLASS, RARITY_LABEL, RARITY_TEXT_CLASS } from '~/composables/useItemDisplay'
+import { formatBeaconCategory } from '~/composables/useItemDisplay'
 import { tailwindColorToCss } from '~/composables/usePolygonShape'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
 import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
@@ -111,7 +111,6 @@ const tileMeta = computed(() => {
   return {
     name: def.name,
     category: def.category,
-    rarity: def.rarity,
     description: def.description,
     growthBadges: getTileGrowthBadges(item.tile),
     icon: def.visual.icon,
@@ -186,8 +185,11 @@ const cellCardBorder = computed<{ borderClass: string; borderStyle?: Record<stri
       }
     }
   }
-  if (tileMeta.value?.rarity && RARITY_BORDER_CLASS[tileMeta.value.rarity]) {
-    return { borderClass: RARITY_BORDER_CLASS[tileMeta.value.rarity]! }
+  if (tileMeta.value) {
+    const color = tailwindColorToCss(tileMeta.value.iconColorClass, 'text', '')
+    if (color) {
+      return { borderClass: '', borderStyle: { borderColor: color } }
+    }
   }
   return { borderClass: 'border-slate-800/80' }
 })
@@ -344,13 +346,6 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
         </div>
         <div class="mt-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-400">
           {{ tileMeta.category }}
-        </div>
-        <div
-          v-if="tileMeta.rarity"
-          class="mt-0.5 text-[10px] font-bold uppercase tracking-wider leading-tight"
-          :class="RARITY_TEXT_CLASS[tileMeta.rarity] ?? 'text-slate-300'"
-        >
-          {{ RARITY_LABEL[tileMeta.rarity] ?? tileMeta.rarity }}
         </div>
         <div class="mt-2 pt-2 border-t border-slate-800/80 text-[11px] leading-snug">
           <CommonSemanticText :text="tileMeta.description" />

@@ -668,7 +668,7 @@ export function createPieceInstance(opts: {
   return {
     uid: opts.uid,
     owner: opts.owner ?? 'player',
-    baseValue: opts.baseValue ?? 15,
+    baseValue: opts.baseValue ?? 20,
     bonusBase: 0,
     bonusMult: 0,
     ...(opts.isAnchor ? { isAnchor: true } : {}),

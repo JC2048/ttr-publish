@@ -100,6 +100,7 @@ export interface GameConfig {
   actionAdvanceSurgeMult: number
   maxActionAdvanceBank: number
   maxActionAdvanceSurge: number
+  enemySpeedRoundScalingEnabled: boolean
   enemySpeedRoundStepInterval: number
   enemySpeedRoundStepBase: number
   enemySpeedRoundStepEndless: number
@@ -119,10 +120,27 @@ export interface MinimaxBehaviorFlags {
 }
 
 export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> = {
-  1:  [100, 130, 170, 220, 280, 350, 450, 600, 750, 950, 1200, 1600, 2000, 2500, 3200, 4000, 5000, 6200, 7800, 9500, 11500, 14000, 17000, 20000],
-  2:  [100, 140, 190, 250, 330, 430, 570, 780, 1000, 1300, 1700, 2300, 3000, 3900, 5100, 6600, 8500, 11000, 14000, 18000, 22500, 28000, 34000, 40000],
-  5:  [100, 150, 220, 300, 420, 580, 800, 1150, 1550, 2100, 2900, 4000, 5400, 7400, 10000, 13500, 18000, 24000, 32000, 42000, 54000, 68000, 84000, 100000],
-  10: [100, 160, 250, 360, 520, 750, 1100, 1600, 2200, 3100, 4400, 6400, 9000, 12500, 17500, 24000, 33000, 45000, 61000, 82000, 108000, 138000, 170000, 200000]
+  //       R1   R2   R3   R4    R5    R6    R7    R8    R9    R10   R11    R12    R13    R14    R15    R16    R17     R18     R19     R20     R21     R22     R23      R24
+  1: [
+    250, 330, 420, 550, 700, 920, 1200, 1550, 2000, 2600, 3400, 4400, 5800,
+    7500, 9600, 12500, 16000, 21000, 28000, 35000, 48000, 60000, 78000,
+    100000,
+  ],
+  2: [
+    250, 340, 450, 600, 800, 1100, 1500, 1900, 2600, 3400, 4600, 6100, 8200,
+    11000, 15000, 20000, 26000, 35000, 47000, 62000, 84000, 110000, 150000,
+    200000,
+  ],
+  5: [
+    250, 350, 500, 700, 1000, 1300, 1800, 2500, 3500, 4900, 6800, 9500,
+    13000, 18500, 25500, 35500, 50000, 69000, 96000, 135000, 185000, 260000,
+    360000, 500000,
+  ],
+  10: [
+    250, 360, 550, 750, 1100, 1500, 2200, 3100, 4500, 6400, 9200, 13500,
+    19000, 27000, 39000, 56000, 80000, 115000, 165000, 235000, 340000,
+    485000, 700000, 1000000,
+  ],
 } as const
 
 export const BASE_ROUND_HP: readonly number[] = ROUND_HP_TABLES[1]
@@ -140,24 +158,27 @@ export const HP_CURVE_MULTIPLIERS: Readonly<Record<HpCurveTier, readonly number[
 
 export const ENDLESS_CONFIG = {
   expStartRound: 25,
-  expEndRound: 36,
-  polyBase: 1.6,
-  polyK: 0.75,
-  polyExpStep: 0.2,
-  sciNotationThreshold: 1e10
+  expEndRound: 48,
+  baseGrowth: 1.6,
+  quadAccel: 0.08,
+  sciNotationThreshold: 1e10,
 } as const
 
 export function getEndlessEnemyHp(round: number, round24Hp: number): number {
   if (round <= ENDLESS_CONFIG.expEndRound) {
-    return round24Hp * Math.pow(2, round - 24)
+    const raw = round24Hp * Math.pow(ENDLESS_CONFIG.baseGrowth, round - 24)
+    return Number(raw.toPrecision(2))
   }
-  const anchor36 = round24Hp * Math.pow(2, 12)
+  const anchor48 = round24Hp * Math.pow(ENDLESS_CONFIG.baseGrowth, 24)
   const c = round - ENDLESS_CONFIG.expEndRound
-  const d = 1 + ENDLESS_CONFIG.polyExpStep * c
-  const raw = anchor36 * Math.pow(ENDLESS_CONFIG.polyBase + Math.pow(ENDLESS_CONFIG.polyK * c, d), c)
+  const raw =
+    anchor48 *
+    Math.pow(
+      ENDLESS_CONFIG.baseGrowth,
+      c + ENDLESS_CONFIG.quadAccel * c * c,
+    )
   if (!Number.isFinite(raw)) return Infinity
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)) - 1)
-  return Math.floor(Math.floor(raw) / mag) * mag
+  return Number(raw.toPrecision(2))
 }
 
 export function formatHp(hp: number): string {
@@ -185,8 +206,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   anchoringEnabled: false,
   rentalEnabled: false,
   fragileEnabled: false,
-  basePieceValue: 15,
-  baseLineMult: 3,
+  basePieceValue: 20,
+  baseLineMult: 6,
   forkBonusStep: 0.5,
   retriggerHardCap: 12,
   fatigueWipeThreshold: 4,
@@ -204,6 +225,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   actionAdvanceSurgeMult: 2,
   maxActionAdvanceBank: 100,
   maxActionAdvanceSurge: 300,
+  enemySpeedRoundScalingEnabled: false,
   enemySpeedRoundStepInterval: 6,
   enemySpeedRoundStepBase: 5,
   enemySpeedRoundStepEndless: 10,
@@ -328,6 +350,7 @@ export function getEffectiveConfig(
   const defaultWipeBasePlayerDmg = tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg
   const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp
   const everlastingEnabled = tier >= 4
+  const enemySpeedRoundScalingEnabled = tier >= 4
   const anchoringEnabled = tier >= 6
   const aegisAbsorb = tier >= 6 ? 1 : Infinity
   const aegisCap = tier >= 6 ? 1 : 0
@@ -356,6 +379,7 @@ export function getEffectiveConfig(
     aegisCap,
     aegisMaxStacks: base.aegisMaxStacks,
     everlastingEnabled,
+    enemySpeedRoundScalingEnabled,
     anchoringEnabled,
     rentalEnabled,
     fragileEnabled,
@@ -376,4 +400,15 @@ export function getEffectiveConfig(
       rareCharmPackRabbitsFootWeights: { ...base.shop.rareCharmPackRabbitsFootWeights }
     }
   }
+}
+
+export function getEnemyBaseSpeedForRound(round: number, config: GameConfig): number {
+  if (!config.enemySpeedRoundScalingEnabled) return config.enemyBaseSpeed
+  const stepsUpTo24 = Math.floor((Math.min(round, 24) - 1) / config.enemySpeedRoundStepInterval)
+  const stepsAfter24 = round > 24
+    ? Math.floor((round - 25) / config.enemySpeedRoundStepInterval) + 1
+    : 0
+  return config.enemyBaseSpeed
+    + stepsUpTo24 * config.enemySpeedRoundStepBase
+    + stepsAfter24 * config.enemySpeedRoundStepEndless
 }

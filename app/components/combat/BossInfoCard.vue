@@ -7,6 +7,7 @@ const props = withDefaults(defineProps<{
   variant?: 'popup' | 'docked' | 'banner'
   roundLabel?: string
   hpLabel?: string
+  speedLabel?: string
 }>(), {
   variant: 'popup'
 })
@@ -111,12 +112,23 @@ const emblemClass = computed(() => [
             Major Boss
           </span>
         </div>
-        <span
-          v-if="hpLabel"
-          class="text-xs font-black text-sky-400 tabular-nums shrink-0"
+        <div
+          v-if="hpLabel || speedLabel"
+          class="flex items-center gap-2 shrink-0 tabular-nums"
         >
-          {{ hpLabel }}
-        </span>
+          <span
+            v-if="speedLabel"
+            class="text-[11px] font-bold text-amber-300"
+          >
+            {{ speedLabel }}
+          </span>
+          <span
+            v-if="hpLabel"
+            class="text-xs font-black text-sky-400"
+          >
+            {{ hpLabel }}
+          </span>
+        </div>
       </div>
       <div class="mt-0.5 text-[11px] leading-snug text-slate-100 line-clamp-2">
         <CommonSemanticText :text="bossDef.description" />

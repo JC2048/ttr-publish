@@ -4,6 +4,7 @@ import { animateArriveFromTop, animateBagCountBump, animateLeaveUpFade } from '~
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { formatBeaconCategory, stripCharmPrefix } from '~/composables/useItemDisplay'
+import { tailwindColorToCss } from '~/composables/usePolygonShape'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
 import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
@@ -52,7 +53,6 @@ function optionMeta(opt: PackOption): {
     return {
       name: def?.name ?? opt.label,
       category: def?.category ?? 'Tile',
-      rarity: def?.rarity,
       description: def?.description ?? '',
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'tile'
@@ -128,7 +128,10 @@ function onOptionEnter(opt: PackOption) {
     rarity: meta.rarity,
     sections: meta.sections,
     itemTag: opt.charmTag ?? opt.beaconTag,
-    cardKind: opt.kind
+    cardKind: opt.kind,
+    accentBorderColor: opt.kind === 'tile'
+      ? (tailwindColorToCss(meta.visual.iconColorClass, 'text', '') || undefined)
+      : undefined
   })
 }
 

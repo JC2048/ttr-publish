@@ -1,171 +1,194 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ENGRAVINGS } from '~/data/engravings'
-import { MATERIALS } from '~/data/materials'
-import { getPieceUpgrade } from '~/engine/factories'
-import type { EngravingId, MaterialId, PieceInstance } from '~/engine/types'
-import { useRunStore } from '~/stores/useRunStore'
+import { computed, ref, watch } from "vue";
+import { ENGRAVINGS } from "~/data/engravings";
+import { MATERIALS } from "~/data/materials";
+import { getPieceUpgrade } from "~/engine/factories";
+import type { EngravingId, MaterialId, PieceInstance } from "~/engine/types";
+import { useRunStore } from "~/stores/useRunStore";
 
-type DevPieceZone = 'hand' | 'draw' | 'discard' | 'board' | 'bag'
+type DevPieceZone = "hand" | "draw" | "discard" | "board" | "bag";
 
 interface PieceEntry {
-  zone: DevPieceZone
-  label: string
-  piece: PieceInstance
+  zone: DevPieceZone;
+  label: string;
+  piece: PieceInstance;
 }
 
 const emit = defineEmits<{
-  feedback: [payload: { ok: boolean; message: string }]
-}>()
+  feedback: [payload: { ok: boolean; message: string }];
+}>();
 
-const runStore = useRunStore()
+const runStore = useRunStore();
 
-const activeZone = ref<DevPieceZone>('hand')
-const editingTarget = ref<{ zone: DevPieceZone; uid: string; label: string } | null>(null)
+const activeZone = ref<DevPieceZone>("hand");
+const editingTarget = ref<{
+  zone: DevPieceZone;
+  uid: string;
+  label: string;
+} | null>(null);
 
-const baseValue = ref(10)
-const bonusBase = ref(0)
-const bonusMult = ref(0)
-const jadeMult = ref(0)
-const wanderingBase = ref(0)
-const material = ref<'' | MaterialId>('')
-const engraving = ref<'' | EngravingId>('')
-const isAnchor = ref(false)
-const isVanishing = ref(false)
+const baseValue = ref(10);
+const bonusBase = ref(0);
+const bonusMult = ref(0);
+const jadeMult = ref(0);
+const wanderingBase = ref(0);
+const material = ref<"" | MaterialId>("");
+const engraving = ref<"" | EngravingId>("");
+const isAnchor = ref(false);
+const isVanishing = ref(false);
 
-const hasRun = computed(() => Boolean(runStore.run))
-const inCombat = computed(() => runStore.run?.phase === 'COMBAT' && Boolean(runStore.run.combat))
+const hasRun = computed(() => Boolean(runStore.run));
+const inCombat = computed(
+  () => runStore.run?.phase === "COMBAT" && Boolean(runStore.run.combat),
+);
 
 watch(
   inCombat,
   (combatNow) => {
     if (combatNow) {
-      if (activeZone.value === 'bag') activeZone.value = 'hand'
+      if (activeZone.value === "bag") activeZone.value = "hand";
     } else {
-      activeZone.value = 'bag'
-      if (editingTarget.value && editingTarget.value.zone !== 'bag') {
-        editingTarget.value = null
+      activeZone.value = "bag";
+      if (editingTarget.value && editingTarget.value.zone !== "bag") {
+        editingTarget.value = null;
       }
     }
   },
-  { immediate: true }
-)
+  { immediate: true },
+);
 
 const availableMaterials = computed(() =>
-  MATERIALS.filter(m => !getPieceUpgrade(m.id)?.volatileOnly)
-)
+  MATERIALS.filter((m) => !getPieceUpgrade(m.id)?.volatileOnly),
+);
 
 const availableEngravings = computed(() =>
-  ENGRAVINGS.filter(e => !getPieceUpgrade(e.id)?.volatileOnly)
-)
+  ENGRAVINGS.filter((e) => !getPieceUpgrade(e.id)?.volatileOnly),
+);
 
-const selectedMaterialDef = computed(() => (material.value ? getPieceUpgrade(material.value) : null))
-const selectedEngravingDef = computed(() => (engraving.value ? getPieceUpgrade(engraving.value) : null))
+const selectedMaterialDef = computed(() =>
+  material.value ? getPieceUpgrade(material.value) : null,
+);
+const selectedEngravingDef = computed(() =>
+  engraving.value ? getPieceUpgrade(engraving.value) : null,
+);
 
 function sortPiecesShallow(list: PieceInstance[]): PieceInstance[] {
   return [...list].sort((a, b) => {
-    const aMat = a.material ?? ''
-    const bMat = b.material ?? ''
-    const aEng = a.engraving ?? ''
-    const bEng = b.engraving ?? ''
-    const aUp = Boolean(aMat || aEng)
-    const bUp = Boolean(bMat || bEng)
-    if (aUp !== bUp) return aUp ? -1 : 1
-    const matCmp = aMat.localeCompare(bMat)
-    if (matCmp !== 0) return matCmp
-    const engCmp = aEng.localeCompare(bEng)
-    if (engCmp !== 0) return engCmp
-    return a.uid.localeCompare(b.uid)
-  })
+    const aMat = a.material ?? "";
+    const bMat = b.material ?? "";
+    const aEng = a.engraving ?? "";
+    const bEng = b.engraving ?? "";
+    const aUp = Boolean(aMat || aEng);
+    const bUp = Boolean(bMat || bEng);
+    if (aUp !== bUp) return aUp ? -1 : 1;
+    const matCmp = aMat.localeCompare(bMat);
+    if (matCmp !== 0) return matCmp;
+    const engCmp = aEng.localeCompare(bEng);
+    if (engCmp !== 0) return engCmp;
+    return a.uid.localeCompare(b.uid);
+  });
 }
 
 const zoneCounts = computed(() => {
-  const run = runStore.run
+  const run = runStore.run;
   if (!run) {
-    return { hand: 0, draw: 0, board: 0, discard: 0, bag: 0 }
+    return { hand: 0, draw: 0, board: 0, discard: 0, bag: 0 };
   }
   if (inCombat.value && run.combat) {
-    const c = run.combat
+    const c = run.combat;
     return {
       hand: c.hand.filter((p): p is PieceInstance => p !== null).length,
       draw: c.drawPile.length,
-      board: c.grid.filter((p): p is PieceInstance => p !== null && p.owner === 'player' && !p.isAnchor && !p.isVolatile).length,
+      board: c.grid.filter(
+        (p): p is PieceInstance =>
+          p !== null && p.owner === "player" && !p.isAnchor && !p.isVolatile,
+      ).length,
       discard: c.discardPile.length,
-      bag: run.permanentBag.length
-    }
+      bag: run.permanentBag.length,
+    };
   }
-  return { hand: 0, draw: 0, board: 0, discard: 0, bag: run.permanentBag.length }
-})
+  return {
+    hand: 0,
+    draw: 0,
+    board: 0,
+    discard: 0,
+    bag: run.permanentBag.length,
+  };
+});
 
 const zoneEntries = computed<PieceEntry[]>(() => {
-  const run = runStore.run
-  if (!run) return []
+  const run = runStore.run;
+  if (!run) return [];
 
   if (inCombat.value && run.combat) {
-    const c = run.combat
-    if (activeZone.value === 'hand') {
-      const list: PieceEntry[] = []
+    const c = run.combat;
+    if (activeZone.value === "hand") {
+      const list: PieceEntry[] = [];
       c.hand.forEach((p, idx) => {
-        if (p) list.push({ zone: 'hand', label: `Hand #${idx + 1}`, piece: p })
-      })
-      return list
+        if (p) list.push({ zone: "hand", label: `Hand #${idx + 1}`, piece: p });
+      });
+      return list;
     }
-    if (activeZone.value === 'draw') {
+    if (activeZone.value === "draw") {
       return sortPiecesShallow(c.drawPile).map((p, idx) => ({
-        zone: 'draw',
+        zone: "draw",
         label: `Bag #${idx + 1}`,
-        piece: p
-      }))
+        piece: p,
+      }));
     }
-    if (activeZone.value === 'board') {
-      const list: PieceEntry[] = []
+    if (activeZone.value === "board") {
+      const list: PieceEntry[] = [];
       c.grid.forEach((p, idx) => {
-        if (p && p.owner === 'player' && !p.isAnchor && !p.isVolatile) {
-          list.push({ zone: 'board', label: `Cell #${idx}`, piece: p })
+        if (p && p.owner === "player" && !p.isAnchor && !p.isVolatile) {
+          list.push({ zone: "board", label: `Cell #${idx}`, piece: p });
         }
-      })
-      return list
+      });
+      return list;
     }
-    if (activeZone.value === 'discard') {
+    if (activeZone.value === "discard") {
       return sortPiecesShallow(c.discardPile).map((p, idx) => ({
-        zone: 'discard',
+        zone: "discard",
         label: `Disc #${idx + 1}`,
-        piece: p
-      }))
+        piece: p,
+      }));
     }
   }
 
   return sortPiecesShallow(run.permanentBag).map((p, idx) => ({
-    zone: 'bag',
+    zone: "bag",
     label: `Piece #${idx + 1}`,
-    piece: p
-  }))
-})
+    piece: p,
+  }));
+});
 
 function loadPieceForEdit(entry: PieceEntry) {
-  editingTarget.value = { zone: entry.zone, uid: entry.piece.uid, label: entry.label }
-  baseValue.value = entry.piece.baseValue
-  bonusBase.value = entry.piece.bonusBase
-  bonusMult.value = entry.piece.bonusMult
-  jadeMult.value = entry.piece.jadeMult ?? 0
-  wanderingBase.value = entry.piece.wanderingBase ?? 0
-  material.value = entry.piece.material ?? ''
-  engraving.value = entry.piece.engraving ?? ''
-  isAnchor.value = Boolean(entry.piece.isAnchor)
-  isVanishing.value = Boolean(entry.piece.isVanishing)
+  editingTarget.value = {
+    zone: entry.zone,
+    uid: entry.piece.uid,
+    label: entry.label,
+  };
+  baseValue.value = entry.piece.baseValue;
+  bonusBase.value = entry.piece.bonusBase;
+  bonusMult.value = entry.piece.bonusMult;
+  jadeMult.value = entry.piece.jadeMult ?? 0;
+  wanderingBase.value = entry.piece.wanderingBase ?? 0;
+  material.value = entry.piece.material ?? "";
+  engraving.value = entry.piece.engraving ?? "";
+  isAnchor.value = Boolean(entry.piece.isAnchor);
+  isVanishing.value = Boolean(entry.piece.isVanishing);
 }
 
 function resetToNewPiece() {
-  editingTarget.value = null
-  baseValue.value = runStore.effectiveConfig.basePieceValue
-  bonusBase.value = 0
-  bonusMult.value = 0
-  jadeMult.value = 0
-  wanderingBase.value = 0
-  material.value = ''
-  engraving.value = ''
-  isAnchor.value = false
-  isVanishing.value = false
+  editingTarget.value = null;
+  baseValue.value = runStore.effectiveConfig.basePieceValue;
+  bonusBase.value = 0;
+  bonusMult.value = 0;
+  jadeMult.value = 0;
+  wanderingBase.value = 0;
+  material.value = "";
+  engraving.value = "";
+  isAnchor.value = false;
+  isVanishing.value = false;
 }
 
 function buildConfig() {
@@ -179,47 +202,54 @@ function buildConfig() {
     material: material.value || undefined,
     engraving: engraving.value || undefined,
     isAnchor: isAnchor.value,
-    isVanishing: isVanishing.value
-  }
+    isVanishing: isVanishing.value,
+  };
 }
 
 function onSubmit() {
-  const cfg = buildConfig()
+  const cfg = buildConfig();
   if (editingTarget.value) {
-    const res = runStore.devUpdatePiece(editingTarget.value.zone, editingTarget.value.uid, cfg)
-    emit('feedback', res)
-    return
+    const res = runStore.devUpdatePiece(
+      editingTarget.value.zone,
+      editingTarget.value.uid,
+      cfg,
+    );
+    emit("feedback", res);
+    return;
   }
-  emit('feedback', runStore.devAddPieceToBag(cfg))
+  emit("feedback", runStore.devAddPieceToBag(cfg));
 }
 
 function onDuplicate(entry: PieceEntry) {
-  emit('feedback', runStore.devDuplicatePiece(entry.zone, entry.piece.uid))
+  emit("feedback", runStore.devDuplicatePiece(entry.zone, entry.piece.uid));
 }
 
 function onDelete(entry: PieceEntry) {
-  const res = runStore.devDeletePiece(entry.zone, entry.piece.uid)
+  const res = runStore.devDeletePiece(entry.zone, entry.piece.uid);
   if (res.ok && editingTarget.value?.uid === entry.piece.uid) {
-    editingTarget.value = null
+    editingTarget.value = null;
   }
-  emit('feedback', res)
+  emit("feedback", res);
 }
 
 function formatPieceSummary(p: PieceInstance): string {
-  const totalBase = p.baseValue + p.bonusBase + (p.wanderingBase ?? 0)
-  const totalMult = Number((p.bonusMult + (p.jadeMult ?? 0)).toFixed(2))
-  const parts: string[] = [`B${totalBase}`]
-  if (totalMult !== 0) parts.push(`${totalMult > 0 ? '+' : ''}${totalMult}M`)
-  if (p.material) parts.push(getPieceUpgrade(p.material)?.name ?? p.material)
-  if (p.engraving) parts.push(getPieceUpgrade(p.engraving)?.name ?? p.engraving)
-  return parts.join(' · ')
+  const totalBase = p.baseValue + p.bonusBase + (p.wanderingBase ?? 0);
+  const totalMult = Number((p.bonusMult + (p.jadeMult ?? 0)).toFixed(2));
+  const parts: string[] = [`B${totalBase}`];
+  if (totalMult !== 0) parts.push(`${totalMult > 0 ? "+" : ""}${totalMult}M`);
+  if (p.material) parts.push(getPieceUpgrade(p.material)?.name ?? p.material);
+  if (p.engraving)
+    parts.push(getPieceUpgrade(p.engraving)?.name ?? p.engraving);
+  return parts.join(" · ");
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
     <!-- Top Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2">
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
+    >
       <div class="flex items-center gap-2 text-xs">
         <span class="font-extrabold uppercase tracking-wider text-slate-300">
           Standard Piece Generator &amp; Edit Bag
@@ -295,13 +325,18 @@ function formatPieceSummary(p: PieceInstance): string {
               Discard ({{ zoneCounts.discard }})
             </UButton>
           </template>
-          <span v-else class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
+          <span
+            v-else
+            class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300"
+          >
             Permanent Bag ({{ zoneCounts.bag }})
           </span>
         </div>
 
         <span class="text-[10px] text-slate-400">
-          Click to edit · Delete bypasses bag floor ({{ runStore.effectiveConfig.minBagFloor }})
+          Click to edit · Delete bypasses bag floor ({{
+            runStore.effectiveConfig.minBagFloor
+          }})
         </span>
       </div>
 
@@ -313,16 +348,24 @@ function formatPieceSummary(p: PieceInstance): string {
           v-for="entry in zoneEntries"
           :key="`${entry.zone}-${entry.piece.uid}`"
           class="flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-colors cursor-pointer"
-          :class="editingTarget?.uid === entry.piece.uid
-            ? 'border-amber-400 bg-amber-950/40 text-amber-100'
-            : 'border-slate-700 bg-slate-900/75 text-slate-200 hover:border-sky-400/60'"
+          :class="
+            editingTarget?.uid === entry.piece.uid
+              ? 'border-amber-400 bg-amber-950/40 text-amber-100'
+              : 'border-slate-700 bg-slate-900/75 text-slate-200 hover:border-sky-400/60'
+          "
           @click="loadPieceForEdit(entry)"
         >
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
+            <div
+              class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400"
+            >
               <span>{{ entry.label }}</span>
-              <span v-if="entry.piece.isAnchor" class="text-amber-300">Anchor</span>
-              <span v-if="entry.piece.isVanishing" class="text-fuchsia-300">Vanishing</span>
+              <span v-if="entry.piece.isAnchor" class="text-amber-300"
+                >Anchor</span
+              >
+              <span v-if="entry.piece.isVanishing" class="text-fuchsia-300"
+                >Vanishing</span
+              >
             </div>
             <div class="text-[11px] font-bold truncate">
               {{ formatPieceSummary(entry.piece) }}
@@ -358,20 +401,24 @@ function formatPieceSummary(p: PieceInstance): string {
     <!-- Main Configurator Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <!-- Left: Stats & Growth -->
-      <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-3 flex flex-col gap-2.5">
-        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+      <div
+        class="rounded-xl border border-slate-800 bg-slate-950/75 p-3 flex flex-col gap-2.5"
+      >
+        <div
+          class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400"
+        >
           Stats &amp; Growth
         </div>
 
         <div class="grid grid-cols-3 gap-2">
           <label class="flex flex-col gap-1 text-[10px] text-slate-400">
-            <span>Base Score</span>
+            <span>Base Damage</span>
             <input
               v-model.number="baseValue"
               type="number"
               min="0"
               class="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-            >
+            />
           </label>
           <label class="flex flex-col gap-1 text-[10px] text-slate-400">
             <span>Bonus Base</span>
@@ -379,7 +426,7 @@ function formatPieceSummary(p: PieceInstance): string {
               v-model.number="bonusBase"
               type="number"
               class="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-            >
+            />
           </label>
           <label class="flex flex-col gap-1 text-[10px] text-slate-400">
             <span>Bonus Mult</span>
@@ -388,16 +435,18 @@ function formatPieceSummary(p: PieceInstance): string {
               type="number"
               step="0.5"
               class="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-            >
+            />
           </label>
         </div>
 
         <!-- Jade Growth Stage -->
         <div
           class="rounded-lg border p-2 flex flex-col gap-1.5"
-          :class="material === 'jade' || material === 'clear_jade'
-            ? 'border-emerald-500/50 bg-emerald-950/20'
-            : 'border-slate-800 bg-slate-900/50'"
+          :class="
+            material === 'jade' || material === 'clear_jade'
+              ? 'border-emerald-500/50 bg-emerald-950/20'
+              : 'border-slate-800 bg-slate-900/50'
+          "
         >
           <div class="flex items-center justify-between text-[11px]">
             <span class="font-bold text-emerald-300">Jade Growth (+Mult)</span>
@@ -412,7 +461,7 @@ function formatPieceSummary(p: PieceInstance): string {
               min="0"
               step="0.5"
               class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-            >
+            />
             <button
               v-for="preset in [0, 0.5, 1, 2.5, 5]"
               :key="preset"
@@ -428,36 +477,52 @@ function formatPieceSummary(p: PieceInstance): string {
         <!-- Wandering Growth -->
         <div
           class="rounded-lg border p-2 flex items-center justify-between gap-2"
-          :class="engraving === 'wandering'
-            ? 'border-sky-500/50 bg-sky-950/20'
-            : 'border-slate-800 bg-slate-900/50'"
+          :class="
+            engraving === 'wandering'
+              ? 'border-sky-500/50 bg-sky-950/20'
+              : 'border-slate-800 bg-slate-900/50'
+          "
         >
-          <span class="text-[11px] font-bold text-sky-300">Wandering Growth (+Base)</span>
+          <span class="text-[11px] font-bold text-sky-300"
+            >Wandering Growth (+Base)</span
+          >
           <input
             v-model.number="wanderingBase"
             type="number"
             min="0"
             step="5"
             class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-          >
+          />
         </div>
 
         <!-- Flags -->
         <div class="flex items-center gap-4 pt-1 text-xs text-slate-300">
           <label class="flex items-center gap-1.5 cursor-pointer">
-            <input v-model="isAnchor" type="checkbox" class="accent-amber-400">
+            <input
+              v-model="isAnchor"
+              type="checkbox"
+              class="accent-amber-400"
+            />
             <span>Anchor Piece</span>
           </label>
           <label class="flex items-center gap-1.5 cursor-pointer">
-            <input v-model="isVanishing" type="checkbox" class="accent-amber-400">
+            <input
+              v-model="isVanishing"
+              type="checkbox"
+              class="accent-amber-400"
+            />
             <span>Vanishing</span>
           </label>
         </div>
       </div>
 
       <!-- Right: Upgrades & Preview -->
-      <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-3 flex flex-col gap-2.5">
-        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+      <div
+        class="rounded-xl border border-slate-800 bg-slate-950/75 p-3 flex flex-col gap-2.5"
+      >
+        <div
+          class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400"
+        >
           Upgrades &amp; Traits
         </div>
 
@@ -488,19 +553,38 @@ function formatPieceSummary(p: PieceInstance): string {
         </label>
 
         <!-- Summary Preview -->
-        <div class="mt-auto rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-[11px] text-slate-300 flex flex-col gap-1">
-          <div class="font-bold text-slate-100 flex items-center justify-between">
+        <div
+          class="mt-auto rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-[11px] text-slate-300 flex flex-col gap-1"
+        >
+          <div
+            class="font-bold text-slate-100 flex items-center justify-between"
+          >
             <span>
-              {{ editingTarget ? `Editing ${editingTarget.label}` : 'New Bag Piece' }}
+              {{
+                editingTarget
+                  ? `Editing ${editingTarget.label}`
+                  : "New Bag Piece"
+              }}
             </span>
             <span class="text-sky-300 tabular-nums">
               Base {{ baseValue + bonusBase + wanderingBase }}
-              <template v-if="bonusMult + jadeMult !== 0"> · +{{ Number((bonusMult + jadeMult).toFixed(2)) }} Mult</template>
+              <template v-if="bonusMult + jadeMult !== 0">
+                · +{{
+                  Number((bonusMult + jadeMult).toFixed(2))
+                }}
+                Mult</template
+              >
             </span>
           </div>
           <div class="text-[10px] text-slate-400">
-            Material: <strong class="text-slate-200">{{ selectedMaterialDef?.name ?? 'None' }}</strong>
-            · Engraving: <strong class="text-slate-200">{{ selectedEngravingDef?.name ?? 'None' }}</strong>
+            Material:
+            <strong class="text-slate-200">{{
+              selectedMaterialDef?.name ?? "None"
+            }}</strong>
+            · Engraving:
+            <strong class="text-slate-200">{{
+              selectedEngravingDef?.name ?? "None"
+            }}</strong>
           </div>
         </div>
 
@@ -516,7 +600,7 @@ function formatPieceSummary(p: PieceInstance): string {
             Apply Edits to {{ editingTarget.label }}
           </template>
           <template v-else>
-            Add Piece to Bag{{ inCombat ? ' & Draw Pile' : '' }}
+            Add Piece to Bag{{ inCombat ? " & Draw Pile" : "" }}
           </template>
         </UButton>
       </div>

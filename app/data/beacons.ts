@@ -88,7 +88,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On Neon piece in a scored line: {mult:+4 / +6 / +8 / +10 Mult}.",
+      "On Neon piece in a scored line: {mult:+2 / +3 / +4 / +5 Mult}.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -98,9 +98,9 @@ export const BEACONS = [
       borderClass: RADIANT_STYLE.borderClass,
       iconColorClass: "text-np-yamabuki",
     },
-    onPieceScoredOnLine(ctx, _lineId, _item, level, _cell, piece) {
-      if (getEffectiveMaterial(piece) !== "neon") return;
-      ctx.addMult(pickLevelValue([4, 6, 8, 10], level), "Momentum Flare");
+    onPieceScoredOnLine(ctx, _lineId, _item, level, cell, piece) {
+      if (!getMaterialMatchesAt(ctx.state, cell, piece, ["neon"])) return;
+      ctx.addMult(pickLevelValue([2, 3, 4, 5], level), "Momentum Flare");
     },
   }),
   defineBeacon({
@@ -134,7 +134,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On piece in a scored line: {mult:+0.5 / +1 / +1.5 / +2 Mult} per {count:2} Charge held (floored).",
+      "On piece in a scored line: {mult:+0.5 / +0.75 / +1 / +1.25 Mult} per {count:2} Charge held (floored).",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -146,7 +146,7 @@ export const BEACONS = [
       iconColorClass: "text-np-fuji",
     },
     onPieceScoredOnLine(ctx, _lineId, _item, level) {
-      const perCharge = pickLevelValue([0.5, 1, 1.5, 2], level);
+      const perCharge = pickLevelValue([0.5, 0.75, 1, 1.25], level);
       const total = Number(
         (perCharge * Math.floor(ctx.state.charge / 2)).toFixed(2),
       );
@@ -159,7 +159,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On piece in a scored line: {mult:+X Mult} (from growth). On line scored: If all {count:3} pieces have a Material OR all {count:3} pieces have an Engraving, permanently gain {mult:+1 / +1.5 / +2 / +2.5 Mult}.",
+      "On line scored: {mult:+X Mult} (from growth). If all {count:3} pieces have a Material OR all {count:3} pieces have an Engraving, permanently gain {mult:+0.5 / +1 / +1.5 / +2 Mult}.",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -171,14 +171,10 @@ export const BEACONS = [
       iconColorClass: "text-np-nadeshiko",
       badgeColorClass: "text-rose-400",
     },
-    onPieceScoredOnLine(_ctx, _lineId, item, _level, _cell, _piece) {
-      const m =
-        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      if (m > 0) _ctx.addMult(m, "Harmonic Lantern");
-    },
     onScoreLine(ctx, item, level) {
       const m =
         typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
+      if (m > 0) ctx.addMult(m, "Harmonic Lantern");
       const allMat = ctx.pieces.every((p) =>
         Boolean(getEffectiveMaterial(p.piece)),
       );
@@ -188,7 +184,7 @@ export const BEACONS = [
         ctx.pieces.length === 3 &&
         (allMat || allEng)
       ) {
-        const gain = pickLevelValue([1, 1.5, 2, 2.5], level);
+        const gain = pickLevelValue([0.5, 1, 1.5, 2], level);
         item.runtime.bonusMult = Number((m + gain).toFixed(2));
         ctx.events.push({
           type: "TRIGGER_BADGE",
@@ -250,7 +246,7 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On piece in a scored line: {base:+20 / +30 / +40 / +50 Base} (doubled for the finishing piece).",
+      "On piece in a scored line: {base:+8 / +12 / +16 / +20 Base}; doubles for the finishing piece.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -261,7 +257,7 @@ export const BEACONS = [
       iconColorClass: "text-np-yamabuki",
     },
     onPieceScoredOnLine(ctx, _lineId, _item, level, cell) {
-      const base = pickLevelValue([20, 30, 40, 50], level);
+      const base = pickLevelValue([8, 12, 16, 20], level);
       const amount = cell === ctx.state.lastPlacedCell ? base * 2 : base;
       ctx.addBase(amount, "Power Beam");
     },
@@ -272,7 +268,7 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On piece in a scored line: Spend {count:1} Charge (once per piece per line) to grant {base:+20 / +40 / +60 / +80 Base}.",
+      "On piece in a scored line: Spend {count:1} Charge (once per piece per line) to grant {base:+10 / +15 / +20 / +25 Base}.",
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -301,7 +297,7 @@ export const BEACONS = [
       );
       if (spent < 1) return;
       ctx.state.capUsage[paidKey] = 1;
-      ctx.addBase(pickLevelValue([20, 40, 60, 80], level), "Anvil Beacon");
+      ctx.addBase(pickLevelValue([10, 15, 20, 25], level), "Anvil Beacon");
     },
   }),
   defineBeacon({
@@ -310,7 +306,7 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On Enemy piece played: {base:+15 / +30 / +45 / +60 Base} for the rest of the round.",
+      "On Enemy piece played: {base:+10 / +15 / +20 / +25 Base} for the rest of the round.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -323,7 +319,7 @@ export const BEACONS = [
       badgeColorClass: "text-sky-400",
     },
     onEnemyPlaced(ctx, _lineId, item, level) {
-      const gain = pickLevelValue([15, 30, 45, 60], level);
+      const gain = pickLevelValue([10, 15, 20, 25], level);
       const cur =
         typeof item.runtime.roundBase === "number" ? item.runtime.roundBase : 0;
       item.runtime.roundBase = cur + gain;
@@ -353,7 +349,7 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On line scored: Permanently gains {base:+8 / +16 / +24 / +32 Base} for {count:3} same-Material or {count:3} different-Material pieces.",
+      "On line scored: Permanently gains {base:+6 / +12 / +18 / +24 Base} for {count:3} same-Material or {count:3} different-Material pieces.",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -379,7 +375,7 @@ export const BEACONS = [
       const allSame = concrete.length === 0 || uniqueConcrete.size === 1;
       const allDiff = uniqueConcrete.size === concrete.length;
       if (allSame || allDiff) {
-        const gain = pickLevelValue([8, 16, 24, 32], level);
+        const gain = pickLevelValue([6, 12, 18, 24], level);
         item.runtime.bonusBase = b + gain;
         ctx.events.push({
           type: "TRIGGER_BADGE",
@@ -402,7 +398,7 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On line scored: Spend all Charge (up to cap): {base:+30 / +60 / +90 / +120 Base} per Charge spent.",
+      "On line scored: Spend all Charge (up to cap): {base:+20 / +40 / +60 / +80 Base} per Charge spent.",
     rarity: "rare",
     cost: 6,
     copyable: true,
@@ -427,7 +423,7 @@ export const BEACONS = [
         },
       );
       if (spent <= 0) return;
-      const perCharge = pickLevelValue([30, 60, 90, 120], level);
+      const perCharge = pickLevelValue([20, 40, 60, 80], level);
       ctx.addBase(perCharge * spent, "Monolith Spire");
     },
   }),
@@ -463,7 +459,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "On piece in a scored line: Slow Enemy Speed by {dmg:2% / 4% / 6% / 8%} per Charge held until Enemy's next move.",
+      "On piece in a scored line: Slow Enemy Speed by {dmg:1% / 2% / 3% / 4%} per Charge held until Enemy's next move.",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -475,7 +471,7 @@ export const BEACONS = [
       iconColorClass: "text-np-yamabuki",
     },
     onPieceScoredOnLine(ctx, _lineId, _item, level) {
-      const perCharge = pickLevelValue([0.02, 0.04, 0.06, 0.08], level);
+      const perCharge = pickLevelValue([0.01, 0.02, 0.03, 0.04], level);
       const totalPct = perCharge * ctx.state.charge;
       if (totalPct > 0) {
         addEnemySpeedSlowPct(ctx.state, totalPct, ctx.events, "Strobe Flare");
@@ -488,7 +484,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "On Enemy piece played: Advance action {count:10% / 15% / 20% / 25%}.",
+      "On Enemy piece played: Advance action {count:20% / 30% / 40% / 50%}.",
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -499,7 +495,7 @@ export const BEACONS = [
       iconColorClass: "text-np-usugaki",
     },
     onEnemyPlaced(ctx, _lineId, _item, level) {
-      const pct = pickLevelValue([10, 15, 20, 25], level);
+      const pct = pickLevelValue([20, 30, 40, 50], level);
       advancePlayerGauge(
         ctx.state,
         pct,
@@ -519,7 +515,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "On line scored: Advance action {count:25% / 50% / 75% / 100%}. If Charge ≥ {count:3}, spend {count:3} Charge to gain {count:+1} extra turn.",
+      "On line scored: Advance action {count:20% / 40% / 60% / 60%}. If Charge ≥ {count:3}, spend {count:3 / 3 / 3 / 2} Charge to double.",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -531,7 +527,22 @@ export const BEACONS = [
       iconColorClass: "text-np-mizu",
     },
     onScoreLine(ctx, _item, level) {
-      const pct = pickLevelValue([25, 50, 75, 100], level);
+      let pct = pickLevelValue([20, 40, 60, 60], level);
+      if (ctx.state.charge >= 3) {
+        const spendCost = pickLevelValue([3, 3, 3, 2], level);
+        const spent = spendCharge(
+          ctx.run,
+          ctx.state,
+          ctx.config,
+          spendCost,
+          ctx.events,
+          "Pulse Spire",
+          { duringScoring: true },
+        );
+        if (spent >= spendCost) {
+          pct *= 2;
+        }
+      }
       advancePlayerGauge(
         ctx.state,
         pct,
@@ -543,27 +554,6 @@ export const BEACONS = [
           run: ctx.run,
         },
       );
-      if (ctx.state.charge >= 3) {
-        const spent = spendCharge(
-          ctx.run,
-          ctx.state,
-          ctx.config,
-          3,
-          ctx.events,
-          "Pulse Spire",
-          { duringScoring: true },
-        );
-        if (spent >= 3) {
-          ctx.state.queuedPlayerTurns += 1;
-          ctx.events.push({
-            type: "TRIGGER_BADGE",
-            source: "Pulse Spire",
-            label: "+1 Extra Turn!",
-            tone: "count",
-            value: 1,
-          });
-        }
-      }
     },
   }),
   defineBeacon({
@@ -666,7 +656,7 @@ export const BEACONS = [
     beaconCategory: "fortune",
     category: "Fortune · Currency",
     description:
-      "Once: On Volatile cleared: Gain {coins:$2 / $4 / $6 / $8}. (Reset: Round)",
+      "Once: On Volatile cleared: Gain {coins:$2 / $3 / $4 / $5}. (Reset: Round)",
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -683,7 +673,7 @@ export const BEACONS = [
         `salvage_flare_${item.uid}`,
         1,
         () => {
-          const payout = pickLevelValue([2, 4, 6, 8], level);
+          const payout = pickLevelValue([2, 3, 4, 5], level);
           const gained = addCoins(
             ctx.state,
             payout,
@@ -879,7 +869,7 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On piece in a scored line: {base:+10 / +15 / +20 / +25 Base} for each piece in Hand sharing its Material.",
+      "On piece in a scored line: {base:+4 / +6 / +8 / +10 Base} for each piece in Hand sharing its Material.",
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -900,7 +890,7 @@ export const BEACONS = [
         (h) => h !== null && getMaterialMatches(h, mats),
       ).length;
       if (matchingInHand <= 0) return;
-      const perMatch = pickLevelValue([10, 15, 20, 25], level);
+      const perMatch = pickLevelValue([4, 6, 8, 10], level);
       ctx.addBase(perMatch * matchingInHand, "Vesper Beacon");
     },
   }),

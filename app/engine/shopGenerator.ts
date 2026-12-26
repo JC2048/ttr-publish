@@ -614,11 +614,9 @@ export function buyAndOpenPack(run: RunState, packUid: string): { ok: boolean; e
     }
   } else if (pack.packKind === 'tile' || pack.packKind === 'large_tile') {
     const count = pack.packKind === 'large_tile' ? 5 : config.shop.packOfferCount
-    const distinctTiles = pickDistinctByRarity(
-      run,
-      Array.from(tileRegistry.values()),
-      count
-    )
+    const pool = Array.from(tileRegistry.values())
+    shuffleInPlace(pool, run.rngState)
+    const distinctTiles = pool.slice(0, Math.min(count, pool.length))
     for (const t of distinctTiles) {
       options.push({
         uid: createUid(run, 'popt'),

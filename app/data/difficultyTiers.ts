@@ -15,7 +15,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Base",
     name: "Coin Palm",
     description:
-      "Baseline difficulty. Boss every 4 rounds. Aegis blocks damage completely.",
+      "Baseline difficulty. Boss every 4 rounds. Aegis negates damage.",
     visual: {
       icon: "i-material-symbols-stars",
       bgClass: "bg-slate-800",
@@ -67,7 +67,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 4",
     name: "Cut & Restored",
     description:
-      "Previous modifiers apply. Additionally: Charms can be Everlasting.",
+      "Previous modifiers apply. Additionally: Charms can be Everlasting. Enemy speeds up every 6 rounds.",
     visual: {
       icon: "i-material-symbols-all-inclusive",
       bgClass: "bg-slate-800",
@@ -106,7 +106,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 7",
     name: "Sub Trunk",
     description:
-      "Previous modifiers apply. Additionally: Volatile Tray capacity {count:-1}.",
+      "Previous modifiers apply. Additionally: Volatile Tray capacity {count:-1}. Enemy AI is now smarter.",
     visual: {
       icon: "i-material-symbols-inventory",
       bgClass: "bg-slate-800",
@@ -158,7 +158,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 11",
     name: "Bullet Catch",
     description:
-      "Previous modifiers apply. Additionally: Bosses appear every {count:3} rounds.",
+      "Previous modifiers apply. Additionally: Boss appears every {count:3} rounds instead of 4.",
     visual: {
       icon: "i-material-symbols-crisis-alert",
       bgClass: "bg-slate-800",

@@ -107,7 +107,7 @@ const isHovered = ref(false)
 const tooltipStyle = ref<Record<string, string>>({})
 
 const tooltipAccentBorderColor = computed(() => {
-  if (effectiveKind.value !== 'piece' && effectiveKind.value !== 'volatile') return undefined
+  if (effectiveKind.value !== 'piece' && effectiveKind.value !== 'volatile' && effectiveKind.value !== 'tile') return undefined
   return tailwindColorToCss(props.visual.iconColorClass, 'text', '') || undefined
 })
 

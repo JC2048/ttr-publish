@@ -30,14 +30,13 @@ const ALL_VOLATILE_IDS: readonly VolatileId[] = [
   "rewinding",
 ] as const;
 
-// TODO: Confirm provisional Tile prices, rarities, and Material Symbols icons.
+// TODO: Confirm provisional Tile prices and Material Symbols icons.
 export const TILES = [
   defineTile({
     id: "battery_tile",
     name: "Battery Tile",
     category: "Tile · Charge",
     description: "On piece scored here: {charge:+1 Charge}.",
-    rarity: "common",
     cost: 4,
     visual: {
       icon: "i-material-symbols-battery-charging-full",
@@ -58,7 +57,6 @@ export const TILES = [
     category: "Tile · Additive",
     description:
       "On piece scored here: If piece has a Material, {mult:+2 Mult}.",
-    rarity: "common",
     cost: 4,
     visual: {
       icon: "i-material-symbols-local-fire-department",
@@ -78,7 +76,6 @@ export const TILES = [
     category: "Tile · Mult",
     description:
       "On piece scored here: If piece has a Material, {mult:×1.25 Mult}.",
-    rarity: "uncommon",
     cost: 5,
     visual: {
       icon: "i-material-symbols-layers",
@@ -97,7 +94,6 @@ export const TILES = [
     name: "Mint Tile",
     category: "Tile · Currency",
     description: "Once: On piece played here: Gain {coins:+$2}. (Reset: Round)",
-    rarity: "common",
     cost: 4,
     visual: {
       icon: "i-material-symbols-savings",
@@ -130,7 +126,6 @@ export const TILES = [
     category: "Tile · Counterplay",
     description:
       "On Enemy piece played here: Gain {coins:+$1} and reduce Enemy speed by {dmg:15%} until next Enemy action (cannot stack).",
-    rarity: "common",
     cost: 4,
     visual: {
       icon: "i-material-symbols-crisis-alert",
@@ -156,7 +151,6 @@ export const TILES = [
     category: "Tile · Survival",
     description:
       "Once: On piece scored here: Gain {count:1} Aegis. (Reset: Round)",
-    rarity: "uncommon",
     cost: 5,
     visual: {
       icon: "i-material-symbols-shield",
@@ -178,8 +172,7 @@ export const TILES = [
     name: "Amplifying Tile",
     category: "Tile · Retrigger",
     description:
-      "On piece scored here: Retrigger its Material & Engraving 1 extra time; Consume 1 charge per subsequent trigger, cost reset after line. Cannot be retriggered.",
-    rarity: "rare",
+      "On piece scored here: Retrigger its material & engraving. Consume 1 charge for every extra trigger after the first. \nCannot trigger resonant.",
     cost: 7,
     visual: {
       icon: "i-material-symbols-double-arrow",
@@ -197,7 +190,6 @@ export const TILES = [
     category: "Tile · Spatial",
     description:
       "Once: On piece played here: Push piece in the arrow direction (destroys Enemy pieces; enters locked cells). Direction randomizes each round. (Reset: Turn)",
-    rarity: "common",
     cost: 4,
     initRuntime: () => ({ direction: "right" }),
     visual: {
@@ -260,7 +252,6 @@ export const TILES = [
     category: "Tile · Bag/Gen",
     description:
       "Once: On line cleared through here: Generate {count:1} random Volatile piece in Tray. (Reset: Round)",
-    rarity: "uncommon",
     cost: 5,
     visual: {
       icon: "i-material-symbols-precision-manufacturing",
@@ -295,7 +286,6 @@ export const TILES = [
     category: "Tile · Probability",
     description:
       "On piece scored here: {chance:1 / 5} chance for {mult:×2 Mult}, {chance:1 / 5} chance for {mult:×0.5 Mult}.",
-    rarity: "uncommon",
     cost: 5,
     visual: {
       icon: "i-material-symbols-casino",
@@ -346,7 +336,6 @@ export const TILES = [
     category: "Tile · Tempo",
     description:
       "Once: On piece played here: Advance action {count:15%}. (Reset: Turn)",
-    rarity: "uncommon",
     cost: 5,
     visual: {
       icon: "i-material-symbols-speed",
@@ -381,7 +370,6 @@ export const TILES = [
     category: "Tile · Growth",
     description:
       "On Steel or Copper piece scored here: Permanently gain {base:+5 Base} on this Tile.",
-    rarity: "uncommon",
     cost: 5,
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
@@ -425,7 +413,6 @@ export const TILES = [
     category: "Tile · Conditional",
     description:
       "On piece scored here: If piece has no Engraving, {base:+30 Base}.",
-    rarity: "common",
     cost: 4,
     visual: {
       icon: "i-material-symbols-terrain",
@@ -445,7 +432,6 @@ export const TILES = [
     category: "Tile · Conditional",
     description:
       "Limit: {count:2}: On Obsidian or Volatile placed here: Permanently gain {mult:+0.5 Mult} on this Tile. (Reset: Score)",
-    rarity: "uncommon",
     cost: 5,
     initRuntime: () => ({ bonusMult: 0, placeGrows: 0 }),
     visual: {
@@ -500,7 +486,6 @@ export const TILES = [
     category: "Tile · Protection",
     description:
       "Passive: On Glass break here, prevent breaking and disable the piece for the rest of the round. Vanishing pieces have a fixed {chance:1 / 2} chance to lose Vanishing when leaving the board.",
-    rarity: "uncommon",
     cost: 5,
     preventsGlassShatter: true,
     visual: {
@@ -516,7 +501,6 @@ export const TILES = [
     category: "Tile · Spatial",
     description:
       "Player piece here dynamically mimics the Material behavior of the player piece in Center without modifying the piece. Growth is disabled",
-    rarity: "uncommon",
     cost: 5,
     visual: {
       icon: "i-material-symbols-flip",
@@ -531,7 +515,6 @@ export const TILES = [
     category: "Tile · Charge",
     description:
       "Once: On piece scored here: Spend {count:1} Charge to gain {base:+30 Base} for the rest of the round (doubles if Overcharged). (Reset: Scoring)",
-    rarity: "common",
     cost: 4,
     initRuntime: () => ({ roundBase: 0 }),
     visual: {
@@ -595,7 +578,6 @@ export const TILES = [
     category: "Tile · Counterplay",
     description:
       "Once: On Enemy piece played here: Spend {count:1} Charge to destroy it. (Reset: Full Charge)",
-    rarity: "uncommon",
     cost: 5,
     initRuntime: () => ({ used: false }),
     visual: {

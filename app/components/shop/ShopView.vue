@@ -11,7 +11,7 @@ import {
 } from "~/composables/usePieceTooltip";
 import { useTooltipFormatter } from "~/composables/useTooltipFormatter";
 import { getEnemyMaxHpForRun, getRoundSpec } from "~/engine/combatResolver";
-import { formatHp } from "~/engine/config";
+import { formatHp, getEnemyBaseSpeedForRound } from "~/engine/config";
 import { areBeaconTagsMergeCompatible, isBeaconMaxed } from "~/engine/effects";
 import {
   getBeaconDef,
@@ -125,6 +125,7 @@ const nextStageInfo = computed(() => {
   const nextRound = r.round + 1;
   const spec = getRoundSpec(nextRound, runStore.effectiveConfig);
   const hp = formatHp(getEnemyMaxHpForRun(nextRound, r.difficultyTier));
+  const speed = getEnemyBaseSpeedForRound(nextRound, runStore.effectiveConfig);
   const bossRuleId = r.bossSchedule[nextRound] ?? null;
   const bossDef = getBossRuleDef(bossRuleId);
   return {
@@ -133,6 +134,7 @@ const nextStageInfo = computed(() => {
     bossDef: bossDef ?? null,
     name: bossDef ? bossDef.name : spec.label,
     hp,
+    speed,
     skill: bossDef
       ? bossDef.description
       : "Standard battle",
@@ -761,6 +763,7 @@ onMounted(() => {
               variant="banner"
               :round-label="`R${nextStageInfo.round}`"
               :hp-label="`${nextStageInfo.hp} HP`"
+              :speed-label="`${nextStageInfo.speed} SPD`"
               class="flex-1 min-w-0"
             />
             <div
@@ -771,11 +774,14 @@ onMounted(() => {
                 <span class="text-xs font-black uppercase tracking-wider truncate text-slate-200">
                   R{{ nextStageInfo.round }} · {{ nextStageInfo.name }}
                 </span>
-                <span
-                  class="text-xs font-black text-sky-400 tabular-nums shrink-0"
-                >
-                  {{ nextStageInfo.hp }} HP
-                </span>
+                <div class="flex items-center gap-2 shrink-0 tabular-nums">
+                  <span class="text-[11px] font-bold text-amber-300">
+                    {{ nextStageInfo.speed }} SPD
+                  </span>
+                  <span class="text-xs font-black text-sky-400">
+                    {{ nextStageInfo.hp }} HP
+                  </span>
+                </div>
               </div>
               <div
                 class="mt-0.5 text-[11px] text-slate-400 leading-snug line-clamp-2"

@@ -9,6 +9,7 @@ import {
   ROUND_HP_TABLES,
   getEffectiveConfig,
   getEndlessEnemyHp,
+  getEnemyBaseSpeedForRound,
   type GameConfig,
 } from "./config";
 import {
@@ -450,11 +451,7 @@ export function initCombat(
     run.difficultyTier,
     Boolean(bossRuleId),
   );
-  const stepsUpTo24 = Math.floor((Math.min(run.round, 24) - 1) / config.enemySpeedRoundStepInterval);
-  const stepsAfter24 = run.round > 24
-    ? Math.floor((run.round - 25) / config.enemySpeedRoundStepInterval) + 1
-    : 0;
-  const roundSpeedBonus = stepsUpTo24 * config.enemySpeedRoundStepBase + stepsAfter24 * config.enemySpeedRoundStepEndless;
+  const enemyBaseSpeed = getEnemyBaseSpeedForRound(run.round, config);
 
   const state: CombatState = {
     setId: run.setId,
@@ -508,7 +505,7 @@ export function initCombat(
     playerSpeedSurgeRemaining: 0,
     playerBaseSpeed: config.playerBaseSpeed,
     playerBonusSpeedThisRound: 0,
-    enemyBaseSpeed: config.enemyBaseSpeed + roundSpeedBonus,
+    enemyBaseSpeed,
     enemySpeedPenaltyTurns: 0,
     enemySlowActionsRemaining: 0,
     enemyChillStacks: 0,

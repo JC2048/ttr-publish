@@ -178,10 +178,7 @@ function compareCharms(
 }
 
 const sortedTiles = computed(() =>
-  [...TILES].sort((a, b) =>
-    (RARITY_ORDER[a.rarity] ?? 9) - (RARITY_ORDER[b.rarity] ?? 9)
-    || a.name.localeCompare(b.name)
-  )
+  [...TILES].sort((a, b) => a.name.localeCompare(b.name))
 )
 
 const beaconSections = computed<CompendiumSection<(typeof BEACONS)[number]>[]>(() => {
@@ -439,6 +436,7 @@ const hoveredUpgradeAccentColor = computed(() => {
     || entry.key.startsWith('engravings:')
     || entry.key.startsWith('volatiles:')
     || entry.key.startsWith('volatileVariants:')
+    || entry.key.startsWith('tiles:')
   if (!isUpgrade) return undefined
   return tailwindColorToCss(entry.visual.iconColorClass, 'text', '') || undefined
 })
@@ -528,9 +526,8 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       visual: t.visual,
       iconKind: 'tile',
       price: t.cost,
-      rarity: t.rarity,
       masteryTier: metaStore.meta.compendium.mastery.tiles[t.id],
-      tags: ['tile', t.rarity, t.category.toLowerCase(), ...extractDescKeywords(t.description)]
+      tags: ['tile', t.category.toLowerCase(), ...extractDescKeywords(t.description)]
     })
   }
   for (const b of BEACONS) {
@@ -1093,7 +1090,7 @@ async function toggleSearchMode() {
                   v-for="t in sortedTiles"
                   :key="t.id"
                   :class="itemSlotClass"
-                  @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost, t.rarity)"
+                  @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost)"
                 >
                   <CommonAppIcon
                     kind="tile"
