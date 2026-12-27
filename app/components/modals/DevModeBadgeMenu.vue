@@ -34,6 +34,11 @@ function openCheatPanel() {
   emit('openCheatPanel')
 }
 
+function openTierList() {
+  menuOpen.value = false
+  void navigateTo('/tierlist')
+}
+
 onMounted(() => {
   document.addEventListener('mousedown', onDocClick)
   window.addEventListener('keydown', onKeyDown)
@@ -137,6 +142,15 @@ onBeforeUnmount(() => {
       </button>
 
       <div class="my-0.5 border-t border-slate-800" />
+
+      <button
+        type="button"
+        class="flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-slate-900 hover:bg-slate-800 text-amber-200 font-bold text-xs px-3 py-2 transition-colors cursor-pointer"
+        @click="openTierList"
+      >
+        <UIcon name="i-material-symbols-leaderboard" class="text-sm" />
+        <span>Tier List</span>
+      </button>
 
       <button
         type="button"
