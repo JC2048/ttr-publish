@@ -41,7 +41,8 @@ const {
   importJson
 } = useTierListState(validKeys)
 
-// Global category filters (top center): affect left pool display ONLY
+// Global category filters (top center): hides/shows items in both left pool and tier rows
+// (underlying tier placements remain preserved while hidden)
 const enabledCategories = ref<Record<TierCategoryId, boolean>>({
   pieces: true,
   tiles: true,
@@ -176,13 +177,53 @@ function setTierRowRef(tier: TierId, el: unknown) {
   tierRowEls.value[tier] = unwrapComponentEl(el)
 }
 
+const visibleTierItems = computed<Record<TierId, string[]>>(() => {
+  const result: Record<TierId, string[]> = { S: [], A: [], B: [], C: [], D: [] }
+  for (const tier of ['S', 'A', 'B', 'C', 'D'] as const) {
+    result[tier] = tiers.value[tier].filter((key) => {
+      const item = TIER_LIST_ITEM_MAP.get(key)
+      return item ? enabledCategories.value[item.category] : false
+    })
+  }
+  return result
+})
+
+function mapVisibleIndexToFullIndex(key: string, targetTier: TierId, visibleTargetIdx: number): number {
+  const fullList = tiers.value[targetTier]
+  const visibleList = visibleTierItems.value[targetTier]
+  const dest = fullList.filter(k => k !== key)
+  const curVisIdx = visibleList.indexOf(key)
+
+  if (curVisIdx === -1) {
+    // Coming from outside this tier
+    if (visibleTargetIdx >= visibleList.length) return dest.length
+    const anchorKey = visibleList[visibleTargetIdx]
+    if (!anchorKey) return dest.length
+    const anchorIdx = dest.indexOf(anchorKey)
+    return anchorIdx === -1 ? dest.length : anchorIdx
+  }
+
+  // Reordering within this tier
+  if (visibleTargetIdx === curVisIdx) return fullList.indexOf(key)
+  const anchorKey = visibleList[visibleTargetIdx]
+  if (!anchorKey) return dest.length
+  const anchorIdx = dest.indexOf(anchorKey)
+  if (anchorIdx === -1) return dest.length
+  return visibleTargetIdx < curVisIdx ? anchorIdx : anchorIdx + 1
+}
+
 const { dragging, onItemPointerDown } = useTierListDrag({
   tierContainerEls,
   tierRowEls,
   leftPanelEl: leftPanelRef,
   getItemTier,
-  getTierItems: tier => tiers.value[tier],
-  placeItem,
+  getTierItems: tier => visibleTierItems.value[tier],
+  placeItem: (key, tier, visibleIdx) => {
+    const fullIdx = visibleIdx === undefined
+      ? undefined
+      : mapVisibleIndexToFullIndex(key, tier, visibleIdx)
+    placeItem(key, tier, fullIdx)
+  },
   unrankItem
 })
 
@@ -350,7 +391,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Center: Global Category Filter (affects left pool only) -->
+      <!-- Center: Global Category Filter (hides/shows in both left pool and tier rows) -->
       <div class="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 p-1">
         <button
           v-for="cat in TIER_CATEGORY_META"
@@ -360,7 +401,7 @@ onBeforeUnmount(() => {
           :class="enabledCategories[cat.id]
             ? CATEGORY_FILTER_COLORS[cat.id]
             : 'border-transparent bg-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/60'"
-          :title="`${enabledCategories[cat.id] ? 'Hide' : 'Show'} ${cat.label} in left pool (${unrankedCountByCategory[cat.id]} unranked)`"
+          :title="`${enabledCategories[cat.id] ? 'Hide' : 'Show'} ${cat.label} in pool and tier list (${unrankedCountByCategory[cat.id]} unranked)`"
           @click="toggleCategory(cat.id)"
         >
           <span>{{ cat.label }}</span>
@@ -516,8 +557,15 @@ onBeforeUnmount(() => {
             >
               {{ tier.label }}
             </span>
-            <span class="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {{ tiers[tier.id].length }}
+            <span
+              class="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500"
+              :title="visibleTierItems[tier.id].length !== tiers[tier.id].length
+                ? `${visibleTierItems[tier.id].length} shown of ${tiers[tier.id].length} total in ${tier.label}`
+                : undefined"
+            >
+              {{ visibleTierItems[tier.id].length === tiers[tier.id].length
+                ? tiers[tier.id].length
+                : `${visibleTierItems[tier.id].length}/${tiers[tier.id].length}` }}
             </span>
           </div>
 
@@ -529,7 +577,7 @@ onBeforeUnmount(() => {
             class="relative flex min-h-[120px] flex-1 flex-wrap content-start items-start gap-x-0 gap-y-2 p-2"
           >
             <div
-              v-for="itemKey in tiers[tier.id]"
+              v-for="itemKey in visibleTierItems[tier.id]"
               :key="itemKey"
               :data-tier-item-key="itemKey"
               class="relative touch-none select-none"
