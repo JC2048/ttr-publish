@@ -33,11 +33,11 @@ import {
   CORNER_CELLS,
   EDGE_CELLS,
   LINE_ORDER,
+  VOLATILE_IDS,
   formatMult,
   type CellIndex,
   type EngravingId,
   type FocalCategory,
-  type VolatileId,
 } from "../engine/types";
 
 const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
@@ -50,19 +50,6 @@ const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   "empowering",
   "crowning",
   "warding",
-] as const;
-
-const ALL_VOLATILE_IDS: readonly VolatileId[] = [
-  "smoldering",
-  "surging",
-  "echoing",
-  "splintering",
-  "hasting",
-  "cleansing",
-  "guarding",
-  "shattering",
-  "gilding",
-  "rewinding",
 ] as const;
 
 // TODO: Confirm provisional Charm prices, rarities, and Material Symbols icons.
@@ -303,7 +290,7 @@ export const CHARMS = [
       icon: "i-material-symbols-precision-manufacturing",
     },
     onCombatStart(ctx) {
-      const trait = pickRandom(ALL_VOLATILE_IDS, ctx.rngState) ?? "smoldering";
+      const trait = pickRandom(VOLATILE_IDS, ctx.rngState) ?? "smoldering";
       const piece = createVolatilePiece(ctx.run, ctx.config, {
         volatileTrait: trait,
         rngState: ctx.rngState,
@@ -1496,13 +1483,13 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "Jade pieces grow {count:2×} as fast (+0.5 → +1.0); Clear Jade Volatiles gain {mult:+2.0} extra Mult.",
+      "Jade pieces grow {count:2×} as fast (+0.5 → +1.0); Clear Jade Volatiles' per-round Mult bonus is doubled (+0.5 → +1.0/round).",
     rarity: "common",
     cost: 4,
     copyable: false,
     blacklistedForCopy: true,
     jadeGrowthMult: 2,
-    clearJadeBonusMult: 2,
+    clearJadeRoundMult: 2,
     visual: {
       icon: "i-material-symbols-hexagon",
       charmShape: "seal",

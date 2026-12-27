@@ -137,7 +137,6 @@ export interface PieceUpgradeDef {
   isPlainRect?: boolean;
   skipsTurnConsumption?: boolean;
   triggersOverloadBeacons?: boolean;
-  triggersShatterLineOnPlace?: boolean;
   triggersBoardRewind?: boolean;
   onPiecePlaced?: (ctx: PiecePlacedCtx) => void;
   onScore?: (ctx: ScorePieceCtx) => void;
@@ -278,7 +277,7 @@ export interface CharmDef {
   amberEngravingRetriggers?: number;
   firstEngravingRetrigger?: boolean;
   jadeGrowthMult?: number;
-  clearJadeBonusMult?: number;
+  clearJadeRoundMult?: number;
   chargeCapBonus?: number;
   allowsOverchargeMult?: number;
   signalRegistryBoost?: boolean;

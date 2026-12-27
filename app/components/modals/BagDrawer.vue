@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
+import { isPieceDisabled } from '~/engine/effects'
 import { getPieceUpgrade } from '~/engine/factories'
 import { useRunStore } from '~/stores/useRunStore'
 import type { PieceInstance } from '~/engine/types'
@@ -117,7 +118,7 @@ const totalCount = computed(() =>
                 :sections="buildPieceTooltip(piece).sections"
                 :live-value="buildPieceTooltip(piece).liveValue"
                 :growth-badges="getPieceGrowthBadges(piece)"
-                :disabled-piece="Boolean(piece.disabledThisRound)"
+                :disabled-piece="isPieceDisabled(piece)"
                 size="md"
               />
             </div>

@@ -14,6 +14,7 @@ import {
   hasActiveCharm,
   isChargeGainingBeacon,
   isCharmActive,
+  isPieceDisabled,
   isPlainPiece,
   spendCharge
 } from './effects'
@@ -523,7 +524,7 @@ export function scoreCompletedLine(opts: {
   // 1. Per-piece pipeline in strict 0 -> 8 order.
   for (let idx = 0; idx < linePieces.length; idx++) {
     const { cell, piece } = linePieces[idx]!
-    if (piece.disabledThisRound) {
+    if (isPieceDisabled(piece)) {
       pieceExecutions[cell] = 0
       const disabledLog = makeLogNode('piece', `Disabled @ Cell ${cell}`, piece.uid)
       pushLogNode('pieces_tiles', disabledLog)
@@ -1029,7 +1030,7 @@ export function scoreCompletedLine(opts: {
   // Skips disabled pieces, Silencer-blocked Plain pieces, and Trojan lines.
   if (!line.isTrojan && !silencerBlocks) {
     for (const { cell, piece } of linePieces) {
-      if (piece.disabledThisRound) continue
+      if (isPieceDisabled(piece)) continue
       const silencerBlocksPiece = isSilencer && isPlainPiece(piece)
       if (silencerBlocksPiece) continue
       const pieceBeacons: Array<{
@@ -1415,7 +1416,7 @@ export function scoreCompletedLine(opts: {
     handMaterials: nonEmptyHand.map(h => getEffectiveMaterial(h) ?? null),
     nonEmptyHandCount: nonEmptyHand.length,
     radiantLv3BeaconTriggers,
-    hasDisabledPiece: linePieces.some(lp => Boolean(lp.piece.disabledThisRound))
+    hasDisabledPiece: linePieces.some(lp => isPieceDisabled(lp.piece))
   }
   if (!state.lineSnapshotsThisAction) state.lineSnapshotsThisAction = []
   state.lineSnapshotsThisAction.push(snapshot)

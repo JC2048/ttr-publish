@@ -87,9 +87,10 @@ const effectiveTarget = computed<InspectedTarget | null>(() => {
 const pieceMeta = computed(() => {
   const item = effectiveTarget.value
   if (!item) return null
-  if (item.kind === 'piece') return buildPieceTooltip(item.piece)
+  const run = runStore.run
+  const combat = run?.combat ?? null
+  if (item.kind === 'piece') return buildPieceTooltip(item.piece, null, run, combat)
   if (item.kind === 'cell' && item.piece) {
-    const combat = runStore.run?.combat
     const mirrored = combat
       ? getMirroredMaterialForCell(
           playbackStore.displayGrid !== null
@@ -98,7 +99,7 @@ const pieceMeta = computed(() => {
           item.cell
         )
       : null
-    return buildPieceTooltip(item.piece, mirrored)
+    return buildPieceTooltip(item.piece, mirrored, run, combat)
   }
   return null
 })
@@ -158,8 +159,10 @@ const beaconGrowthBadges = computed(() => {
 const pieceGrowthBadges = computed(() => {
   const item = effectiveTarget.value
   if (!item) return []
-  if (item.kind === 'piece') return getPieceGrowthBadges(item.piece)
-  if (item.kind === 'cell' && item.piece) return getPieceGrowthBadges(item.piece)
+  const run = runStore.run
+  const combat = run?.combat ?? null
+  if (item.kind === 'piece') return getPieceGrowthBadges(item.piece, run, combat)
+  if (item.kind === 'cell' && item.piece) return getPieceGrowthBadges(item.piece, run, combat)
   return []
 })
 

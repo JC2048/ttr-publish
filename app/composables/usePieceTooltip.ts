@@ -1,5 +1,6 @@
+import { getClearJadeMultValue, getSeasonedBaseValue, isPieceDisabled } from '~/engine/effects'
 import { getPieceUpgrade, type TrickDef } from '~/engine/factories'
-import { formatScoreNumber, type MaterialId, type PieceInstance, type VisualToken } from '~/engine/types'
+import { formatScoreNumber, type CombatState, type MaterialId, type PieceInstance, type RunState, type VisualToken } from '~/engine/types'
 
 export interface TooltipSection {
   title: string
@@ -32,7 +33,12 @@ export function buildTrickTooltip(def: TrickDef): {
   }
 }
 
-export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: MaterialId | null): PieceTooltipMeta {
+export function buildPieceTooltip(
+  piece: PieceInstance,
+  mirroredMaterial?: MaterialId | null,
+  run?: RunState | null,
+  combat?: CombatState | null
+): PieceTooltipMeta {
   if (piece.owner === 'enemy') {
     return {
       name: 'Enemy O',
@@ -83,7 +89,17 @@ export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: Mater
   const mirroredMat = mirroredMaterial ? getPieceUpgrade(mirroredMaterial) : undefined
 
   const parts = [vol?.name, eng?.name, mat?.name].filter(Boolean)
-  const descParts = [vol?.description, eng?.description, mat?.description].filter(Boolean)
+  const engDesc = eng
+    ? (eng.id === 'seasoned' && piece.isVolatile && run
+        ? `${eng.description} (Current: {base:+${formatScoreNumber(getSeasonedBaseValue(run, combat))} Base})`
+        : eng.description)
+    : undefined
+  const matDesc = mat
+    ? (mat.id === 'clear_jade' && piece.isVolatile && run
+        ? `${mat.description} (Current: {mult:+${formatScoreNumber(getClearJadeMultValue(run, combat))} Mult})`
+        : mat.description)
+    : undefined
+  const descParts = [vol?.description, engDesc, matDesc].filter(Boolean)
   const totalBase = piece.baseValue + piece.bonusBase + (piece.wanderingBase ?? 0)
   const totalBonusBase = piece.bonusBase + (piece.wanderingBase ?? 0)
   const totalBonusMult = Number((piece.bonusMult + (piece.jadeMult ?? 0)).toFixed(2))
@@ -103,7 +119,7 @@ export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: Mater
       title: eng.name,
       tag: eng.volatileOnly ? 'Volatile Engraving' : 'Engraving',
       headerClass: eng.visual.iconColorClass || 'text-sky-300',
-      description: eng.description
+      description: engDesc!
     })
   }
   if (mat) {
@@ -111,7 +127,7 @@ export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: Mater
       title: mat.name,
       tag: mat.volatileOnly ? 'Volatile Material' : 'Material',
       headerClass: mat.visual.iconColorClass || 'text-amber-300',
-      description: mat.description
+      description: matDesc!
     })
   }
   if (mirroredMat) {
@@ -155,7 +171,7 @@ export function buildPieceTooltip(piece: PieceInstance, mirroredMaterial?: Mater
       description: 'Permanently removed on clear, Wipe, or round end instead of returning to your Discard Pile.'
     })
   }
-  if (piece.disabledThisRound) {
+  if (isPieceDisabled(piece)) {
     sections.push({
       title: 'Disabled',
       tag: 'Round Status',

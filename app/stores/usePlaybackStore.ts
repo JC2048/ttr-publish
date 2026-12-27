@@ -764,12 +764,7 @@ export const usePlaybackStore = defineStore('playback', () => {
       case 'BOARD_REWIND':
         wipeWaveSeq.value += 1
         pushPopup('global', 'REWIND!', 'text-cyan-300 font-extrabold text-xl')
-        pushLog('Rewinding: Board cleared, Enemy Gauge 0%, +1 Discard All', 'text-cyan-300 font-semibold')
-        break
-
-      case 'SHATTER_LINE_TRIGGERED':
-        pushPopup(ev.cell, `SHATTER ${ev.lineId}!`, 'text-rose-400 font-extrabold')
-        pushLog(`Shattering triggered ${ev.lineId}`, 'text-rose-400 font-semibold')
+        pushLog('Rewinding: All Enemy pieces destroyed, +1 Discard All', 'text-cyan-300 font-semibold')
         break
 
       case 'ENEMY_CHILLED': {

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import '~/data'
-import { advancePlayerGauge } from '~/engine/actionGauge'
+import { advancePlayerGauge, predictNextActors } from '~/engine/actionGauge'
 import {
   discardAllHand as engineDiscardAllHand,
   finishCombatDefeat,
@@ -49,7 +49,7 @@ import {
   startEndlessFromVictory
 } from '~/engine/stateMachine'
 import { evaluateAchievements, type AchievementEvalContext } from '~/engine/achievementTracker'
-import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
+import { getBeaconDef, getBossRuleDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
 import {
   LINE_ORDER,
   type BeaconTag,
@@ -878,6 +878,7 @@ export const useRunStore = defineStore('run', () => {
     volatileTrait?: VolatileId
     isAnchor?: boolean
     isVanishing?: boolean
+    obsidianSurviveUsed?: boolean
   }
 
   type DevPieceZone = 'hand' | 'draw' | 'discard' | 'board' | 'bag'
@@ -895,6 +896,10 @@ export const useRunStore = defineStore('run', () => {
     return { ok: true, run: run.value }
   }
 
+  function syncDevQueuePreview(combat: CombatState) {
+    playbackStore.nextQueuePreview = predictNextActors(combat, 3, effectiveConfig.value.actionGaugeGoal)
+  }
+
   function devInsertExtraTurn(count = 1): DevActionResult {
     const check = requireDevRun()
     if (!check.ok) return check
@@ -902,7 +907,41 @@ export const useRunStore = defineStore('run', () => {
     if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
     const n = Math.max(1, Math.floor(count))
     combat.queuedPlayerTurns += n
-    return { ok: true, message: `Queued +${n} extra turn${n > 1 ? 's' : ''} (total: ${combat.queuedPlayerTurns})` }
+    syncDevQueuePreview(combat)
+    return { ok: true, message: `Queued +${n} player turn${n > 1 ? 's' : ''} (total: ${combat.queuedPlayerTurns})` }
+  }
+
+  function devRemoveExtraTurn(count = 1): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const n = Math.max(1, Math.floor(count))
+    combat.queuedPlayerTurns = Math.max(0, combat.queuedPlayerTurns - n)
+    syncDevQueuePreview(combat)
+    return { ok: true, message: `Queued player turns: ${combat.queuedPlayerTurns}` }
+  }
+
+  function devInsertExtraBossTurn(count = 1): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const n = Math.max(1, Math.floor(count))
+    combat.queuedEnemyTurns = (combat.queuedEnemyTurns ?? 0) + n
+    syncDevQueuePreview(combat)
+    return { ok: true, message: `Queued +${n} boss turn${n > 1 ? 's' : ''} (total: ${combat.queuedEnemyTurns})` }
+  }
+
+  function devRemoveExtraBossTurn(count = 1): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const n = Math.max(1, Math.floor(count))
+    combat.queuedEnemyTurns = Math.max(0, (combat.queuedEnemyTurns ?? 0) - n)
+    syncDevQueuePreview(combat)
+    return { ok: true, message: `Queued boss turns: ${combat.queuedEnemyTurns}` }
   }
 
   function devAdvancePlayerGauge(amount: number): DevActionResult {
@@ -918,11 +957,40 @@ export const useRunStore = defineStore('run', () => {
     })
     playbackStore.displayPlayerGauge = combat.playerGauge
     playbackStore.playerGaugePunchSeq += 1
+    syncDevQueuePreview(combat)
     const surge = Math.round(combat.playerSpeedSurgeRemaining ?? 0)
     const surgeSuffix = surge > 0 ? ` · Surge: ${surge}%` : ''
     return {
       ok: true,
       message: `Action advancing +${applied}% (Gauge: ${Math.round(combat.playerGauge)}%${surgeSuffix})`
+    }
+  }
+
+  function devRemovePlayerGauge(amount: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.round(amount)
+    if (!Number.isFinite(val) || val <= 0) return { ok: false, message: 'Amount must be greater than 0' }
+    let remaining = val
+    const currentSurge = Math.max(0, combat.playerSpeedSurgeRemaining ?? 0)
+    if (currentSurge > 0) {
+      const drainedSurge = Math.min(currentSurge, remaining)
+      combat.playerSpeedSurgeRemaining = Number((currentSurge - drainedSurge).toFixed(2))
+      remaining -= drainedSurge
+    }
+    if (remaining > 0) {
+      combat.playerGauge = Number(Math.max(0, combat.playerGauge - remaining).toFixed(2))
+    }
+    playbackStore.displayPlayerGauge = combat.playerGauge
+    playbackStore.playerGaugePunchSeq += 1
+    syncDevQueuePreview(combat)
+    const surge = Math.round(combat.playerSpeedSurgeRemaining ?? 0)
+    const surgeSuffix = surge > 0 ? ` · Surge: ${surge}%` : ''
+    return {
+      ok: true,
+      message: `Action advancing -${val}% (Gauge: ${Math.round(combat.playerGauge)}%${surgeSuffix})`
     }
   }
 
@@ -933,6 +1001,7 @@ export const useRunStore = defineStore('run', () => {
     if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
     const val = Math.max(10, Math.round(speed))
     combat.playerBaseSpeed = val
+    syncDevQueuePreview(combat)
     return { ok: true, message: `Player base speed set to ${val}` }
   }
 
@@ -943,7 +1012,104 @@ export const useRunStore = defineStore('run', () => {
     if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
     const val = Math.max(1, Math.round(speed))
     combat.enemyBaseSpeed = val
+    syncDevQueuePreview(combat)
     return { ok: true, message: `Boss base speed set to ${val}` }
+  }
+
+  function devSetBossMaxHp(maxHp: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.max(1, Math.round(maxHp))
+    combat.enemyMaxHp = val
+    if (combat.enemyHp > val) {
+      combat.enemyHp = val
+      playbackStore.displayedEnemyHp = val
+    }
+    return { ok: true, message: `Boss max HP set to ${val}` }
+  }
+
+  function devSetBossHp(hp: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const val = Math.max(1, Math.min(combat.enemyMaxHp, Math.round(hp)))
+    combat.enemyHp = val
+    playbackStore.displayedEnemyHp = val
+    return { ok: true, message: `Boss HP set to ${val}/${combat.enemyMaxHp}` }
+  }
+
+  function devGrantAegis(delta: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const add = Math.round(delta)
+    combat.aegisStacks = Math.max(0, combat.aegisStacks + add)
+    playbackStore.displayAegis = combat.aegisStacks
+    return { ok: true, message: `Aegis: ${combat.aegisStacks}` }
+  }
+
+  function devSetPlayerStatus(key: 'smoke' | 'fatigue' | 'surge', value: boolean | number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    if (key === 'smoke') {
+      combat.smokeActive = Boolean(value)
+      return { ok: true, message: `Smoke & Mirrors: ${combat.smokeActive ? 'ON' : 'OFF'}` }
+    }
+    if (key === 'fatigue') {
+      combat.fatigueActive = Boolean(value)
+      return { ok: true, message: `Fatigue: ${combat.fatigueActive ? 'ON' : 'OFF'}` }
+    }
+    combat.playerSpeedSurgeRemaining = Number(Math.max(0, Number(value) || 0).toFixed(2))
+    syncDevQueuePreview(combat)
+    return { ok: true, message: `2× Speed Surge: ${Math.round(combat.playerSpeedSurgeRemaining)}%` }
+  }
+
+  function devSetEnemyDebuff(
+    key: 'misdirection' | 'chill' | 'slowPct' | 'slowActions',
+    value: number
+  ): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    if (key === 'misdirection') {
+      combat.misdirectionStacks = Math.max(0, Math.round(value))
+      syncDevQueuePreview(combat)
+      return { ok: true, message: `Misdirection: ${combat.misdirectionStacks}` }
+    }
+    if (key === 'chill') {
+      combat.enemyChillStacks = Math.max(0, Math.round(value))
+      syncDevQueuePreview(combat)
+      return { ok: true, message: `Chill: ${combat.enemyChillStacks} (-${Math.min(80, combat.enemyChillStacks * 10)}%)` }
+    }
+    if (key === 'slowPct') {
+      combat.enemySlowPctUntilNextMove = Number(Math.max(0, Math.min(0.8, value)).toFixed(2))
+      syncDevQueuePreview(combat)
+      return { ok: true, message: `Slow %: -${Math.round(combat.enemySlowPctUntilNextMove * 100)}%` }
+    }
+    combat.enemySlowActionsRemaining = Math.max(0, Math.round(value))
+    syncDevQueuePreview(combat)
+    return { ok: true, message: `Slow Motion: ${combat.enemySlowActionsRemaining}` }
+  }
+
+  function devSetBossRule(ruleId: string | null): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    const combat = check.run.combat
+    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
+    const nextId = ruleId || null
+    const def = nextId ? getBossRuleDef(nextId) : undefined
+    if (nextId && !def) return { ok: false, message: `Unknown boss rule: ${nextId}` }
+    combat.bossRule = nextId
+    combat.wipeBossPctOverride = def?.wipeBossPctOverride ?? null
+    syncDevQueuePreview(combat)
+    return { ok: true, message: def ? `Boss ability set to ${def.name}` : 'Boss ability cleared' }
   }
 
   function devDealDamageToBoss(amount: number): DevActionResult {
@@ -1205,8 +1371,13 @@ export const useRunStore = defineStore('run', () => {
     target.engraving = cfg.engraving || undefined
     target.volatileTrait = cfg.isVolatile ? (cfg.volatileTrait || undefined) : undefined
     target.isVolatile = cfg.isVolatile ? true : undefined
-    target.isAnchor = cfg.isAnchor ? true : undefined
+    if (cfg.isAnchor !== undefined) {
+      target.isAnchor = cfg.isAnchor ? true : undefined
+    }
     target.isVanishing = cfg.isVanishing ? true : undefined
+    if (cfg.obsidianSurviveUsed !== undefined) {
+      target.obsidianSurviveUsed = cfg.obsidianSurviveUsed
+    }
   }
 
   function devAddPieceToBag(cfg: DevPieceConfig): DevActionResult {
@@ -1280,7 +1451,7 @@ export const useRunStore = defineStore('run', () => {
       if (zone === 'draw') return combat.drawPile.find(p => p.uid === uid) ?? null
       if (zone === 'discard') return combat.discardPile.find(p => p.uid === uid) ?? null
       if (zone === 'board') {
-        return combat.grid.find(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile) ?? null
+        return combat.grid.find(p => p?.uid === uid && p.owner === 'player') ?? null
       }
     }
     return runState.permanentBag.find(p => p.uid === uid) ?? null
@@ -1291,7 +1462,9 @@ export const useRunStore = defineStore('run', () => {
     if (!check.ok) return check
     const target = findPieceInZone(check.run, zone, uid)
     if (!target) return { ok: false, message: `Piece not found in ${zone}` }
-    const normalized = { ...cfg, isVolatile: false }
+    const normalized: DevPieceConfig = target.isVolatile
+      ? { ...cfg, isVolatile: true, volatileTrait: cfg.volatileTrait ?? target.volatileTrait }
+      : { ...cfg, isVolatile: false }
     applyPieceConfig(target, normalized)
     const bagPiece = check.run.permanentBag.find(p => p.uid === uid)
     if (bagPiece && bagPiece !== target) {
@@ -1304,7 +1477,7 @@ export const useRunStore = defineStore('run', () => {
         combat.hand.find(p => p?.uid === uid)
         ?? combat.drawPile.find(p => p.uid === uid)
         ?? combat.discardPile.find(p => p.uid === uid)
-        ?? combat.grid.find(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+        ?? combat.grid.find(p => p?.uid === uid && p.owner === 'player')
       if (combatMatch && combatMatch !== target) {
         applyPieceConfig(combatMatch, normalized)
       }
@@ -1328,7 +1501,7 @@ export const useRunStore = defineStore('run', () => {
           removed = true
         }
       } else if (zone === 'board') {
-        const idx = combat.grid.findIndex(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+        const idx = combat.grid.findIndex(p => p?.uid === uid && p.owner === 'player')
         if (idx >= 0) {
           combat.grid[idx] = null
           removed = true
@@ -1348,7 +1521,7 @@ export const useRunStore = defineStore('run', () => {
       } else if (zone === 'bag') {
         const handIdx = combat.hand.findIndex(p => p?.uid === uid)
         if (handIdx >= 0) { combat.hand[handIdx] = null; removed = true }
-        const gridIdx = combat.grid.findIndex(p => p?.uid === uid && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+        const gridIdx = combat.grid.findIndex(p => p?.uid === uid && p.owner === 'player')
         if (gridIdx >= 0) { combat.grid[gridIdx] = null; removed = true }
         const drawIdx = combat.drawPile.findIndex(p => p.uid === uid)
         if (drawIdx >= 0) { combat.drawPile.splice(drawIdx, 1); removed = true }
@@ -1625,16 +1798,26 @@ export const useRunStore = defineStore('run', () => {
     shopNextRound,
     continueEndless,
     devInsertExtraTurn,
+    devRemoveExtraTurn,
+    devInsertExtraBossTurn,
+    devRemoveExtraBossTurn,
     devAdvancePlayerGauge,
+    devRemovePlayerGauge,
     devSetPlayerBaseSpeed,
     devSetEnemyBaseSpeed,
+    devSetBossMaxHp,
+    devSetBossHp,
     devDealDamageToBoss,
     devDealDamageToPlayer,
     devSetCoins,
     devAddCoins,
     devSetPlayerHp,
     devSetAegis,
+    devGrantAegis,
     devSetCharge,
+    devSetPlayerStatus,
+    devSetEnemyDebuff,
+    devSetBossRule,
     devSkipToRoundClear,
     devSkipToShop,
     devClearBoard,

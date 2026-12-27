@@ -1,5 +1,5 @@
 import { advancePlayerGauge } from '../engine/actionGauge'
-import { addCoins, gainCharge, isCharmActive } from '../engine/effects'
+import { addCoins, gainCharge, getSeasonedBaseValue, isCharmActive } from '../engine/effects'
 import { definePieceUpgrade } from '../engine/factories'
 import { rollChance } from '../engine/rng'
 
@@ -176,7 +176,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Seasoned',
     category: 'Volatile Engraving',
-    description: 'Fixed {base:+50 Base} when scored.',
+    description: '{base:+50 Base} plus {base:+4 Base} per round, or equal to the highest-valued Wandering piece in your Bag (whichever is higher).',
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-explore',
@@ -185,7 +185,7 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-byakuroku'
     },
     onScore(ctx) {
-      ctx.addBase(50, 'Seasoned')
+      ctx.addBase(getSeasonedBaseValue(ctx.run, ctx.state), 'Seasoned')
     }
   }),
   definePieceUpgrade({
@@ -238,7 +238,7 @@ export const ENGRAVINGS = [
     category: 'Engraving · Survival',
     description: 'On piece scored: {chance:1 / 2} chance to gain {count:1} Aegis.',
     visual: {
-      icon: 'i-material-symbols-verified-user',
+      icon: 'i-material-symbols-health-and-safety',
       bgClass: 'bg-np-sumi',
       borderClass: 'border-np-ainezumi',
       iconColorClass: 'text-np-wakatake'

@@ -68,11 +68,11 @@ export function useSoundEffects() {
       playTone({ freq: 115, endFreq: 38, duration: 0.34, type: 'sawtooth', volume: 0.12 })
     },
     playBossIntro(isMajor = false) {
-      playTone({ freq: isMajor ? 82 : 110, endFreq: isMajor ? 52 : 70, duration: 0.45, type: 'sawtooth', volume: isMajor ? 0.11 : 0.085 })
-      playTone({ freq: isMajor ? 123 : 165, endFreq: isMajor ? 92 : 124, duration: 0.38, type: 'triangle', volume: isMajor ? 0.08 : 0.06 })
+      playTone({ freq: isMajor ? 82 : 110, endFreq: isMajor ? 52 : 70, duration: 0.45, type: 'sawtooth', volume: isMajor ? 0.076 : 0.059 })
+      playTone({ freq: isMajor ? 123 : 165, endFreq: isMajor ? 92 : 124, duration: 0.38, type: 'triangle', volume: isMajor ? 0.055 : 0.041 })
     },
     playBossDock() {
-      playTone({ freq: 185, endFreq: 90, duration: 0.16, type: 'triangle', volume: 0.08 })
+      playTone({ freq: 185, endFreq: 90, duration: 0.16, type: 'triangle', volume: 0.055 })
     }
   }
 }

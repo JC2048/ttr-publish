@@ -1,4 +1,5 @@
-import { formatCompactGrowth, type OwnedItemState, type PieceInstance } from '~/engine/types'
+import { getClearJadeMultValue, getSeasonedBaseValue } from '~/engine/effects'
+import { formatCompactGrowth, type CombatState, type OwnedItemState, type PieceInstance, type RunState } from '~/engine/types'
 
 export interface GrowthBadgeSegment {
   kind: 'base' | 'mult' | 'xmult'
@@ -21,11 +22,24 @@ export function isXMultBadge(label: string | undefined): boolean {
 /**
  * Permanent growth badges for a Piece (bonusBase / bonusMult).
  */
-export function getPieceGrowthBadges(piece: PieceInstance | null | undefined): GrowthBadgeSegment[] {
+export function getPieceGrowthBadges(
+  piece: PieceInstance | null | undefined,
+  run?: RunState | null,
+  combat?: CombatState | null
+): GrowthBadgeSegment[] {
   if (!piece) return []
   const badges: GrowthBadgeSegment[] = []
-  const totalBase = piece.bonusBase + (piece.wanderingBase ?? 0)
-  const totalMult = Number((piece.bonusMult + (piece.jadeMult ?? 0)).toFixed(2))
+  let totalBase = piece.bonusBase + (piece.wanderingBase ?? 0)
+  let totalMult = piece.bonusMult + (piece.jadeMult ?? 0)
+  if (run && piece.isVolatile) {
+    if (piece.material === 'clear_jade') {
+      totalMult += getClearJadeMultValue(run, combat)
+    }
+    if (piece.engraving === 'seasoned') {
+      totalBase += getSeasonedBaseValue(run, combat)
+    }
+  }
+  totalMult = Number(totalMult.toFixed(2))
   if (totalBase > 0) {
     badges.push({ kind: 'base', label: formatGrowthNumber(totalBase) })
   }

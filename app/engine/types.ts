@@ -49,17 +49,18 @@ export type EngravingId =
   | 'destined'
   | 'seasoned'
   | 'warding'
-export type VolatileId =
-  | 'smoldering'
-  | 'surging'
-  | 'echoing'
-  | 'splintering'
-  | 'hasting'
-  | 'cleansing'
-  | 'guarding'
-  | 'shattering'
-  | 'gilding'
-  | 'rewinding'
+export const VOLATILE_IDS = [
+  'smoldering',
+  'surging',
+  'echoing',
+  'splintering',
+  'hasting',
+  'cleansing',
+  'guarding',
+  'gilding',
+  'rewinding'
+] as const
+export type VolatileId = (typeof VOLATILE_IDS)[number]
 export type ActionActor = 'player' | 'enemy'
 export type GridKeyLayout = 'default' | 'numpad' | 'magic_square' | 'chaotic'
 
@@ -306,6 +307,7 @@ export interface CombatState {
   playerGauge: number
   enemyGauge: number
   queuedPlayerTurns: number
+  queuedEnemyTurns?: number
   playerSpeedSurgeRemaining: number
   playerBaseSpeed: number
   playerBonusSpeedThisRound: number
@@ -582,7 +584,6 @@ export type GameEvent =
   | { type: 'CHARGE_CHANGED'; delta: number; total: number; baseCap: number; maxCap: number; source: string; cell?: CellIndex }
   | { type: 'FOCAL_TRIGGERED'; cell: CellIndex; category: FocalCategory; level: 1 | 2 | 3 }
   | { type: 'BOARD_REWIND'; source: string }
-  | { type: 'SHATTER_LINE_TRIGGERED'; lineId: LineId; cell: CellIndex }
   | { type: 'ENEMY_CHILLED'; stacks: number; source: string; cell?: CellIndex }
   | { type: 'ENEMY_PIECE_DESTROYED'; cell: CellIndex; pieceUid: string; source: string }
   | { type: 'ROUND_ENDED'; winner: 'player' | 'enemy'; reason: string }

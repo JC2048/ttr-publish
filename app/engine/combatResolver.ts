@@ -30,6 +30,7 @@ import {
   getGuidingStarRollsForCell,
   hasActiveCharm,
   isBeaconMaxed,
+  isPieceDisabled,
   isPlainPiece,
   isChargeGainingBeacon,
   isCharmActive,
@@ -502,6 +503,7 @@ export function initCombat(
     playerGauge: 0,
     enemyGauge: 0,
     queuedPlayerTurns: 0,
+    queuedEnemyTurns: 0,
     playerSpeedSurgeRemaining: 0,
     playerBaseSpeed: config.playerBaseSpeed,
     playerBonusSpeedThisRound: 0,
@@ -782,6 +784,21 @@ function dispatchNextActor(
     });
     events.push({ type: "TURN_CHANGED", turn: state.turn, next: "player" });
     checkNoPlayablePiecesDefeat();
+    return;
+  }
+
+  if ((state.queuedEnemyTurns ?? 0) > 0) {
+    state.queuedEnemyTurns = Math.max(0, (state.queuedEnemyTurns ?? 0) - 1);
+    state.subPhase = "AI_THINKING";
+    state.consecutivePlayerActions = 0;
+    events.push({
+      type: "GAUGE_ADVANCED",
+      playerGauge: state.playerGauge,
+      enemyGauge: state.enemyGauge,
+      nextActor: "enemy",
+      nextQueue: predictNextActors(state, 3, config.actionGaugeGoal),
+    });
+    events.push({ type: "TURN_CHANGED", turn: state.turn, next: "enemy" });
     return;
   }
 
@@ -1530,9 +1547,6 @@ export function placePlayerPiece(
   const skipsTurn = Boolean(
     getPieceUpgrade(piece.volatileTrait)?.skipsTurnConsumption,
   );
-  const triggersShatter = Boolean(
-    getPieceUpgrade(piece.volatileTrait)?.triggersShatterLineOnPlace,
-  );
 
   // Helper to fire onTurnElapsed across active Charms (e.g., Solar Dial)
   const fireTurnElapsed = (actor: "player" | "enemy") => {
@@ -1737,14 +1751,24 @@ export function placePlayerPiece(
           });
         if (wantsShatter) {
           if (tileDef?.preventsGlassShatter) {
-            clearedPiece.disabledThisRound = true;
-            events.push({
-              type: "TRIGGER_BADGE",
-              source: "Annealing Tile",
-              label: "Annealing: Disabled",
-              cell,
-              tone: "count",
-            });
+            if (!clearedPiece.isVolatile) {
+              clearedPiece.disabledThisRound = true;
+              events.push({
+                type: "TRIGGER_BADGE",
+                source: "Annealing Tile",
+                label: "Annealing: Disabled",
+                cell,
+                tone: "count",
+              });
+            } else {
+              events.push({
+                type: "TRIGGER_BADGE",
+                source: "Annealing Tile",
+                label: "Volatile: Immune",
+                cell,
+                tone: "count",
+              });
+            }
           } else {
             shattered = true;
             events.push({
@@ -1822,10 +1846,10 @@ export function placePlayerPiece(
               state.discardPile.includes(r.piece),
           );
         if (lineCandidates.length === 0) continue;
-        const nonDisabled = lineCandidates.filter((r) => !r.piece.disabledThisRound);
+        const nonDisabled = lineCandidates.filter((r) => !isPieceDisabled(r.piece));
         const pool = nonDisabled.length > 0 ? nonDisabled : lineCandidates;
         const picked = pickRandom(pool, run.rngState);
-        if (picked) {
+        if (picked && !picked.piece.isVolatile) {
           picked.piece.disabledThisRound = true;
           events.push({
             type: "BOSS_EVENT",
@@ -1891,8 +1915,7 @@ export function placePlayerPiece(
     // (Tiles & Beacons stay fixed; does not re-trigger line detection).
     if (
       bossDef?.rotatesBoardOnClear &&
-      linesToClean.length > 0 &&
-      !rewindTriggered
+      linesToClean.length > 0
     ) {
       const rotMap: readonly CellIndex[] = [2, 5, 8, 1, 4, 7, 0, 3, 6];
       const nextGrid: (PieceInstance | null)[] = Array.from(
@@ -1930,44 +1953,22 @@ export function placePlayerPiece(
     for (let i = 0; i < 9; i++) {
       const cell = i as CellIndex;
       const p = state.grid[cell];
-      if (!p) continue;
-      if (
-        p.owner === "player" &&
-        !p.isAnchor &&
-        !p.isVolatile &&
-        !p.isVanishing
-      ) {
-        p.tempMaterial = undefined;
-        p.obsidianSurviveUsed = false;
-        state.discardPile.push(p);
-      } else if (
-        p.owner === "player" &&
-        !p.isAnchor &&
-        !p.isVolatile &&
-        p.isVanishing
-      ) {
-        run.piecesDestroyedOrVanishedThisRun =
-          (run.piecesDestroyedOrVanishedThisRun ?? 0) + 1;
-      } else if (p.owner === "enemy") {
-        notifyEnemyRemovedUnscored(run, state, config, events);
-      }
+      if (!p || p.owner !== "enemy") continue;
       state.grid[cell] = null;
+      events.push({
+        type: "ENEMY_PIECE_DESTROYED",
+        cell,
+        pieceUid: p.uid,
+        source: "Rewinding",
+      });
       events.push({
         type: "PIECE_CLEARED",
         cell,
         pieceUid: p.uid,
         reason: "score",
       });
+      notifyEnemyRemovedUnscored(run, state, config, events);
     }
-    const prevEnemyGauge = state.enemyGauge;
-    state.enemyGauge = 0;
-    events.push({
-      type: "GAUGE_MODIFIED",
-      target: "enemy",
-      delta: -prevEnemyGauge,
-      value: 0,
-      source: "Rewinding",
-    });
     state.discardsRemaining += 1;
     events.push({ type: "BOARD_REWIND", source: "Rewinding" });
   };
@@ -2464,54 +2465,6 @@ export function placePlayerPiece(
     return false;
   };
 
-  // Shattering Volatile: immediately pick 1 random line through placedCellFinal, score X's, wipe ALL 3 cells (incl O's)
-  if (triggersShatter && state.grid[placedCellFinal]?.uid === piece.uid) {
-    const candidateLines = LINE_ORDER.filter((lId) =>
-      STANDARD_LINES[lId].includes(placedCellFinal),
-    );
-    const scoredCandidates = candidateLines.map((lId) => {
-      const cells = STANDARD_LINES[lId];
-      const enemyCount = cells.filter(
-        (c) => state.grid[c]?.owner === "enemy",
-      ).length;
-      const playerCount = cells.filter(
-        (c) => state.grid[c]?.owner === "player",
-      ).length;
-      return { lId, enemyCount, playerCount };
-    });
-    scoredCandidates.sort(
-      (a, b) => b.enemyCount - a.enemyCount || a.playerCount - b.playerCount,
-    );
-    const best = scoredCandidates[0];
-    const topTied = best
-      ? scoredCandidates.filter(
-          (c) =>
-            c.enemyCount === best.enemyCount &&
-            c.playerCount === best.playerCount,
-        )
-      : [];
-    const chosenLineId = pickRandom(topTied, run.rngState)?.lId ?? null;
-    if (chosenLineId) {
-      const chosenLine: CompletedLine = {
-        id: chosenLineId,
-        beaconLineId: chosenLineId,
-        cells: [...STANDARD_LINES[chosenLineId]],
-        isDiagonal: chosenLineId === "D0" || chosenLineId === "D1",
-      };
-      events.push({
-        type: "SHATTER_LINE_TRIGGERED",
-        lineId: chosenLineId,
-        cell: placedCellFinal,
-      });
-      const ended = resolveScoringSession([chosenLine], {
-        isShatter: true,
-        includeEnemyOs: true,
-        labelSuffix: "(Shatter)",
-      });
-      if (ended) return { ok: true, events };
-    }
-  }
-
   // Line Detection (ALWAYS BEFORE WIPE)
   const completedLines = detectPlayerLines(state);
   if (completedLines.length === 0) {
@@ -2565,13 +2518,12 @@ export function placePlayerPiece(
     applyBoardRewind();
     state.enemyScoredLastTurn = false;
     state.playerGauge = 0;
-    state.enemyGauge = 0;
     state.subPhase = "PLAYER_INPUT";
     fireTurnElapsed("player");
     events.push({
       type: "GAUGE_ADVANCED",
       playerGauge: 0,
-      enemyGauge: 0,
+      enemyGauge: state.enemyGauge,
       nextActor: "player",
       nextQueue: predictNextActors(state, 3, config.actionGaugeGoal),
     });

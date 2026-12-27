@@ -5,6 +5,7 @@ import {
   applyMaterialToPiece,
   createVolatilePiece,
   getEffectiveMaterial,
+  isPieceDisabled,
   normalizeVolatileMaterial,
   getOrthogonalNeighbors,
   notifyEnemyRemovedUnscored,
@@ -13,21 +14,13 @@ import { definePieceUpgrade } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
 import {
   STANDARD_LINES,
+  VOLATILE_IDS,
   type CellIndex,
-  type VolatileId,
 } from "../engine/types";
 
-const NON_SPLINTERING_VOLATILES: readonly VolatileId[] = [
-  "smoldering",
-  "surging",
-  "echoing",
-  "hasting",
-  "cleansing",
-  "guarding",
-  "shattering",
-  "gilding",
-  "rewinding",
-] as const;
+const NON_SPLINTERING_VOLATILES = VOLATILE_IDS.filter(
+  (id) => id !== "splintering",
+);
 
 // TODO: Confirm final Material Symbols icon choices for individual Volatiles.
 export const VOLATILES = [
@@ -53,7 +46,7 @@ export const VOLATILES = [
     name: "Surging",
     category: "Volatile · Spatial",
     description:
-      "On place, copies its Material to {count:1} adjacent Piece (prioritizes pieces with no Material).",
+      "On place, copies its Material to {count:1} adjacent piece with no Material.",
     visual: {
       icon: "i-material-symbols-open-with",
       bgClass: "bg-np-kyara/70",
@@ -68,14 +61,14 @@ export const VOLATILES = [
         .map((nCell) => ({ cell: nCell, piece: ctx.state.grid[nCell] }))
         .filter(
           (e): e is { cell: CellIndex; piece: NonNullable<typeof e.piece> } =>
-            e.piece != null && e.piece.owner === "player" && !e.piece.isAnchor,
+            e.piece != null &&
+            e.piece.owner === "player" &&
+            !e.piece.isAnchor &&
+            !isPieceDisabled(e.piece) &&
+            !getEffectiveMaterial(e.piece),
         );
       if (neighbors.length === 0) return;
-      const withoutMat = neighbors.filter(
-        (n) => !getEffectiveMaterial(n.piece),
-      );
-      const pool = withoutMat.length > 0 ? withoutMat : neighbors;
-      const chosen = pickRandom(pool, ctx.rngState);
+      const chosen = pickRandom(neighbors, ctx.rngState);
       if (!chosen) return;
       applyMaterialToPiece(chosen.piece, copiedMat);
       ctx.events.push({
@@ -111,14 +104,14 @@ export const VOLATILES = [
     name: "Splintering",
     category: "Volatile · Bag/Gen",
     description:
-      "When cleared, adds {count:1} random Volatile piece to Volatile Tray (cannot spawn Splintering).",
+      "On place, adds {count:1} random Volatile piece to the Volatile Tray (cannot spawn Splintering).",
     visual: {
       icon: "i-material-symbols-auto-awesome",
       bgClass: "bg-np-tetsukon/75",
       borderClass: "border-np-nadeshiko border-dashed",
       iconColorClass: "text-np-nadeshiko",
     },
-    onPieceCleared(ctx) {
+    onPiecePlaced(ctx) {
       // Self-exclusion guardrail: Splintering never spawns Splintering.
       const trait =
         pickRandom(NON_SPLINTERING_VOLATILES, ctx.rngState) ?? "smoldering";
@@ -155,7 +148,7 @@ export const VOLATILES = [
     name: "Cleansing",
     category: "Volatile · Control",
     description:
-      "On Cleansing piece played: immediately destroy {count:1} adjacent Enemy piece.",
+      "On place, destroy {count:1} adjacent Enemy piece (or {count:1} random Enemy piece if none are adjacent).",
     visual: {
       icon: "i-material-symbols-cleaning-services",
       bgClass: "bg-np-chitose/75",
@@ -166,22 +159,32 @@ export const VOLATILES = [
       const adjEnemies = getOrthogonalNeighbors(ctx.cell).filter(
         (nc) => ctx.state.grid[nc]?.owner === "enemy",
       );
-      if (adjEnemies.length === 0) return;
-      // Prefer an O blocking a Player 2-in-a-row line
-      const lineValues = Object.values(STANDARD_LINES);
-      const blocking = adjEnemies.filter((oCell) =>
-        lineValues.some((cells) => {
-          if (!cells.includes(oCell)) return false;
-          const xCount = cells.filter(
-            (c) => c !== oCell && ctx.state.grid[c]?.owner === "player",
-          ).length;
-          return xCount === 2;
-        }),
-      );
-      const targetCell = pickRandom(
-        blocking.length > 0 ? blocking : adjEnemies,
-        ctx.rngState,
-      );
+      let targetCell: CellIndex | null | undefined;
+      if (adjEnemies.length > 0) {
+        // Prefer an O blocking a Player 2-in-a-row line
+        const lineValues = Object.values(STANDARD_LINES);
+        const blocking = adjEnemies.filter((oCell) =>
+          lineValues.some((cells) => {
+            if (!cells.includes(oCell)) return false;
+            const xCount = cells.filter(
+              (c) => c !== oCell && ctx.state.grid[c]?.owner === "player",
+            ).length;
+            return xCount === 2;
+          }),
+        );
+        targetCell = pickRandom(
+          blocking.length > 0 ? blocking : adjEnemies,
+          ctx.rngState,
+        );
+      } else {
+        const allEnemies: CellIndex[] = [];
+        for (let i = 0; i < 9; i++) {
+          if (ctx.state.grid[i]?.owner === "enemy") {
+            allEnemies.push(i as CellIndex);
+          }
+        }
+        targetCell = pickRandom(allEnemies, ctx.rngState);
+      }
       if (targetCell == null) return;
       const enemyPiece = ctx.state.grid[targetCell];
       if (!enemyPiece) return;
@@ -207,7 +210,7 @@ export const VOLATILES = [
     name: "Guarding",
     category: "Volatile · Survival",
     description:
-      "On piece played: Gain {count:1} Aegis.",
+      "On piece played: Gain {count:2} Aegis.",
     visual: {
       icon: "i-material-symbols-shield",
       bgClass: "bg-np-chitose/80",
@@ -215,22 +218,7 @@ export const VOLATILES = [
       iconColorClass: "text-np-wakatake",
     },
     onPiecePlaced(ctx) {
-      addAegis(ctx.state, ctx.config, 1, ctx.events, "Guarding");
-    },
-  }),
-  definePieceUpgrade({
-    id: "shattering",
-    slot: "volatile",
-    name: "Shattering",
-    category: "Volatile · Spatial",
-    description:
-      "On piece played: Score {count:1} line through this cell (prioritizing most Enemy pieces, then fewest Player pieces) and clear all pieces on it.",
-    triggersShatterLineOnPlace: true,
-    visual: {
-      icon: "i-material-symbols-explosion",
-      bgClass: "bg-np-kuwazome/80",
-      borderClass: "border-np-kohaku border-dashed",
-      iconColorClass: "text-np-enji",
+      addAegis(ctx.state, ctx.config, 2, ctx.events, "Guarding");
     },
   }),
   definePieceUpgrade({
@@ -262,7 +250,7 @@ export const VOLATILES = [
     name: "Rewinding",
     category: "Volatile · Tempo",
     description:
-      "When scored, clear the board, set Enemy Gauge to {count:0%}, and refund {count:1} Discard All.",
+      "When scored, destroy all Enemy pieces on the board and refund {count:1} Discard All.",
     triggersBoardRewind: true,
     visual: {
       icon: "i-material-symbols-history",

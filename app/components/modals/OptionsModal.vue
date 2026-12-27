@@ -11,6 +11,7 @@ import {
 } from "~/engine/saveCodec";
 import type { CellIndex, GridKeyLayout } from "~/engine/types";
 import {
+  PLAYBACK_SPEED_OPTIONS,
   PROFILE_NAME_MAX_LENGTH,
   hydrateMetaSave,
   summarizeAchievementUnlocks,
@@ -18,7 +19,6 @@ import {
   useMetaStore,
   validateProfileName,
   type MetaSaveData,
-  type PlaybackSpeed,
 } from "~/stores/useMetaStore";
 import { useRunStore } from "~/stores/useRunStore";
 
@@ -117,7 +117,29 @@ function confirmDeleteProfile() {
   clearSaveMessages();
 }
 
-const speedOptions: readonly PlaybackSpeed[] = ["1x", "2x", "4x"];
+const maxSpeedIndex = PLAYBACK_SPEED_OPTIONS.length - 1;
+
+const scoringSpeedIndex = computed<number>({
+  get: () => {
+    const idx = PLAYBACK_SPEED_OPTIONS.indexOf(metaStore.meta.playbackSpeed);
+    return idx >= 0 ? idx : 1;
+  },
+  set: (idx) => {
+    const clamped = Math.max(0, Math.min(maxSpeedIndex, Math.round(idx)));
+    metaStore.setPlaybackSpeed(PLAYBACK_SPEED_OPTIONS[clamped]!);
+  },
+});
+
+const animationSpeedIndex = computed<number>({
+  get: () => {
+    const idx = PLAYBACK_SPEED_OPTIONS.indexOf(metaStore.meta.animationSpeed);
+    return idx >= 0 ? idx : 1;
+  },
+  set: (idx) => {
+    const clamped = Math.max(0, Math.min(maxSpeedIndex, Math.round(idx)));
+    metaStore.setAnimationSpeed(PLAYBACK_SPEED_OPTIONS[clamped]!);
+  },
+});
 
 const layoutOptions: readonly {
   id: GridKeyLayout;
@@ -419,111 +441,8 @@ function confirmClearSave() {
           </div>
         </div>
 
-        <!-- Scoring Speed -->
-        <div>
-          <div
-            class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2"
-          >
-            Scoring Speed
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <UButton
-              v-for="spd in speedOptions"
-              :key="`score-${spd}`"
-              size="sm"
-              :color="
-                metaStore.meta.playbackSpeed === spd ? 'primary' : 'neutral'
-              "
-              :variant="
-                metaStore.meta.playbackSpeed === spd ? 'solid' : 'outline'
-              "
-              class="justify-center font-bold uppercase"
-              @click="metaStore.setPlaybackSpeed(spd)"
-            >
-              {{ spd }}
-            </UButton>
-          </div>
-        </div>
-
-        <!-- Animation Speed -->
-        <div>
-          <div
-            class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2"
-          >
-            Animation Speed
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <UButton
-              v-for="spd in speedOptions"
-              :key="`anim-${spd}`"
-              size="sm"
-              :color="
-                metaStore.meta.animationSpeed === spd ? 'primary' : 'neutral'
-              "
-              :variant="
-                metaStore.meta.animationSpeed === spd ? 'solid' : 'outline'
-              "
-              class="justify-center font-bold uppercase"
-              @click="metaStore.setAnimationSpeed(spd)"
-            >
-              {{ spd }}
-            </UButton>
-          </div>
-        </div>
-
-        <!-- Audio -->
-        <div
-          class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5"
-        >
-          <div class="text-xs font-bold text-slate-200">Sound Effects</div>
-          <UButton
-            size="xs"
-            :color="metaStore.meta.muted ? 'neutral' : 'primary'"
-            variant="soft"
-            :icon="
-              metaStore.meta.muted
-                ? 'i-material-symbols-volume-off'
-                : 'i-material-symbols-volume-up'
-            "
-            @click="metaStore.toggleMute()"
-          >
-            {{ metaStore.meta.muted ? "Muted" : "SFX On" }}
-          </UButton>
-        </div>
-
-        <!-- Skip Boss Animation -->
-        <div
-          class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5"
-        >
-          <div>
-            <div class="text-xs font-bold text-slate-200">Skip Boss Animation</div>
-            <div class="text-[10px] text-slate-400">
-              Enter boss fights directly with the info card on the left
-            </div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.meta.skipBossAnimation ? 'primary' : 'neutral'"
-            variant="soft"
-            :icon="
-              metaStore.meta.skipBossAnimation
-                ? 'i-material-symbols-fast-forward'
-                : 'i-material-symbols-movie'
-            "
-            @click="metaStore.toggleSkipBossAnimation()"
-          >
-            {{ metaStore.meta.skipBossAnimation ? "On" : "Off" }}
-          </UButton>
-        </div>
-
-        <!-- Save Data -->
-        <div class="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5 flex flex-col gap-2.5">
-          <div>
-            <div class="text-xs font-bold text-slate-200">Save Data (Active Profile)</div>
-            <div class="text-[10px] text-slate-400">
-              Export or import this profile's meta progress, active run, dev status, and testing flags as a base64 string.
-            </div>
-          </div>
+        <!-- Profile Actions (Export / Import / Clear) -->
+        <div class="flex flex-col gap-2 -mt-1.5">
           <div class="flex items-center gap-2">
             <UButton
               size="xs"
@@ -548,6 +467,7 @@ function confirmClearSave() {
               color="error"
               variant="soft"
               icon="i-material-symbols-delete"
+              class="ml-auto"
               @click="requestClearSave"
             >
               Clear Save
@@ -670,6 +590,90 @@ function confirmClearSave() {
           </div>
           <div v-if="saveError" class="text-[10px] text-rose-400">
             {{ saveError }}
+          </div>
+        </div>
+
+        <!-- Gameplay & Audio Options (flat rows, no boxes) -->
+        <div class="flex flex-col gap-3 border-t border-slate-800 pt-3">
+          <!-- Scoring Speed -->
+          <div class="flex items-center gap-3">
+            <div class="w-32 shrink-0 text-xs font-bold text-slate-200">
+              Scoring Speed
+            </div>
+            <USlider
+              v-model="scoringSpeedIndex"
+              :min="0"
+              :max="maxSpeedIndex"
+              :step="1"
+              color="primary"
+              size="sm"
+              class="flex-1"
+              aria-label="Scoring Speed"
+            />
+            <div class="w-10 shrink-0 text-right text-xs font-extrabold text-sky-300 tabular-nums">
+              {{ metaStore.meta.playbackSpeed }}
+            </div>
+          </div>
+
+          <!-- Animation Speed -->
+          <div class="flex items-center gap-3">
+            <div class="w-32 shrink-0 text-xs font-bold text-slate-200">
+              Animation Speed
+            </div>
+            <USlider
+              v-model="animationSpeedIndex"
+              :min="0"
+              :max="maxSpeedIndex"
+              :step="1"
+              color="primary"
+              size="sm"
+              class="flex-1"
+              aria-label="Animation Speed"
+            />
+            <div class="w-10 shrink-0 text-right text-xs font-extrabold text-sky-300 tabular-nums">
+              {{ metaStore.meta.animationSpeed }}
+            </div>
+          </div>
+
+          <!-- Sound Effects -->
+          <div class="flex items-center justify-between gap-3">
+            <div class="text-xs font-bold text-slate-200">Sound Effects</div>
+            <UButton
+              size="xs"
+              :color="metaStore.meta.muted ? 'neutral' : 'primary'"
+              variant="soft"
+              :icon="
+                metaStore.meta.muted
+                  ? 'i-material-symbols-volume-off'
+                  : 'i-material-symbols-volume-up'
+              "
+              @click="metaStore.toggleMute()"
+            >
+              {{ metaStore.meta.muted ? "Muted" : "SFX On" }}
+            </UButton>
+          </div>
+
+          <!-- Skip Boss Animation -->
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold text-slate-200">Skip Boss Animation</div>
+              <div class="text-[10px] text-slate-400">
+                Enter boss fights directly with the info card on the left
+              </div>
+            </div>
+            <UButton
+              size="xs"
+              :color="metaStore.meta.skipBossAnimation ? 'primary' : 'neutral'"
+              variant="soft"
+              :icon="
+                metaStore.meta.skipBossAnimation
+                  ? 'i-material-symbols-fast-forward'
+                  : 'i-material-symbols-movie'
+              "
+              @click="metaStore.toggleSkipBossAnimation()"
+            >
+              {{ metaStore.meta.skipBossAnimation ? "On" : "Off" }}
+            </UButton>
           </div>
         </div>
 

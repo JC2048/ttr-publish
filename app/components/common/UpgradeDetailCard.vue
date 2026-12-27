@@ -67,6 +67,7 @@ const computedCardStyle = computed(() =>
       <!-- Header WITH icon (Compendium + Boss hover) -->
       <div v-if="iconVisual" class="flex items-center gap-2.5 min-h-[48px]">
         <CommonAppIcon
+          :key="`${iconKind ?? 'circle'}:${title}:${iconVisual.icon}:${iconVisual.bgClass}:${iconVisual.borderClass}:${iconVisual.iconColorClass ?? ''}`"
           :kind="iconKind ?? 'circle'"
           size="sm"
           :visual="iconVisual"

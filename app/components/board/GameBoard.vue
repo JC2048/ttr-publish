@@ -33,6 +33,7 @@ import {
   getMirroredMaterialForCell,
   getSellValueForBeacon,
   isBeaconMaxed,
+  isPieceDisabled,
 } from "~/engine/effects";
 import { getBeaconDef, getTileDef } from "~/engine/factories";
 import { previewPlacementLines } from "~/engine/lineDetector";
@@ -479,6 +480,8 @@ function getPieceMeta(piece: PieceInstance, cell?: CellIndex) {
   return buildPieceTooltip(
     piece,
     cell !== undefined ? getMirroredMat(cell) : null,
+    runStore.run,
+    runStore.run?.combat ?? null,
   );
 }
 
@@ -1339,9 +1342,15 @@ onBeforeUnmount(() => {
                   (rIdx * 3 + cIdx - 1) as CellIndex,
                 ).liveValue
               "
-              :growth-badges="getPieceGrowthBadges(grid[rIdx * 3 + cIdx - 1]!)"
+              :growth-badges="
+                getPieceGrowthBadges(
+                  grid[rIdx * 3 + cIdx - 1]!,
+                  runStore.run,
+                  runStore.run?.combat ?? null,
+                )
+              "
               :volatile="grid[rIdx * 3 + cIdx - 1]!.isVolatile"
-              :disabled-piece="Boolean(grid[rIdx * 3 + cIdx - 1]!.disabledThisRound)"
+              :disabled-piece="isPieceDisabled(grid[rIdx * 3 + cIdx - 1]!)"
               :mirror-glow-color="getMirrorGlowColor((rIdx * 3 + cIdx - 1) as CellIndex)"
               :size="compact ? 'sm' : 'lg'"
               :pop-seq="cellPopSeq((rIdx * 3 + cIdx - 1) as CellIndex)"
@@ -1382,7 +1391,13 @@ onBeforeUnmount(() => {
               :piece-shape="ex.piece.owner === 'enemy' ? 'circle' : undefined"
               :visual="getPieceMeta(ex.piece).visual"
               :name="getPieceMeta(ex.piece).name"
-              :growth-badges="getPieceGrowthBadges(ex.piece)"
+              :growth-badges="
+                getPieceGrowthBadges(
+                  ex.piece,
+                  runStore.run,
+                  runStore.run?.combat ?? null,
+                )
+              "
               :volatile="ex.piece.isVolatile"
               :size="compact ? 'sm' : 'lg'"
               :suppress-floating-tooltip="true"

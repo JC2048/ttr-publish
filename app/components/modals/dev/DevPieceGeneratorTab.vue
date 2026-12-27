@@ -34,8 +34,13 @@ const jadeMult = ref(0);
 const wanderingBase = ref(0);
 const material = ref<"" | MaterialId>("");
 const engraving = ref<"" | EngravingId>("");
-const isAnchor = ref(false);
 const isVanishing = ref(false);
+const obsidianSurviveUsed = ref(false);
+
+const isJadeMaterial = computed(
+  () => material.value === "jade" || material.value === "clear_jade",
+);
+const isWanderingEngraving = computed(() => engraving.value === "wandering");
 
 const hasRun = computed(() => Boolean(runStore.run));
 const inCombat = computed(
@@ -100,8 +105,7 @@ const zoneCounts = computed(() => {
       hand: c.hand.filter((p): p is PieceInstance => p !== null).length,
       draw: c.drawPile.length,
       board: c.grid.filter(
-        (p): p is PieceInstance =>
-          p !== null && p.owner === "player" && !p.isAnchor && !p.isVolatile,
+        (p): p is PieceInstance => p !== null && p.owner === "player",
       ).length,
       discard: c.discardPile.length,
       bag: run.permanentBag.length,
@@ -139,7 +143,7 @@ const zoneEntries = computed<PieceEntry[]>(() => {
     if (activeZone.value === "board") {
       const list: PieceEntry[] = [];
       c.grid.forEach((p, idx) => {
-        if (p && p.owner === "player" && !p.isAnchor && !p.isVolatile) {
+        if (p && p.owner === "player") {
           list.push({ zone: "board", label: `Cell #${idx}`, piece: p });
         }
       });
@@ -174,8 +178,8 @@ function loadPieceForEdit(entry: PieceEntry) {
   wanderingBase.value = entry.piece.wanderingBase ?? 0;
   material.value = entry.piece.material ?? "";
   engraving.value = entry.piece.engraving ?? "";
-  isAnchor.value = Boolean(entry.piece.isAnchor);
   isVanishing.value = Boolean(entry.piece.isVanishing);
+  obsidianSurviveUsed.value = Boolean(entry.piece.obsidianSurviveUsed);
 }
 
 function resetToNewPiece() {
@@ -187,8 +191,8 @@ function resetToNewPiece() {
   wanderingBase.value = 0;
   material.value = "";
   engraving.value = "";
-  isAnchor.value = false;
   isVanishing.value = false;
+  obsidianSurviveUsed.value = false;
 }
 
 function buildConfig() {
@@ -197,12 +201,14 @@ function buildConfig() {
     baseValue: Number(baseValue.value) || 0,
     bonusBase: Number(bonusBase.value) || 0,
     bonusMult: Number(bonusMult.value) || 0,
-    jadeMult: Number(jadeMult.value) || 0,
-    wanderingBase: Number(wanderingBase.value) || 0,
+    jadeMult: isJadeMaterial.value ? Number(jadeMult.value) || 0 : 0,
+    wanderingBase: isWanderingEngraving.value
+      ? Number(wanderingBase.value) || 0
+      : 0,
     material: material.value || undefined,
     engraving: engraving.value || undefined,
-    isAnchor: isAnchor.value,
     isVanishing: isVanishing.value,
+    obsidianSurviveUsed: obsidianSurviveUsed.value,
   };
 }
 
@@ -360,11 +366,17 @@ function formatPieceSummary(p: PieceInstance): string {
               class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400"
             >
               <span>{{ entry.label }}</span>
+              <span v-if="entry.piece.isVolatile" class="text-orange-300"
+                >Volatile</span
+              >
               <span v-if="entry.piece.isAnchor" class="text-amber-300"
                 >Anchor</span
               >
               <span v-if="entry.piece.isVanishing" class="text-fuchsia-300"
                 >Vanishing</span
+              >
+              <span v-if="entry.piece.obsidianSurviveUsed" class="text-slate-300"
+                >HG Used</span
               >
             </div>
             <div class="text-[11px] font-bold truncate">
@@ -441,11 +453,11 @@ function formatPieceSummary(p: PieceInstance): string {
 
         <!-- Jade Growth Stage -->
         <div
-          class="rounded-lg border p-2 flex flex-col gap-1.5"
+          class="rounded-lg border p-2 flex flex-col gap-1.5 transition-opacity"
           :class="
-            material === 'jade' || material === 'clear_jade'
+            isJadeMaterial
               ? 'border-emerald-500/50 bg-emerald-950/20'
-              : 'border-slate-800 bg-slate-900/50'
+              : 'border-slate-800 bg-slate-900/50 opacity-50'
           "
         >
           <div class="flex items-center justify-between text-[11px]">
@@ -460,13 +472,15 @@ function formatPieceSummary(p: PieceInstance): string {
               type="number"
               min="0"
               step="0.5"
-              class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
+              :disabled="!isJadeMaterial"
+              class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:cursor-not-allowed"
             />
             <button
               v-for="preset in [0, 0.5, 1, 2.5, 5]"
               :key="preset"
               type="button"
-              class="rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 cursor-pointer"
+              :disabled="!isJadeMaterial"
+              class="rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-slate-900"
               @click="jadeMult = preset"
             >
               +{{ preset }}
@@ -476,11 +490,11 @@ function formatPieceSummary(p: PieceInstance): string {
 
         <!-- Wandering Growth -->
         <div
-          class="rounded-lg border p-2 flex items-center justify-between gap-2"
+          class="rounded-lg border p-2 flex items-center justify-between gap-2 transition-opacity"
           :class="
-            engraving === 'wandering'
+            isWanderingEngraving
               ? 'border-sky-500/50 bg-sky-950/20'
-              : 'border-slate-800 bg-slate-900/50'
+              : 'border-slate-800 bg-slate-900/50 opacity-50'
           "
         >
           <span class="text-[11px] font-bold text-sky-300"
@@ -491,20 +505,13 @@ function formatPieceSummary(p: PieceInstance): string {
             type="number"
             min="0"
             step="5"
-            class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
+            :disabled="!isWanderingEngraving"
+            class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:cursor-not-allowed"
           />
         </div>
 
         <!-- Flags -->
-        <div class="flex items-center gap-4 pt-1 text-xs text-slate-300">
-          <label class="flex items-center gap-1.5 cursor-pointer">
-            <input
-              v-model="isAnchor"
-              type="checkbox"
-              class="accent-amber-400"
-            />
-            <span>Anchor Piece</span>
-          </label>
+        <div class="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-300">
           <label class="flex items-center gap-1.5 cursor-pointer">
             <input
               v-model="isVanishing"
@@ -512,6 +519,24 @@ function formatPieceSummary(p: PieceInstance): string {
               class="accent-amber-400"
             />
             <span>Vanishing</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input
+              v-model="obsidianSurviveUsed"
+              type="checkbox"
+              class="accent-amber-400"
+            />
+            <span>Obsidian Hourglass Used</span>
+            <span
+              class="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase"
+              :class="
+                obsidianSurviveUsed
+                  ? 'bg-slate-800 text-slate-400'
+                  : 'bg-cyan-950/70 text-cyan-300'
+              "
+            >
+              {{ obsidianSurviveUsed ? "Spent" : "Intact" }}
+            </span>
           </label>
         </div>
       </div>
@@ -567,10 +592,15 @@ function formatPieceSummary(p: PieceInstance): string {
               }}
             </span>
             <span class="text-sky-300 tabular-nums">
-              Base {{ baseValue + bonusBase + wanderingBase }}
-              <template v-if="bonusMult + jadeMult !== 0">
+              Base
+              {{ baseValue + bonusBase + (isWanderingEngraving ? wanderingBase : 0) }}
+              <template
+                v-if="bonusMult + (isJadeMaterial ? jadeMult : 0) !== 0"
+              >
                 · +{{
-                  Number((bonusMult + jadeMult).toFixed(2))
+                  Number(
+                    (bonusMult + (isJadeMaterial ? jadeMult : 0)).toFixed(2),
+                  )
                 }}
                 Mult</template
               >

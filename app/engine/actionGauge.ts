@@ -194,6 +194,9 @@ export function predictNextActors(
   for (let i = 0; i < (state.queuedPlayerTurns ?? 0) && queue.length < count; i++) {
     queue.push('player')
   }
+  for (let i = 0; i < (state.queuedEnemyTurns ?? 0) && queue.length < count; i++) {
+    queue.push('enemy')
+  }
 
   let pendingSkips = state.misdirectionStacks ?? 0
   while (queue.length < count) {

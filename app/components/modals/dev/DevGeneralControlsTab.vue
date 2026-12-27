@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { BOSS_RULES } from '~/data/bosses'
 import { getEffectiveSpeeds } from '~/engine/actionGauge'
 import { useMetaStore } from '~/stores/useMetaStore'
 import { useRunStore } from '~/stores/useRunStore'
@@ -20,31 +21,95 @@ const effectiveSpeeds = computed(() => {
   return getEffectiveSpeeds(combat.value, runStore.effectiveConfig.globalEnemySlowCap)
 })
 
-const damageAmount = ref(100)
-const actionAdvanceInput = ref(50)
+const minorBossRules = computed(() => BOSS_RULES.filter(b => b.bossClass === 'minor'))
+const majorBossRules = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major'))
+
+// Player inputs
 const playerSpeedInput = ref(100)
+const actionAdvanceInput = ref(50)
+const playerDamageInput = ref(1)
+const chargeInput = ref('0')
+
+// Boss inputs
 const bossSpeedInput = ref(100)
+const bossMaxHpInput = ref(100)
+const bossHpInput = ref(100)
+const bossDamageInput = ref(100)
+const bossRuleInput = ref('')
+
+// Resource inputs
 const coinsInput = ref(50)
-const playerHpInput = ref(10)
-const aegisInput = ref(1)
-const chargeInput = ref(10)
 
 watch(
   combat,
   (c) => {
-    if (!c) return
+    if (!c) {
+      bossRuleInput.value = ''
+      return
+    }
     playerSpeedInput.value = c.playerBaseSpeed
     bossSpeedInput.value = c.enemyBaseSpeed
+    bossMaxHpInput.value = c.enemyMaxHp
+    bossHpInput.value = c.enemyHp
+    bossRuleInput.value = c.bossRule ?? ''
     coinsInput.value = c.coins
-    playerHpInput.value = c.playerHp
-    aegisInput.value = c.aegisStacks
-    chargeInput.value = c.charge
+    chargeInput.value = String(c.charge)
   },
   { immediate: true }
 )
 
+watch(
+  () => combat.value?.bossRule,
+  (rule) => {
+    bossRuleInput.value = rule ?? ''
+  }
+)
+
+watch(
+  () => combat.value?.enemyMaxHp,
+  (maxHp) => {
+    if (typeof maxHp === 'number') bossMaxHpInput.value = maxHp
+  }
+)
+
+watch(
+  () => combat.value?.enemyHp,
+  (hp) => {
+    if (typeof hp === 'number') bossHpInput.value = hp
+  }
+)
+
+watch(
+  () => combat.value?.charge,
+  (charge) => {
+    if (typeof charge === 'number') chargeInput.value = String(charge)
+  }
+)
+
+function onChargeBlur() {
+  const c = combat.value
+  if (!c) return
+  const raw = String(chargeInput.value).trim()
+  const parsed = Number(raw)
+  if (raw === '' || !Number.isFinite(parsed) || parsed < 0) {
+    chargeInput.value = String(c.charge)
+    return
+  }
+  const rounded = Math.round(parsed)
+  if (rounded === c.charge) {
+    chargeInput.value = String(c.charge)
+    return
+  }
+  notify(runStore.devSetCharge(rounded))
+  chargeInput.value = String(combat.value?.charge ?? c.charge)
+}
+
 function notify(res: { ok: boolean; message: string }) {
   emit('feedback', res)
+}
+
+function onBossRuleChange() {
+  notify(runStore.devSetBossRule(bossRuleInput.value || null))
 }
 
 async function onTriggerWipe() {
@@ -54,118 +119,141 @@ async function onTriggerWipe() {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[175px_1fr_1fr_165px] gap-2.5 items-start">
     <!-- Column 1: Gameplay Cheats -->
-    <div class="flex flex-col gap-3">
-      <!-- Gameplay Cheats -->
-      <div class="rounded-xl border border-amber-500/30 bg-slate-950/75 p-3 flex flex-col gap-2">
-        <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-          Gameplay Cheats
-        </div>
-        <div class="text-[10px] text-slate-400 -mt-1">
-          Bound to this profile; inactive whenever <code class="text-amber-200">ttr_dev_mode !== 1</code>.
-        </div>
+    <div class="rounded-xl border border-amber-500/30 bg-slate-950/75 p-2.5 flex flex-col gap-1.5">
+      <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mb-0.5">
+        Gameplay Cheats
+      </div>
 
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">Unlock Beacon Locking</div>
-            <div class="text-[10px] text-slate-400">Move/merge beacons in combat &amp; bypass Anchoring</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.unlockBeaconLockingInCombat ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setUnlockBeaconLockingInCombat(!metaStore.testing.unlockBeaconLockingInCombat)"
-          >
-            {{ metaStore.testing.unlockBeaconLockingInCombat ? 'ON' : 'OFF' }}
-          </UButton>
-        </div>
+      <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
+        <span class="text-[11px] font-bold text-slate-100 leading-tight">Unlock Beacon Locking</span>
+        <UButton
+          size="xs"
+          :color="metaStore.testing.unlockBeaconLockingInCombat ? 'warning' : 'neutral'"
+          variant="soft"
+          class="shrink-0"
+          @click="metaStore.setUnlockBeaconLockingInCombat(!metaStore.testing.unlockBeaconLockingInCombat)"
+        >
+          {{ metaStore.testing.unlockBeaconLockingInCombat ? 'ON' : 'OFF' }}
+        </UButton>
+      </div>
 
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">Disable Beacon Shattering</div>
-            <div class="text-[10px] text-slate-400">Fragile Beacons never break on trigger</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.disableBeaconShattering ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setDisableBeaconShattering(!metaStore.testing.disableBeaconShattering)"
-          >
-            {{ metaStore.testing.disableBeaconShattering ? 'ON' : 'OFF' }}
-          </UButton>
-        </div>
+      <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
+        <span class="text-[11px] font-bold text-slate-100 leading-tight">Disable Beacon Shattering</span>
+        <UButton
+          size="xs"
+          :color="metaStore.testing.disableBeaconShattering ? 'warning' : 'neutral'"
+          variant="soft"
+          class="shrink-0"
+          @click="metaStore.setDisableBeaconShattering(!metaStore.testing.disableBeaconShattering)"
+        >
+          {{ metaStore.testing.disableBeaconShattering ? 'ON' : 'OFF' }}
+        </UButton>
+      </div>
 
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">Disable Everlasting</div>
-            <div class="text-[10px] text-slate-400">Prevent new spawns &amp; allow selling existing</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.disableEverlasting ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setDisableEverlasting(!metaStore.testing.disableEverlasting)"
-          >
-            {{ metaStore.testing.disableEverlasting ? 'ON' : 'OFF' }}
-          </UButton>
-        </div>
+      <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
+        <span class="text-[11px] font-bold text-slate-100 leading-tight">Disable Everlasting</span>
+        <UButton
+          size="xs"
+          :color="metaStore.testing.disableEverlasting ? 'warning' : 'neutral'"
+          variant="soft"
+          class="shrink-0"
+          @click="metaStore.setDisableEverlasting(!metaStore.testing.disableEverlasting)"
+        >
+          {{ metaStore.testing.disableEverlasting ? 'ON' : 'OFF' }}
+        </UButton>
+      </div>
 
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">Lock Boss HP</div>
-            <div class="text-[10px] text-slate-400">Boss takes no HP reduction from lines or wipes</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.lockBossHp ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setLockBossHp(!metaStore.testing.lockBossHp)"
-          >
-            {{ metaStore.testing.lockBossHp ? 'LOCKED' : 'OFF' }}
-          </UButton>
-        </div>
+      <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
+        <span class="text-[11px] font-bold text-slate-100 leading-tight">Lock Boss HP</span>
+        <UButton
+          size="xs"
+          :color="metaStore.testing.lockBossHp ? 'warning' : 'neutral'"
+          variant="soft"
+          class="shrink-0"
+          @click="metaStore.setLockBossHp(!metaStore.testing.lockBossHp)"
+        >
+          {{ metaStore.testing.lockBossHp ? 'LOCK' : 'OFF' }}
+        </UButton>
+      </div>
 
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-100">Lock Player HP</div>
-            <div class="text-[10px] text-slate-400">Player takes no damage from enemies or wipes</div>
-          </div>
-          <UButton
-            size="xs"
-            :color="metaStore.testing.lockPlayerHp ? 'warning' : 'neutral'"
-            variant="soft"
-            @click="metaStore.setLockPlayerHp(!metaStore.testing.lockPlayerHp)"
-          >
-            {{ metaStore.testing.lockPlayerHp ? 'LOCKED' : 'OFF' }}
-          </UButton>
-        </div>
+      <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
+        <span class="text-[11px] font-bold text-slate-100 leading-tight">Lock Player HP</span>
+        <UButton
+          size="xs"
+          :color="metaStore.testing.lockPlayerHp ? 'warning' : 'neutral'"
+          variant="soft"
+          class="shrink-0"
+          @click="metaStore.setLockPlayerHp(!metaStore.testing.lockPlayerHp)"
+        >
+          {{ metaStore.testing.lockPlayerHp ? 'LOCK' : 'OFF' }}
+        </UButton>
       </div>
     </div>
 
-    <!-- Column 2: Combat Tempo & Damage -->
-    <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-3 flex flex-col gap-3">
-      <div class="flex items-center justify-between">
+    <!-- Column 2: Combat — Player Manipulation -->
+    <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-2.5 flex flex-col gap-1.5">
+      <div class="flex items-center justify-between mb-0.5">
         <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
-          Combat Controls
+          Player Manipulation
         </div>
         <span
           v-if="!inCombat"
-          class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-400"
+          class="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-400"
         >
-          Combat Only
+          Combat
         </span>
       </div>
 
-      <!-- Extra Turns -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2">
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-slate-200">Extra Player Turns</span>
-          <span class="text-[11px] text-sky-300 font-bold tabular-nums">
-            Queued: {{ combat?.queuedPlayerTurns ?? 0 }}
+      <!-- Set Base Speed -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Speed</span>
+          <span v-if="effectiveSpeeds" class="text-[9px] text-emerald-300 font-bold tabular-nums whitespace-nowrap">
+            ({{ effectiveSpeeds.playerSpeed }})
           </span>
         </div>
-        <div class="grid grid-cols-2 gap-2">
+        <div class="flex items-center gap-1 shrink-0">
+          <input
+            v-model.number="playerSpeedInput"
+            type="number"
+            min="10"
+            step="10"
+            :disabled="!inCombat"
+            class="w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+          >
+          <UButton
+            size="xs"
+            color="primary"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devSetPlayerBaseSpeed(playerSpeedInput))"
+          >
+            Set
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Queue Player Turns -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Queue Turns</span>
+          <span class="text-[10px] text-sky-300 font-bold tabular-nums">
+            ({{ combat?.queuedPlayerTurns ?? 0 }})
+          </span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="soft"
+            class="justify-center font-bold"
+            :disabled="!inCombat || (combat?.queuedPlayerTurns ?? 0) <= 0"
+            @click="notify(runStore.devRemoveExtraTurn(1))"
+          >
+            -1
+          </UButton>
           <UButton
             size="xs"
             color="primary"
@@ -174,7 +262,7 @@ async function onTriggerWipe() {
             :disabled="!inCombat"
             @click="notify(runStore.devInsertExtraTurn(1))"
           >
-            +1 Extra Turn
+            +1
           </UButton>
           <UButton
             size="xs"
@@ -184,46 +272,69 @@ async function onTriggerWipe() {
             :disabled="!inCombat"
             @click="notify(runStore.devInsertExtraTurn(3))"
           >
-            +3 Extra Turns
+            +3
           </UButton>
         </div>
       </div>
 
-      <!-- Action advancing -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2">
-        <div class="flex items-center justify-between text-xs gap-2">
-          <span class="font-bold text-slate-200">Action advancing</span>
-          <span class="text-[11px] font-bold tabular-nums text-sky-300">
-            {{ Math.round(combat?.playerGauge ?? 0) }}%<template v-if="(combat?.playerSpeedSurgeRemaining ?? 0) > 0">
-              <span class="text-purple-300"> · Surge {{ Math.round(combat!.playerSpeedSurgeRemaining) }}%</span>
-            </template>
-          </span>
+      <!-- Action Advancing -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 flex flex-col gap-1">
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Advance</span>
+            <span class="text-[10px] font-bold tabular-nums text-sky-300 truncate">
+              ({{ Math.round(combat?.playerGauge ?? 0) }}%<template v-if="(combat?.playerSpeedSurgeRemaining ?? 0) > 0">
+                <span class="text-purple-300"> +{{ Math.round(combat!.playerSpeedSurgeRemaining) }}%</span>
+              </template>)
+            </span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <input
+              v-model.number="actionAdvanceInput"
+              type="number"
+              min="1"
+              step="10"
+              :disabled="!inCombat"
+              class="w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+            >
+            <UButton
+              size="xs"
+              color="success"
+              variant="soft"
+              class="w-7 justify-center px-0 font-bold"
+              :disabled="!inCombat"
+              @click="notify(runStore.devAdvancePlayerGauge(actionAdvanceInput))"
+            >
+              +
+            </UButton>
+            <UButton
+              size="xs"
+              color="error"
+              variant="soft"
+              class="w-7 justify-center px-0 font-bold"
+              :disabled="!inCombat"
+              @click="notify(runStore.devRemovePlayerGauge(actionAdvanceInput))"
+            >
+              -
+            </UButton>
+          </div>
         </div>
-        <div class="flex items-center gap-1.5">
-          <input
-            v-model.number="actionAdvanceInput"
-            type="number"
-            min="1"
-            step="10"
-            :disabled="!inCombat"
-            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-          >
+        <div class="grid grid-cols-4 gap-1">
           <UButton
             size="xs"
-            color="info"
-            variant="soft"
+            color="error"
+            variant="outline"
+            class="justify-center font-bold px-1"
             :disabled="!inCombat"
-            @click="notify(runStore.devAdvancePlayerGauge(actionAdvanceInput))"
+            @click="notify(runStore.devRemovePlayerGauge(50))"
           >
-            Grant
+            -50%
           </UButton>
-        </div>
-        <div class="grid grid-cols-3 gap-1.5">
           <UButton
             size="xs"
             color="info"
             variant="outline"
-            class="justify-center font-bold"
+            class="justify-center font-bold px-1"
             :disabled="!inCombat"
             @click="notify(runStore.devAdvancePlayerGauge(25))"
           >
@@ -233,7 +344,7 @@ async function onTriggerWipe() {
             size="xs"
             color="info"
             variant="outline"
-            class="justify-center font-bold"
+            class="justify-center font-bold px-1"
             :disabled="!inCombat"
             @click="notify(runStore.devAdvancePlayerGauge(50))"
           >
@@ -243,7 +354,7 @@ async function onTriggerWipe() {
             size="xs"
             color="info"
             variant="outline"
-            class="justify-center font-bold"
+            class="justify-center font-bold px-1"
             :disabled="!inCombat"
             @click="notify(runStore.devAdvancePlayerGauge(100))"
           >
@@ -252,142 +363,494 @@ async function onTriggerWipe() {
         </div>
       </div>
 
-      <!-- Speeds -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2.5">
-        <div class="text-xs font-bold text-slate-200">Base Speeds (Stackable)</div>
-
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center justify-between text-[10px] text-slate-400">
-            <span>Player Base Speed</span>
-            <span v-if="effectiveSpeeds" class="text-emerald-300 tabular-nums">
-              Eff: {{ effectiveSpeeds.playerSpeed }}
-            </span>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <input
-              v-model.number="playerSpeedInput"
-              type="number"
-              min="10"
-              step="10"
-              :disabled="!inCombat"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-            >
-            <UButton
-              size="xs"
-              color="primary"
-              variant="soft"
-              :disabled="!inCombat"
-              @click="notify(runStore.devSetPlayerBaseSpeed(playerSpeedInput))"
-            >
-              Set
-            </UButton>
-          </div>
+      <!-- Deal HP Damage -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Deal Damage</span>
+          <span v-if="hasRun" class="text-[9px] text-slate-400 font-bold tabular-nums whitespace-nowrap">
+            ({{ combat?.playerHp ?? runStore.run?.playerHp }}/{{ combat?.playerMaxHp ?? runStore.run?.playerMaxHp }})
+          </span>
         </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <input
+            v-model.number="playerDamageInput"
+            type="number"
+            min="1"
+            step="1"
+            :disabled="!hasRun"
+            class="w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+          >
+          <UButton
+            size="xs"
+            color="error"
+            variant="soft"
+            :disabled="!hasRun"
+            @click="notify(runStore.devDealDamageToPlayer(playerDamageInput))"
+          >
+            Hit
+          </UButton>
+        </div>
+      </div>
 
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center justify-between text-[10px] text-slate-400">
-            <span>Boss Base Speed</span>
-            <span v-if="effectiveSpeeds" class="text-rose-300 tabular-nums">
-              Eff: {{ effectiveSpeeds.enemySpeed }}
-            </span>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <input
-              v-model.number="bossSpeedInput"
-              type="number"
-              min="1"
-              step="10"
-              :disabled="!inCombat"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-            >
+      <!-- Aegis -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Aegis</span>
+          <span class="text-[10px] text-cyan-300 font-bold tabular-nums">
+            ({{ combat?.aegisStacks ?? 0 }})
+          </span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <UButton
+            size="xs"
+            color="success"
+            variant="soft"
+            class="w-7 justify-center px-0 font-bold"
+            :disabled="!inCombat"
+            @click="notify(runStore.devGrantAegis(1))"
+          >
+            +
+          </UButton>
+          <UButton
+            size="xs"
+            color="error"
+            variant="soft"
+            class="w-7 justify-center px-0 font-bold"
+            :disabled="!inCombat || (combat?.aegisStacks ?? 0) <= 0"
+            @click="notify(runStore.devGrantAegis(-1))"
+          >
+            -
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Set Charge -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Charge</span>
+          <span class="text-[10px] text-purple-300 font-bold tabular-nums">
+            ({{ combat?.charge ?? 0 }})
+          </span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <input
+            v-model="chargeInput"
+            type="text"
+            inputmode="numeric"
+            :disabled="!inCombat"
+            class="w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+            @blur="onChargeBlur"
+            @keydown.enter="($event.target as HTMLInputElement)?.blur()"
+          >
+          <UButton
+            size="xs"
+            color="success"
+            variant="soft"
+            class="w-7 justify-center px-0 font-bold"
+            :disabled="!inCombat"
+            @click="notify(runStore.devSetCharge((combat?.charge ?? 0) + 1))"
+          >
+            +
+          </UButton>
+          <UButton
+            size="xs"
+            color="error"
+            variant="soft"
+            class="w-7 justify-center px-0 font-bold"
+            :disabled="!inCombat || (combat?.charge ?? 0) <= 0"
+            @click="notify(runStore.devSetCharge(Math.max(0, (combat?.charge ?? 0) - 1)))"
+          >
+            -
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Buffs / Debuffs -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 flex flex-col gap-1">
+        <div class="text-[11px] font-bold text-slate-200">Buffs / Debuffs</div>
+        <div class="flex items-center justify-between gap-1 text-[10px]">
+          <span class="text-emerald-300 font-semibold">Smoke &amp; Mirrors</span>
+          <UButton
+            size="xs"
+            :color="combat?.smokeActive ? 'success' : 'neutral'"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devSetPlayerStatus('smoke', !combat?.smokeActive))"
+          >
+            {{ combat?.smokeActive ? 'ON' : 'OFF' }}
+          </UButton>
+        </div>
+        <div class="flex items-center justify-between gap-1 text-[10px]">
+          <span class="text-purple-300 font-semibold tabular-nums">
+            2× Surge ({{ Math.round(combat?.playerSpeedSurgeRemaining ?? 0) }}%)
+          </span>
+          <div class="flex items-center gap-1">
             <UButton
               size="xs"
               color="error"
               variant="soft"
-              :disabled="!inCombat"
-              @click="notify(runStore.devSetEnemyBaseSpeed(bossSpeedInput))"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat || (combat?.playerSpeedSurgeRemaining ?? 0) <= 0"
+              @click="notify(runStore.devSetPlayerStatus('surge', Math.max(0, (combat?.playerSpeedSurgeRemaining ?? 0) - 50)))"
             >
-              Set
+              -
+            </UButton>
+            <UButton
+              size="xs"
+              color="success"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat"
+              @click="notify(runStore.devSetPlayerStatus('surge', (combat?.playerSpeedSurgeRemaining ?? 0) + 50))"
+            >
+              +50
             </UButton>
           </div>
         </div>
-      </div>
-
-      <!-- Direct Damage -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2">
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-slate-200">Deal Direct Damage</span>
-          <span v-if="combat" class="text-[10px] text-slate-400 tabular-nums">
-            Boss: {{ combat.enemyHp }} HP
-          </span>
-        </div>
-        <input
-          v-model.number="damageAmount"
-          type="number"
-          min="1"
-          step="10"
-          :disabled="!hasRun"
-          class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-        >
-        <div class="grid grid-cols-2 gap-2">
+        <div class="flex items-center justify-between gap-1 text-[10px]">
+          <span class="text-amber-300 font-semibold">Fatigue</span>
           <UButton
             size="xs"
-            color="warning"
+            :color="combat?.fatigueActive ? 'warning' : 'neutral'"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devSetPlayerStatus('fatigue', !combat?.fatigueActive))"
+          >
+            {{ combat?.fatigueActive ? 'ON' : 'OFF' }}
+          </UButton>
+        </div>
+      </div>
+    </div>
+
+    <!-- Column 3: Combat — Boss Manipulation -->
+    <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-2.5 flex flex-col gap-1.5">
+      <div class="flex items-center justify-between mb-0.5">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-rose-300">
+          Boss Manipulation
+        </div>
+        <span
+          v-if="!inCombat"
+          class="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-400"
+        >
+          Combat
+        </span>
+      </div>
+
+      <!-- Set Base Speed -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Speed</span>
+          <span v-if="effectiveSpeeds" class="text-[9px] text-rose-300 font-bold tabular-nums whitespace-nowrap">
+            ({{ effectiveSpeeds.enemySpeed }})
+          </span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <input
+            v-model.number="bossSpeedInput"
+            type="number"
+            min="1"
+            step="10"
+            :disabled="!inCombat"
+            class="w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+          >
+          <UButton
+            size="xs"
+            color="error"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devSetEnemyBaseSpeed(bossSpeedInput))"
+          >
+            Set
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Queue Boss Turns -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Queue Turns</span>
+          <span class="text-[10px] text-rose-300 font-bold tabular-nums">
+            ({{ combat?.queuedEnemyTurns ?? 0 }})
+          </span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <UButton
+            size="xs"
+            color="neutral"
             variant="soft"
             class="justify-center font-bold"
-            :disabled="!inCombat"
-            @click="notify(runStore.devDealDamageToBoss(damageAmount))"
+            :disabled="!inCombat || (combat?.queuedEnemyTurns ?? 0) <= 0"
+            @click="notify(runStore.devRemoveExtraBossTurn(1))"
           >
-            Hit Boss
+            -1
           </UButton>
           <UButton
             size="xs"
             color="error"
             variant="soft"
             class="justify-center font-bold"
-            :disabled="!hasRun"
-            @click="notify(runStore.devDealDamageToPlayer(damageAmount))"
+            :disabled="!inCombat"
+            @click="notify(runStore.devInsertExtraBossTurn(1))"
           >
-            Hit Player
+            +1
+          </UButton>
+          <UButton
+            size="xs"
+            color="error"
+            variant="soft"
+            class="justify-center font-bold"
+            :disabled="!inCombat"
+            @click="notify(runStore.devInsertExtraBossTurn(3))"
+          >
+            +3
           </UButton>
         </div>
       </div>
+
+      <!-- Set Boss Max HP -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Max HP</span>
+        <div class="flex items-center gap-1 shrink-0">
+          <input
+            v-model.number="bossMaxHpInput"
+            type="number"
+            min="1"
+            step="100"
+            :disabled="!inCombat"
+            class="w-20 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+          >
+          <UButton
+            size="xs"
+            color="error"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devSetBossMaxHp(bossMaxHpInput))"
+          >
+            Set
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Set Boss Current HP -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Current HP</span>
+        <div class="flex items-center gap-1 shrink-0">
+          <input
+            v-model.number="bossHpInput"
+            type="number"
+            min="1"
+            step="100"
+            :disabled="!inCombat"
+            class="w-20 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+          >
+          <UButton
+            size="xs"
+            color="error"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devSetBossHp(bossHpInput))"
+          >
+            Set
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Deal HP Damage to Boss -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
+        <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Deal Damage</span>
+        <div class="flex items-center gap-1 shrink-0">
+          <input
+            v-model.number="bossDamageInput"
+            type="number"
+            min="1"
+            step="10"
+            :disabled="!inCombat"
+            class="w-20 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+          >
+          <UButton
+            size="xs"
+            color="warning"
+            variant="soft"
+            :disabled="!inCombat"
+            @click="notify(runStore.devDealDamageToBoss(bossDamageInput))"
+          >
+            Hit
+          </UButton>
+        </div>
+      </div>
+
+      <!-- Boss Debuffs -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 flex flex-col gap-1">
+        <div class="text-[11px] font-bold text-slate-200">Debuffs</div>
+        <div class="flex items-center justify-between gap-1 text-[10px]">
+          <span class="text-rose-300 font-semibold tabular-nums">
+            Misdirection ({{ combat?.misdirectionStacks ?? 0 }})
+          </span>
+          <div class="flex items-center gap-1">
+            <UButton
+              size="xs"
+              color="error"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat || (combat?.misdirectionStacks ?? 0) <= 0"
+              @click="notify(runStore.devSetEnemyDebuff('misdirection', (combat?.misdirectionStacks ?? 0) - 1))"
+            >
+              -
+            </UButton>
+            <UButton
+              size="xs"
+              color="success"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat"
+              @click="notify(runStore.devSetEnemyDebuff('misdirection', (combat?.misdirectionStacks ?? 0) + 1))"
+            >
+              +
+            </UButton>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-1 text-[10px]">
+          <span class="text-cyan-300 font-semibold tabular-nums">
+            Chill ({{ combat?.enemyChillStacks ?? 0 }})
+          </span>
+          <div class="flex items-center gap-1">
+            <UButton
+              size="xs"
+              color="error"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat || (combat?.enemyChillStacks ?? 0) <= 0"
+              @click="notify(runStore.devSetEnemyDebuff('chill', (combat?.enemyChillStacks ?? 0) - 1))"
+            >
+              -
+            </UButton>
+            <UButton
+              size="xs"
+              color="success"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat"
+              @click="notify(runStore.devSetEnemyDebuff('chill', (combat?.enemyChillStacks ?? 0) + 1))"
+            >
+              +
+            </UButton>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-1 text-[10px]">
+          <span class="text-emerald-300 font-semibold tabular-nums">
+            Slow ({{ Math.round((combat?.enemySlowPctUntilNextMove ?? 0) * 100) }}%)
+          </span>
+          <div class="flex items-center gap-1">
+            <UButton
+              size="xs"
+              color="error"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat || (combat?.enemySlowPctUntilNextMove ?? 0) <= 0"
+              @click="notify(runStore.devSetEnemyDebuff('slowPct', (combat?.enemySlowPctUntilNextMove ?? 0) - 0.1))"
+            >
+              -10%
+            </UButton>
+            <UButton
+              size="xs"
+              color="success"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat || (combat?.enemySlowPctUntilNextMove ?? 0) >= 0.8"
+              @click="notify(runStore.devSetEnemyDebuff('slowPct', (combat?.enemySlowPctUntilNextMove ?? 0) + 0.1))"
+            >
+              +10%
+            </UButton>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-1 text-[10px]">
+          <span class="text-cyan-200 font-semibold tabular-nums">
+            Slow Motion ({{ combat?.enemySlowActionsRemaining ?? 0 }})
+          </span>
+          <div class="flex items-center gap-1">
+            <UButton
+              size="xs"
+              color="error"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat || (combat?.enemySlowActionsRemaining ?? 0) <= 0"
+              @click="notify(runStore.devSetEnemyDebuff('slowActions', (combat?.enemySlowActionsRemaining ?? 0) - 1))"
+            >
+              -
+            </UButton>
+            <UButton
+              size="xs"
+              color="success"
+              variant="soft"
+              class="w-11 justify-center px-1 font-bold"
+              :disabled="!inCombat"
+              @click="notify(runStore.devSetEnemyDebuff('slowActions', (combat?.enemySlowActionsRemaining ?? 0) + 1))"
+            >
+              +
+            </UButton>
+          </div>
+        </div>
+      </div>
+
+      <!-- Select Ability -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 flex flex-col gap-1">
+        <div class="text-[11px] font-bold text-slate-200">Select Ability</div>
+        <select
+          v-model="bossRuleInput"
+          :disabled="!inCombat"
+          class="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-semibold text-slate-100 disabled:opacity-50"
+          @change="onBossRuleChange"
+        >
+          <option value="">None (No Rule)</option>
+          <optgroup label="Minor Bosses">
+            <option v-for="rule in minorBossRules" :key="rule.id" :value="rule.id">
+              {{ rule.name }}
+            </option>
+          </optgroup>
+          <optgroup label="Major Bosses">
+            <option v-for="rule in majorBossRules" :key="rule.id" :value="rule.id">
+              {{ rule.name }}
+            </option>
+          </optgroup>
+        </select>
+      </div>
     </div>
 
-    <!-- Column 3: Resources, Flow & Board -->
-    <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-3 flex flex-col gap-3">
+    <!-- Column 4: Resources & Flow -->
+    <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-2.5 flex flex-col gap-2">
       <div class="flex items-center justify-between">
         <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
           Resources &amp; Flow
         </div>
         <span
           v-if="!hasRun"
-          class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-400"
+          class="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-400"
         >
-          Requires Run
+          Run
         </span>
       </div>
 
       <!-- Coins -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2">
-        <div class="flex items-center justify-between text-xs">
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between text-[11px]">
           <span class="font-bold text-slate-200">Coins</span>
           <span class="text-amber-300 font-bold tabular-nums">
             ${{ combat?.coins ?? runStore.run?.coins ?? 0 }}
           </span>
         </div>
-        <div class="flex items-center gap-1.5">
-          <input
-            v-model.number="coinsInput"
-            type="number"
-            step="10"
-            :disabled="!hasRun"
-            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-          >
+        <input
+          v-model.number="coinsInput"
+          type="number"
+          step="10"
+          :disabled="!hasRun"
+          class="w-full min-w-0 rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
+        >
+        <div class="grid grid-cols-2 gap-1">
           <UButton
             size="xs"
             color="warning"
             variant="soft"
+            class="justify-center font-bold"
             :disabled="!hasRun"
             @click="notify(runStore.devSetCoins(coinsInput))"
           >
@@ -397,6 +860,7 @@ async function onTriggerWipe() {
             size="xs"
             color="warning"
             variant="outline"
+            class="justify-center font-bold"
             :disabled="!hasRun"
             @click="notify(runStore.devAddCoins(50))"
           >
@@ -405,86 +869,15 @@ async function onTriggerWipe() {
         </div>
       </div>
 
-      <!-- HP / Aegis / Charge -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2">
-        <div class="text-xs font-bold text-slate-200">Player Vitals</div>
-
-        <div class="grid grid-cols-[1fr_auto] items-center gap-1.5">
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] text-slate-400 w-12">HP</span>
-            <input
-              v-model.number="playerHpInput"
-              type="number"
-              min="1"
-              :disabled="!hasRun"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-            >
-          </div>
+      <!-- Flow & Board (1 button per row) -->
+      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 flex flex-col gap-1.5">
+        <div class="text-[11px] font-bold text-slate-200">Round Flow &amp; Board</div>
+        <div class="flex flex-col gap-1.5">
           <UButton
             size="xs"
             color="success"
             variant="soft"
-            :disabled="!hasRun"
-            @click="notify(runStore.devSetPlayerHp(playerHpInput))"
-          >
-            Set
-          </UButton>
-        </div>
-
-        <div class="grid grid-cols-[1fr_auto] items-center gap-1.5">
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] text-slate-400 w-12">Aegis</span>
-            <input
-              v-model.number="aegisInput"
-              type="number"
-              min="0"
-              :disabled="!inCombat"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-            >
-          </div>
-          <UButton
-            size="xs"
-            color="info"
-            variant="soft"
-            :disabled="!inCombat"
-            @click="notify(runStore.devSetAegis(aegisInput))"
-          >
-            Set
-          </UButton>
-        </div>
-
-        <div class="grid grid-cols-[1fr_auto] items-center gap-1.5">
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] text-slate-400 w-12">Charge</span>
-            <input
-              v-model.number="chargeInput"
-              type="number"
-              min="0"
-              :disabled="!inCombat"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-            >
-          </div>
-          <UButton
-            size="xs"
-            color="secondary"
-            variant="soft"
-            :disabled="!inCombat"
-            @click="notify(runStore.devSetCharge(chargeInput))"
-          >
-            Set
-          </UButton>
-        </div>
-      </div>
-
-      <!-- Flow & Board -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 flex flex-col gap-2">
-        <div class="text-xs font-bold text-slate-200">Round Flow &amp; Board</div>
-        <div class="grid grid-cols-2 gap-2">
-          <UButton
-            size="xs"
-            color="success"
-            variant="soft"
-            class="justify-center font-bold"
+            class="w-full justify-center font-bold"
             :disabled="!inCombat"
             @click="notify(runStore.devSkipToRoundClear())"
           >
@@ -494,7 +887,7 @@ async function onTriggerWipe() {
             size="xs"
             color="warning"
             variant="soft"
-            class="justify-center font-bold"
+            class="w-full justify-center font-bold"
             :disabled="!hasRun"
             @click="notify(runStore.devSkipToShop())"
           >
@@ -504,7 +897,7 @@ async function onTriggerWipe() {
             size="xs"
             color="neutral"
             variant="soft"
-            class="justify-center font-bold"
+            class="w-full justify-center font-bold"
             :disabled="!inCombat"
             @click="notify(runStore.devClearBoard())"
           >
@@ -514,7 +907,7 @@ async function onTriggerWipe() {
             size="xs"
             color="error"
             variant="soft"
-            class="justify-center font-bold"
+            class="w-full justify-center font-bold"
             :disabled="!inCombat"
             @click="onTriggerWipe"
           >

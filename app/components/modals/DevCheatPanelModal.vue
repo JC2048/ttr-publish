@@ -55,9 +55,9 @@ function onFeedback(payload: { ok: boolean; message: string }) {
     </template>
 
     <template #body>
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-3 h-[min(72vh,600px)] min-h-0">
         <!-- Tabs + Feedback Banner -->
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
           <div class="flex flex-wrap items-center gap-1.5">
             <UButton
               size="xs"
@@ -127,12 +127,14 @@ function onFeedback(payload: { ok: boolean; message: string }) {
         </div>
 
         <!-- Active Tab Content -->
-        <DevGeneralControlsTab v-if="activeTab === 'general'" @feedback="onFeedback" />
-        <DevItemAccessTab v-else-if="activeTab === 'items'" @feedback="onFeedback" />
-        <DevAchievementsTab v-else-if="activeTab === 'achievements'" @feedback="onFeedback" />
-        <DevPieceGeneratorTab v-else-if="activeTab === 'pieces'" @feedback="onFeedback" />
-        <DevVolatileEditorTab v-else-if="activeTab === 'volatiles'" @feedback="onFeedback" />
-        <DevTileEditorTab v-else @feedback="onFeedback" />
+        <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+          <DevGeneralControlsTab v-if="activeTab === 'general'" @feedback="onFeedback" />
+          <DevItemAccessTab v-else-if="activeTab === 'items'" @feedback="onFeedback" />
+          <DevAchievementsTab v-else-if="activeTab === 'achievements'" @feedback="onFeedback" />
+          <DevPieceGeneratorTab v-else-if="activeTab === 'pieces'" @feedback="onFeedback" />
+          <DevVolatileEditorTab v-else-if="activeTab === 'volatiles'" @feedback="onFeedback" />
+          <DevTileEditorTab v-else @feedback="onFeedback" />
+        </div>
       </div>
     </template>
   </UModal>

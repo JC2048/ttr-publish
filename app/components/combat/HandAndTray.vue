@@ -9,7 +9,7 @@ import {
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { buildPieceTooltip, buildTrickTooltip } from '~/composables/usePieceTooltip'
-import { countPermanentBagPieces, getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile } from '~/engine/effects'
+import { countPermanentBagPieces, getDiscardCap, getEffectiveBossRuleId, getSellValueForTrick, getSellValueForVolatile, isPieceDisabled } from '~/engine/effects'
 import { getTrickDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
@@ -225,7 +225,7 @@ watch(() => playbackStore.volatileTrayPunchSeq, () => {
 })
 
 function pieceMeta(piece: PieceInstance) {
-  return buildPieceTooltip(piece)
+  return buildPieceTooltip(piece, null, runStore.run, runStore.run?.combat ?? null)
 }
 
 function trickMeta(item: OwnedItemState) {
@@ -597,9 +597,9 @@ onBeforeUnmount(() => {
                 :description="pieceMeta(piece).description"
                 :sections="pieceMeta(piece).sections"
                 :live-value="pieceMeta(piece).liveValue"
-                :growth-badges="getPieceGrowthBadges(piece)"
+                :growth-badges="getPieceGrowthBadges(piece, runStore.run, runStore.run?.combat ?? null)"
                 :volatile="true"
-                :disabled-piece="Boolean(piece.disabledThisRound)"
+                :disabled-piece="isPieceDisabled(piece)"
                 :selected="!isDraggingAny && interaction.selectedPiece.value?.source === 'volatile' && interaction.selectedPiece.value?.uid === piece.uid"
                 :suppress-floating-tooltip="true"
                 size="md"
@@ -680,8 +680,8 @@ onBeforeUnmount(() => {
               :description="pieceMeta(piece).description"
               :sections="pieceMeta(piece).sections"
               :live-value="pieceMeta(piece).liveValue"
-              :growth-badges="getPieceGrowthBadges(piece)"
-              :disabled-piece="Boolean(piece.disabledThisRound)"
+              :growth-badges="getPieceGrowthBadges(piece, runStore.run, runStore.run?.combat ?? null)"
+              :disabled-piece="isPieceDisabled(piece)"
               :selected="!isDraggingAny && interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
               :suppress-floating-tooltip="true"
               size="lg"

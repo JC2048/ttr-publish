@@ -15,20 +15,7 @@ import {
 import { defineTile } from "../engine/factories";
 import { hasActiveCharm, isCharmActive } from "../engine/effects";
 import { nextFloat, pickRandom } from "../engine/rng";
-import type { CellIndex, VolatileId } from "../engine/types";
-
-const ALL_VOLATILE_IDS: readonly VolatileId[] = [
-  "smoldering",
-  "surging",
-  "echoing",
-  "splintering",
-  "hasting",
-  "cleansing",
-  "guarding",
-  "shattering",
-  "gilding",
-  "rewinding",
-] as const;
+import { VOLATILE_IDS, type CellIndex } from "../engine/types";
 
 // TODO: Confirm provisional Tile prices and Material Symbols icons.
 export const TILES = [
@@ -262,7 +249,7 @@ export const TILES = [
     onLineCleared(ctx, item) {
       withPerRoundCap(ctx.state, `fab_${item.uid}`, 1, () => {
         const trait =
-          pickRandom(ALL_VOLATILE_IDS, ctx.rngState) ?? "smoldering";
+          pickRandom(VOLATILE_IDS, ctx.rngState) ?? "smoldering";
         const piece = createVolatilePiece(ctx.run, ctx.config, {
           volatileTrait: trait,
           rngState: ctx.rngState,

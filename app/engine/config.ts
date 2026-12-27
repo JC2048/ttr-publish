@@ -262,8 +262,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     packPrices: {
       piece: 4,
       large_piece: 6,
-      volatile: 5,
-      large_volatile: 7,
+      volatile: 3,
+      large_volatile: 5,
       tile: 4,
       large_tile: 6,
       beacon: 5,

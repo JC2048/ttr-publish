@@ -1,4 +1,4 @@
-import { addCoins, isCharmActive } from "../engine/effects";
+import { addCoins, getClearJadeMultValue, isCharmActive } from "../engine/effects";
 import { definePieceUpgrade, getCharmDef } from "../engine/factories";
 
 // TODO: Confirm final Material Symbols icon choices for individual Materials.
@@ -153,7 +153,8 @@ export const MATERIALS = [
     slot: "material",
     name: "Clear Jade",
     category: "Volatile Material",
-    description: "Fixed {mult:+5 Mult} when scored.",
+    description:
+      "{mult:+5 Mult} plus {mult:+0.5 Mult} per round, or equal to the highest-valued Jade in your Bag (whichever is higher).",
     volatileOnly: true,
     visual: {
       icon: "i-material-symbols-hexagon",
@@ -162,13 +163,7 @@ export const MATERIALS = [
       iconColorClass: "text-np-byakuroku",
     },
     onScore(ctx) {
-      let bonus = 0;
-      for (const c of ctx.state.charms) {
-        if (!isCharmActive(ctx.state, c.uid)) continue;
-        const bm = getCharmDef(c.defId)?.clearJadeBonusMult;
-        if (bm) bonus += bm;
-      }
-      ctx.addMult(5 + bonus, "Clear Jade");
+      ctx.addMult(getClearJadeMultValue(ctx.run, ctx.state), "Clear Jade");
     },
   }),
   definePieceUpgrade({

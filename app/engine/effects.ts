@@ -139,9 +139,9 @@ export function getMirroredMaterialForCell(
   }
   if (state.tiles[cell]?.defId !== 'mirror_tile') return null
   const occupant = state.grid[cell]
-  if (!occupant || occupant.owner !== 'player' || occupant.disabledThisRound) return null
+  if (!occupant || occupant.owner !== 'player' || isPieceDisabled(occupant)) return null
   const center = state.grid[4]
-  if (!center || center.owner !== 'player' || center.disabledThisRound) return null
+  if (!center || center.owner !== 'player' || isPieceDisabled(center)) return null
   const rawMat = getEffectiveMaterial(center)
   if (!rawMat) return null
   if (getEffectiveMaterial(occupant) === rawMat) return null
@@ -164,7 +164,7 @@ export function getMaterialMatchesAt(
 }
 
 export function getSellValueForVolatile(): number {
-  return 2
+  return 1
 }
 
 export function getSellValueForTrick(def: TrickDef | undefined): number {
@@ -702,14 +702,63 @@ export function createStarterBag(run: RunState, config: GameConfig, setDef?: Set
   return bag
 }
 
+export function isPieceDisabled(piece: PieceInstance | null | undefined): boolean {
+  if (!piece || piece.isVolatile) return false
+  return Boolean(piece.disabledThisRound)
+}
+
 export function getEffectiveMaterial(piece: PieceInstance): MaterialId | undefined {
-  if (piece.disabledThisRound) return undefined
+  if (isPieceDisabled(piece)) return undefined
   return piece.tempMaterial ?? piece.material
 }
 
 export function isPlainPiece(piece: PieceInstance): boolean {
-  if (piece.disabledThisRound) return false
+  if (isPieceDisabled(piece)) return false
   return !piece.isAnchor && !getEffectiveMaterial(piece) && !piece.engraving && !piece.volatileTrait
+}
+
+function getPermanentPlayerPieces(run: RunState, state?: CombatState | null): PieceInstance[] {
+  if (state) {
+    const onBoard = state.grid.filter(
+      (p): p is PieceInstance => Boolean(p && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
+    )
+    const inHand = state.hand.filter((p): p is PieceInstance => p !== null)
+    return [...state.drawPile, ...state.discardPile, ...inHand, ...onBoard]
+  }
+  return run.permanentBag
+}
+
+export function getClearJadeMultValue(run: RunState, state?: CombatState | null): number {
+  const round = state?.round ?? run.round
+  let roundMult = 1
+  const charms = state?.charms ?? run.charms
+  for (const c of charms) {
+    if (state && !isCharmActive(state, c.uid)) continue
+    const rm = getCharmDef(c.defId)?.clearJadeRoundMult
+    if (rm && rm > roundMult) roundMult = rm
+  }
+  const roundValue = 5 + 0.5 * roundMult * round
+  let maxJadeMult = 0
+  for (const p of getPermanentPlayerPieces(run, state)) {
+    if (p.material === 'jade') {
+      const jm = p.jadeMult ?? 0
+      if (jm > maxJadeMult) maxJadeMult = jm
+    }
+  }
+  return Number(Math.max(roundValue, maxJadeMult).toFixed(2))
+}
+
+export function getSeasonedBaseValue(run: RunState, state?: CombatState | null): number {
+  const round = state?.round ?? run.round
+  const roundValue = 50 + 4 * round
+  let maxWanderingBase = 0
+  for (const p of getPermanentPlayerPieces(run, state)) {
+    if (p.engraving === 'wandering') {
+      const wb = p.wanderingBase ?? 0
+      if (wb > maxWanderingBase) maxWanderingBase = wb
+    }
+  }
+  return Math.max(roundValue, maxWanderingBase)
 }
 
 export function isCharmActive(state: CombatState, charmUid: string): boolean {

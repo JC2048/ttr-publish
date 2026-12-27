@@ -100,7 +100,7 @@ function optionMeta(opt: PackOption): {
     }
   }
   if (opt.piece) {
-    const pm = buildPieceTooltip(opt.piece)
+    const pm = buildPieceTooltip(opt.piece, null, runStore.run, runStore.run?.combat ?? null)
     return {
       ...pm,
       iconKind: opt.kind === 'volatile_piece' ? 'volatile' : 'piece'
@@ -221,7 +221,7 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
             :rarity="optionMeta(opt).rarity"
             :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Section full — sell an item or Skip)` : optionMeta(opt).description"
             :sections="optionMeta(opt).sections"
-            :growth-badges="opt.piece ? getPieceGrowthBadges(opt.piece) : undefined"
+            :growth-badges="opt.piece ? getPieceGrowthBadges(opt.piece, runStore.run, runStore.run?.combat ?? null) : undefined"
             :volatile="opt.kind === 'volatile_piece'"
             :plain-rect="optionMeta(opt).plainRect"
             :item-tag="opt.charmTag ?? opt.beaconTag"
