@@ -1,10 +1,24 @@
 <script setup lang="ts">
 import { animate } from "animejs";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { animateArriveFromTop, animateLeaveUpFade } from "~/composables/useFlyAnimation";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
+import {
+  animateArriveFromTop,
+  animateBagCountBump,
+  animateLeaveUpFade,
+} from "~/composables/useFlyAnimation";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { useHoverInspector } from "~/composables/useHoverInspector";
-import { formatBeaconCategory, stripCharmPrefix } from "~/composables/useItemDisplay";
+import {
+  formatBeaconCategory,
+  stripCharmPrefix,
+} from "~/composables/useItemDisplay";
 import {
   buildTrickTooltip,
   type TooltipSection,
@@ -12,7 +26,14 @@ import {
 import { useTooltipFormatter } from "~/composables/useTooltipFormatter";
 import { getEnemyMaxHpForRun, getRoundSpec } from "~/engine/combatResolver";
 import { formatHp, getEnemyBaseSpeedForRound } from "~/engine/config";
-import { areBeaconTagsMergeCompatible, isBeaconMaxed } from "~/engine/effects";
+import {
+  areBeaconTagsMergeCompatible,
+  getBeaconLevel,
+  getBeaconMaxEffectLevel,
+  getBeaconMaxUpgradeLevel,
+  isBeaconMaxed,
+  isItemPurifiable,
+} from "~/engine/effects";
 import {
   getBeaconDef,
   getBossRuleDef,
@@ -20,10 +41,19 @@ import {
   getTileDef,
   getTrickDef,
 } from "~/engine/factories";
-import { getShopRerollCost } from "~/engine/shopGenerator";
+import {
+  FORGE_REROLL_COST,
+  FORGE_SECTION_META,
+  GREAT_MAGICIAN_SPELL_META,
+  getForgeSlotBaseCost,
+  getShopRerollCost,
+} from "~/engine/shopGenerator";
 import {
   LINE_ORDER,
   formatCharmCategory,
+  type ForgeSectionKind,
+  type ForgeSlotState,
+  type GreatMagicianSpellId,
   type LineId,
   type PackKind,
   type ShopItemOffer,
@@ -57,12 +87,461 @@ const bankedFreeRerolls = computed(() => runStore.run?.bankedFreeRerolls ?? 0);
 const isRerollBlocked = computed(() =>
   Boolean(
     shop.value?.openPack ||
-      shop.value?.pendingTileDefId ||
-      shop.value?.pendingBeaconDefId,
+    shop.value?.pendingTileDefId ||
+    shop.value?.pendingBeaconDefId,
   ),
 );
 
+const forgeSlots = computed<ForgeSlotState[]>(
+  () => shop.value?.forgeSlots ?? [],
+);
+const activeForgeSlot = computed<ForgeSlotState | null>(() => {
+  const idx = interaction.activeForgeSlotIndex.value;
+  if (idx === null) return null;
+  return forgeSlots.value[idx] ?? null;
+});
+function isHandPieceForgeKind(kind: ForgeSectionKind): boolean {
+  return (
+    kind === "incinerator" ||
+    kind === "duplicator" ||
+    kind === "piece_tempering"
+  );
+}
+
+function isTargetedForgeKind(kind: ForgeSectionKind): boolean {
+  return (
+    isHandPieceForgeKind(kind) ||
+    kind === "beacon_calibration" ||
+    kind === "beacon_enhancement" ||
+    kind === "purifier"
+  );
+}
+
+const selectedBeaconEntry = computed(() => {
+  const lineId = interaction.selectedBeaconLine.value;
+  if (!lineId || !runStore.run) return null;
+  const beacon = runStore.run.beacons[lineId];
+  const def = beacon ? getBeaconDef(beacon.defId) : undefined;
+  if (!beacon || !def) return null;
+  return { lineId, beacon, def };
+});
+
+const selectedPurifyTarget = computed<{
+  kind: "charm" | "beacon";
+  uid: string;
+  purifiable: boolean;
+} | null>(() => {
+  if (!runStore.run) return null;
+  const charmUid = interaction.selectedCharmUid.value;
+  if (charmUid) {
+    const charm = runStore.run.charms.find((c) => c.uid === charmUid);
+    if (charm) {
+      return {
+        kind: "charm",
+        uid: charm.uid,
+        purifiable: isItemPurifiable(charm, "charm"),
+      };
+    }
+  }
+  const bEntry = selectedBeaconEntry.value;
+  if (bEntry) {
+    return {
+      kind: "beacon",
+      uid: bEntry.beacon.uid,
+      purifiable: isItemPurifiable(bEntry.beacon, "beacon"),
+    };
+  }
+  return null;
+});
+
+function isMythicForgeSlot(slot: ForgeSlotState): boolean {
+  return (
+    slot.kind === "great_magician" &&
+    slot.spellId === "create_everlasting_mythic" &&
+    slot.usedCount < slot.maxUses
+  );
+}
+
+const selectedForgePiece = computed(() => {
+  if (!shop.value) return null;
+  const sel = interaction.selectedPiece.value;
+  if (!sel || sel.source !== "hand") return null;
+  return shop.value.previewHand.find((p) => p.uid === sel.uid) ?? null;
+});
+
+function getForgeCardTitle(slot: ForgeSlotState): string {
+  if (slot.kind === "pack_discount" && slot.packKind) {
+    return `${packVisual(slot.packKind).name} (50% Off)`;
+  }
+  if (slot.kind === "great_magician" && slot.spellId) {
+    return GREAT_MAGICIAN_SPELL_META[slot.spellId].name;
+  }
+  return FORGE_SECTION_META[slot.kind].name;
+}
+
+function getForgeCardDesc(slot: ForgeSlotState): string {
+  if (slot.kind === "great_magician" && slot.spellId) {
+    return GREAT_MAGICIAN_SPELL_META[slot.spellId].description;
+  }
+  if (slot.kind === "blood_temper") {
+    const curMaxHp = runStore.run?.playerMaxHp ?? 0;
+    const nextMaxHp = Math.ceil(curMaxHp / 2);
+    const nextStack = Math.min(2, (runStore.run?.bloodTemperStacks ?? 0) + 1);
+    const mult = nextStack >= 2 ? "×2.0" : "×1.5";
+    return `${curMaxHp} → ${nextMaxHp} Max HP → ${mult} Global Mult`;
+  }
+  if (slot.kind === "pack_discount" && slot.packKind) {
+    return packVisual(slot.packKind).desc;
+  }
+  return FORGE_SECTION_META[slot.kind].description;
+}
+
+function getForgeCardCostLabel(slot: ForgeSlotState): string {
+  if (!runStore.run) return "";
+  if (slot.kind === "blood_temper") {
+    const curMaxHp = runStore.run.playerMaxHp;
+    const nextMaxHp = Math.ceil(curMaxHp / 2);
+    const nextStack = Math.min(2, (runStore.run.bloodTemperStacks ?? 0) + 1);
+    return `${curMaxHp}→${nextMaxHp} HP · ${nextStack >= 2 ? "×2.0" : "×1.5"}`;
+  }
+  if (slot.kind === "piece_tempering") return `$2+`;
+  return `$${getForgeSlotBaseCost(runStore.run, slot)}`;
+}
+
+const FORGE_TILE_COLORS: Readonly<
+  Record<
+    ForgeSectionKind,
+    {
+      border: string;
+      activeBorder: string;
+      text: string;
+      subText: string;
+      icon: string;
+      badge: string;
+      btn: string;
+    }
+  >
+> = {
+  pack_discount: {
+    border: "border-emerald-500/55 hover:border-emerald-400/90",
+    activeBorder:
+      "border-emerald-400 bg-emerald-950/35 shadow-[0_0_14px_rgba(52,211,153,0.28)]",
+    text: "text-emerald-300",
+    subText: "text-emerald-200/80",
+    icon: "text-emerald-300",
+    badge: "border-emerald-500/50 bg-emerald-950/85 text-emerald-200",
+    btn: "border-emerald-400/70 bg-emerald-600/85 text-white hover:bg-emerald-500",
+  },
+  incinerator: {
+    border: "border-orange-500/55 hover:border-orange-400/90",
+    activeBorder:
+      "border-orange-400 bg-orange-950/35 shadow-[0_0_14px_rgba(251,146,60,0.28)]",
+    text: "text-orange-300",
+    subText: "text-orange-200/80",
+    icon: "text-orange-400",
+    badge: "border-orange-500/50 bg-orange-950/85 text-orange-200",
+    btn: "border-orange-400/70 bg-orange-600/85 text-white hover:bg-orange-500",
+  },
+  beacon_calibration: {
+    border: "border-sky-500/55 hover:border-sky-400/90",
+    activeBorder:
+      "border-sky-400 bg-sky-950/35 shadow-[0_0_14px_rgba(56,189,248,0.28)]",
+    text: "text-sky-300",
+    subText: "text-sky-200/80",
+    icon: "text-sky-300",
+    badge: "border-sky-500/50 bg-sky-950/85 text-sky-200",
+    btn: "border-sky-400/70 bg-sky-600/85 text-white hover:bg-sky-500",
+  },
+  beacon_enhancement: {
+    border: "border-indigo-400/60 hover:border-indigo-300/90",
+    activeBorder:
+      "border-indigo-300 bg-indigo-950/35 shadow-[0_0_14px_rgba(129,140,248,0.28)]",
+    text: "text-indigo-300",
+    subText: "text-indigo-200/80",
+    icon: "text-indigo-300",
+    badge: "border-indigo-400/55 bg-indigo-950/85 text-indigo-200",
+    btn: "border-indigo-400/70 bg-indigo-600/85 text-white hover:bg-indigo-500",
+  },
+  piece_tempering: {
+    border: "border-amber-500/60 hover:border-amber-400/90",
+    activeBorder:
+      "border-amber-400 bg-amber-950/35 shadow-[0_0_14px_rgba(251,191,36,0.28)]",
+    text: "text-amber-300",
+    subText: "text-amber-200/80",
+    icon: "text-amber-300",
+    badge: "border-amber-500/50 bg-amber-950/85 text-amber-200",
+    btn: "border-amber-400/70 bg-amber-600/85 text-amber-950 hover:bg-amber-500",
+  },
+  permanent_speed: {
+    border: "border-cyan-400/60 hover:border-cyan-300/90",
+    activeBorder:
+      "border-cyan-300 bg-cyan-950/35 shadow-[0_0_14px_rgba(34,211,238,0.28)]",
+    text: "text-cyan-300",
+    subText: "text-cyan-200/80",
+    icon: "text-cyan-300",
+    badge: "border-cyan-400/55 bg-cyan-950/85 text-cyan-200",
+    btn: "border-cyan-400/70 bg-cyan-600/85 text-slate-950 hover:bg-cyan-500",
+  },
+  duplicator: {
+    border: "border-blue-400/60 hover:border-blue-300/90",
+    activeBorder:
+      "border-blue-300 bg-blue-950/35 shadow-[0_0_14px_rgba(96,165,250,0.28)]",
+    text: "text-blue-300",
+    subText: "text-blue-200/80",
+    icon: "text-blue-300",
+    badge: "border-blue-400/55 bg-blue-950/85 text-blue-200",
+    btn: "border-blue-400/70 bg-blue-600/85 text-white hover:bg-blue-500",
+  },
+  purifier: {
+    border: "border-teal-400/60 hover:border-teal-300/90",
+    activeBorder:
+      "border-teal-300 bg-teal-950/35 shadow-[0_0_14px_rgba(45,212,191,0.28)]",
+    text: "text-teal-300",
+    subText: "text-teal-200/80",
+    icon: "text-teal-300",
+    badge: "border-teal-400/55 bg-teal-950/85 text-teal-200",
+    btn: "border-teal-400/70 bg-teal-600/85 text-slate-950 hover:bg-teal-500",
+  },
+  overload_vault: {
+    border: "border-lime-400/55 hover:border-lime-300/90",
+    activeBorder:
+      "border-lime-300 bg-lime-950/35 shadow-[0_0_14px_rgba(163,230,53,0.25)]",
+    text: "text-lime-300",
+    subText: "text-lime-200/80",
+    icon: "text-lime-300",
+    badge: "border-lime-400/50 bg-lime-950/85 text-lime-200",
+    btn: "border-lime-400/70 bg-lime-600/85 text-slate-950 hover:bg-lime-500",
+  },
+  blood_temper: {
+    border: "border-rose-500/60 hover:border-rose-400/90",
+    activeBorder:
+      "border-rose-400 bg-rose-950/35 shadow-[0_0_14px_rgba(244,63,94,0.28)]",
+    text: "text-rose-300",
+    subText: "text-rose-200/80",
+    icon: "text-rose-400",
+    badge: "border-rose-500/55 bg-rose-950/85 text-rose-200",
+    btn: "border-rose-400/70 bg-rose-600/85 text-white hover:bg-rose-500",
+  },
+  great_magician: {
+    border: "border-purple-400/65 hover:border-purple-300/90",
+    activeBorder:
+      "border-purple-300 bg-purple-950/35 shadow-[0_0_14px_rgba(192,132,252,0.3)]",
+    text: "text-purple-300",
+    subText: "text-purple-200/80",
+    icon: "text-purple-300",
+    badge: "border-purple-400/55 bg-purple-950/85 text-purple-200",
+    btn: "border-purple-400/70 bg-purple-600/85 text-white hover:bg-purple-500",
+  },
+};
+
+const GREAT_MAGICIAN_SHORT_DESC: Readonly<
+  Record<GreatMagicianSpellId, string>
+> = {
+  convert_hand_engraving: "Engrave hand with 1 random engraving",
+  convert_hand_material: "Imbue hand with 1 random material",
+  randomize_half_bag: "Randomize half bag pieces (max 5)",
+  destroy_hand_for_coins: "Burn 1 random hand piece → +$12",
+  fill_trays: "Fill Trick & Volatile trays",
+  create_rare_charm: "1 random rare charm (Must have space)",
+  create_everlasting_mythic: "1 random Everlasting mythic charm",
+  grand_duplication: "Create 3 duplicates of 1 random hand piece",
+  mosaic_surge: "Install 2 Random Tiles",
+  constellation_rite: "+1 upgrade step on 4 different beacons",
+  phantasm: "Copy a random charm and destroy another",
+};
+
+function getForgeSimpleDesc(slot: ForgeSlotState): string {
+  switch (slot.kind) {
+    case "pack_discount":
+      return slot.packKind ? packVisual(slot.packKind).name : "50% off pack";
+    case "incinerator":
+      return "Destroy selected piece";
+    case "beacon_calibration":
+      return "+1 Beacon step";
+    case "beacon_enhancement":
+      return "Rank up beacon past max level";
+    case "piece_tempering":
+      return "Piece {base:+8 Base} or {mult:+2 Mult}";
+    case "permanent_speed":
+      return "+5 Player Speed";
+    case "duplicator":
+      return "Copy selected piece";
+    case "purifier":
+      return "Strip charm/beacon negative tag";
+    case "overload_vault":
+      return "+1 Base Charge Cap";
+    case "blood_temper": {
+      const curMaxHp = runStore.run?.playerMaxHp ?? 0;
+      const nextMaxHp = Math.ceil(curMaxHp / 2);
+      const nextStack = Math.min(2, (runStore.run?.bloodTemperStacks ?? 0) + 1);
+      return `{hp:${curMaxHp} → ${nextMaxHp} HP}\nBase: ${nextStack >= 2 ? "×1.5" : "×1.0"} → {mult:${nextStack >= 2 ? "×2.0" : "×1.5"} Mult}`;
+    }
+    case "great_magician":
+      return slot.spellId
+        ? GREAT_MAGICIAN_SHORT_DESC[slot.spellId]
+        : "Cast arcane rite";
+  }
+}
+
+function getForgePurchaseLabel(idx: number, slot: ForgeSlotState): string {
+  if (slot.usedCount >= slot.maxUses) return "Used";
+  const cost = runStore.run ? getForgeSlotBaseCost(runStore.run, slot) : 0;
+  if (isTargetedForgeKind(slot.kind)) return `Buy · $${cost}`;
+  if (slot.kind === "blood_temper") return "Buy";
+  if (slot.kind === "great_magician") return `Cast · $${cost}`;
+  if (slot.kind === "pack_discount") return `Open · $${cost}`;
+  if (FORGE_SECTION_META[slot.kind].targetMode === "instant")
+    return `Buy · $${cost}`;
+  return `Select · $${cost}`;
+}
+
+function getTemperButtonCost(slot: ForgeSlotState): number {
+  if (!runStore.run) return 2;
+  return getForgeSlotBaseCost(runStore.run, slot, selectedForgePiece.value);
+}
+
+function onApplyTemperFromTile(
+  idx: number,
+  slot: ForgeSlotState,
+  mode: "base" | "mult",
+) {
+  const piece = selectedForgePiece.value;
+  if (!piece || slot.usedCount >= slot.maxUses || isRerollBlocked.value) return;
+  interaction.cancelForgeTargeting();
+  runStore.shopUseForgeSlot(idx, {
+    pieceUid: piece.uid,
+    temperMode: mode,
+  });
+}
+
+function getForgeTileShortTitle(slot: ForgeSlotState): string {
+  if (slot.kind === "pack_discount") {
+    return "Pack Sale";
+  }
+  if (slot.kind === "great_magician" && slot.spellId) {
+    return GREAT_MAGICIAN_SPELL_META[slot.spellId].name;
+  }
+  return FORGE_SECTION_META[slot.kind].name;
+}
+
+function getForgeSlotIcon(slot: ForgeSlotState): string {
+  if (slot.kind === "great_magician" && slot.spellId) {
+    return GREAT_MAGICIAN_SPELL_META[slot.spellId].icon;
+  }
+  return FORGE_SECTION_META[slot.kind].icon;
+}
+
+function canUseForgeSlot(slot: ForgeSlotState): boolean {
+  if (isRerollBlocked.value) return false;
+  if (slot.usedCount >= slot.maxUses) return false;
+  if (!runStore.run) return false;
+  if (slot.kind === "piece_tempering")
+    return (shop.value?.previewHand.length ?? 0) > 0;
+  if (slot.kind === "incinerator" || slot.kind === "duplicator") {
+    const cost = getForgeSlotBaseCost(runStore.run, slot);
+    return Boolean(selectedForgePiece.value) && runStore.run.coins >= cost;
+  }
+  if (slot.kind === "beacon_calibration") {
+    const entry = selectedBeaconEntry.value;
+    const cost = getForgeSlotBaseCost(runStore.run, slot);
+    return (
+      Boolean(entry) &&
+      !isBeaconMaxed(entry!.beacon, entry!.def) &&
+      runStore.run.coins >= cost
+    );
+  }
+  if (slot.kind === "beacon_enhancement") {
+    const entry = selectedBeaconEntry.value;
+    if (!entry) return false;
+    const lvl = getBeaconLevel(entry.beacon);
+    const cost = getForgeSlotBaseCost(runStore.run, slot);
+    return (
+      lvl === getBeaconMaxUpgradeLevel(entry.def) &&
+      lvl < getBeaconMaxEffectLevel(entry.def) &&
+      runStore.run.coins >= cost
+    );
+  }
+  if (slot.kind === "purifier") {
+    const cost = getForgeSlotBaseCost(runStore.run, slot);
+    return Boolean(selectedPurifyTarget.value?.purifiable) && runStore.run.coins >= cost;
+  }
+  if (slot.kind === "blood_temper")
+    return (
+      (runStore.run.bloodTemperStacks ?? 0) < 2 && runStore.run.playerMaxHp > 2
+    );
+  const cost = getForgeSlotBaseCost(runStore.run, slot);
+  return runStore.run.coins >= cost;
+}
+
+const canRerollForge = computed(() => {
+  if (!shop.value || !runStore.run) return false;
+  if (isRerollBlocked.value) return false;
+  if (shop.value.forgeRerolled) return false;
+  if (!shop.value.forgeSlots.some((s) => s.usedCount === 0)) return false;
+  return runStore.run.coins >= FORGE_REROLL_COST;
+});
+
+function onForgeSlotClick(idx: number, slot: ForgeSlotState) {
+  if (slot.usedCount >= slot.maxUses || isRerollBlocked.value) return;
+  if (slot.kind === "incinerator" || slot.kind === "duplicator") {
+    const piece = selectedForgePiece.value;
+    if (!piece) return;
+    interaction.cancelForgeTargeting();
+    const res = runStore.shopUseForgeSlot(idx, { pieceUid: piece.uid });
+    if (res.ok && slot.kind === "duplicator") {
+      void nextTick(() => {
+        animateBagCountBump(
+          document.querySelector("[data-bag-button]") as HTMLElement | null,
+        );
+      });
+    } else if (
+      res.ok &&
+      slot.kind === "incinerator" &&
+      interaction.selectedPiece.value?.uid === piece.uid
+    ) {
+      interaction.clearSelection();
+    }
+    return;
+  }
+  if (slot.kind === "beacon_calibration" || slot.kind === "beacon_enhancement") {
+    const entry = selectedBeaconEntry.value;
+    if (!entry) return;
+    runStore.shopUseForgeSlot(idx, { targetBeaconLine: entry.lineId });
+    return;
+  }
+  if (slot.kind === "purifier") {
+    const target = selectedPurifyTarget.value;
+    if (!target?.purifiable) return;
+    runStore.shopUseForgeSlot(idx, {
+      purifyKind: target.kind,
+      purifyUid: target.uid,
+    });
+    return;
+  }
+  if (FORGE_SECTION_META[slot.kind].targetMode === "instant") {
+    interaction.cancelForgeTargeting();
+    runStore.shopUseForgeSlot(idx);
+    return;
+  }
+}
+
+function onForgeSlotEnter(slot: ForgeSlotState) {
+  hoverInspector.inspectInfo(
+    getForgeCardTitle(slot),
+    getForgeCardDesc(slot),
+    `Forge · ${getForgeCardCostLabel(slot)}`,
+  );
+}
+
+function onForgeSlotLeave() {
+  hoverInspector.clearInspected();
+}
+
 function cancelBeaconPlacement() {
+  if (interaction.activeForgeSlotIndex.value !== null) {
+    interaction.cancelForgeTargeting();
+    return;
+  }
   if (shop.value?.pendingBeaconDefId) {
     runStore.shopCancelPendingBeacon();
   } else if (pendingBeaconOfferUid.value) {
@@ -73,7 +552,9 @@ function cancelBeaconPlacement() {
 function onShopKeydown(e: KeyboardEvent) {
   if (
     e.key === "Escape" &&
-    (shop.value?.pendingBeaconDefId || pendingBeaconOfferUid.value)
+    (shop.value?.pendingBeaconDefId ||
+      pendingBeaconOfferUid.value ||
+      interaction.activeForgeSlotIndex.value !== null)
   ) {
     e.preventDefault();
     cancelBeaconPlacement();
@@ -81,12 +562,17 @@ function onShopKeydown(e: KeyboardEvent) {
 }
 
 function onShopBackgroundClick(e: MouseEvent) {
-  if (!shop.value?.pendingBeaconDefId) return;
+  if (!shop.value?.pendingBeaconDefId && !pendingBeaconOfferUid.value) return;
   const target = e.target as HTMLElement | null;
   if (!target) return;
-  if (boardBoxRef.value?.contains(target)) return;
-  if (target.closest("[data-beacon-banner]")) return;
-  if (target.closest("[data-shop-offer]")) return;
+  if (
+    target.closest("[data-beacon-slot]") ||
+    target.closest("[data-beacon-upgrade]")
+  ) {
+    return;
+  }
+  e.stopPropagation();
+  e.preventDefault();
   cancelBeaconPlacement();
 }
 
@@ -103,12 +589,9 @@ const charmAndBeaconOffers = computed(
       (o) => o.kind === "charm" || o.kind === "beacon",
     ) ?? [],
 );
-const activePackOffers = computed(
-  () => shop.value?.packOffers ?? [],
-);
+const activePackOffers = computed(() => shop.value?.packOffers ?? []);
 const trickOffers = computed(
-  () =>
-    shop.value?.itemOffers.filter((o) => o.kind === "trick") ?? [],
+  () => shop.value?.itemOffers.filter((o) => o.kind === "trick") ?? [],
 );
 
 const pendingTileDef = computed(() =>
@@ -135,9 +618,7 @@ const nextStageInfo = computed(() => {
     name: bossDef ? bossDef.name : spec.label,
     hp,
     speed,
-    skill: bossDef
-      ? bossDef.description
-      : "Standard battle",
+    skill: bossDef ? bossDef.description : "Standard battle",
   };
 });
 
@@ -387,7 +868,9 @@ function onBuyOffer(offer: ShopItemOffer, ev?: MouseEvent) {
     if (offer.kind === "charm") {
       await nextTick();
       const dests = document.querySelectorAll("[data-charm-uid]");
-      animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null);
+      animateArriveFromTop(
+        (dests[dests.length - 1] as HTMLElement | undefined) ?? null,
+      );
     }
   });
 }
@@ -506,7 +989,7 @@ onMounted(() => {
 <template>
   <div
     class="relative flex flex-col h-full w-full overflow-hidden"
-    @click="onShopBackgroundClick"
+    @click.capture="onShopBackgroundClick"
     @contextmenu.prevent="cancelBeaconPlacement"
   >
     <!-- Top Center: Reorderable Charms -->
@@ -564,7 +1047,9 @@ onMounted(() => {
       </aside>
 
       <!-- Center: Coins & Reroll (Top) -> Shelves -> Boss Info & Next Stage (Bottom) -->
-      <div class="flex-1 min-w-0 flex flex-col gap-2.5 max-w-lg items-center">
+      <div
+        class="flex-1 min-w-0 flex flex-col gap-2.5 max-w-[556px] items-center"
+      >
         <!-- Top of Shop: Player HP, Coins & Reroll -->
         <div class="w-full flex items-center justify-center gap-3">
           <div
@@ -594,7 +1079,7 @@ onMounted(() => {
             color="warning"
             variant="soft"
             icon="i-material-symbols-refresh"
-            class="font-bold ttr-bloom-btn ttr-bloom-tiny-warning"
+            class="font-bold whitespace-nowrap ttr-bloom-btn ttr-bloom-tiny-warning"
             :disabled="
               (runStore.run?.coins ?? 0) < rerollCost || isRerollBlocked
             "
@@ -606,6 +1091,18 @@ onMounted(() => {
                 : `Reroll ($${rerollCost})`
             }}
           </UButton>
+
+          <UButton
+            size="md"
+            color="neutral"
+            variant="soft"
+            icon="i-material-symbols-refresh"
+            class="bg-purple-500/15 hover:bg-purple-500/15 disabled:bg-purple-500/10 text-purple-300 disabled:text-purple-400/50 font-bold whitespace-nowrap ttr-bloom-btn ttr-bloom-tiny-purple"
+            :disabled="!canRerollForge"
+            @click="runStore.shopRerollForge()"
+          >
+            Reroll Forge ${{ FORGE_REROLL_COST }}
+          </UButton>
         </div>
 
         <!-- Fading Shop Shelves & Next Stage Row -->
@@ -613,145 +1110,341 @@ onMounted(() => {
           ref="shopCenterRef"
           class="w-full flex flex-col gap-2.5 items-center"
         >
-          <!-- Charms & Beacons Shelf (remaining items re-center) -->
-          <div
-            class="w-full rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5"
-          >
+          <!-- 2 Equal-Height Shop Rows (compact left col for 3 items, roomy right col for Tricks / 2 Forge tiles) -->
+          <div class="w-full grid grid-rows-2 gap-3">
+            <!-- Row 1: Charms & Beacons (left) + Tricks (right) -->
             <div
-              class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5"
-            >
-              Charms & Beacons
-            </div>
-            <div
-              class="flex flex-wrap justify-center gap-5 pb-2 min-h-[96px] items-center"
+              class="grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 min-h-[156px]"
             >
               <div
-                v-for="offer in charmAndBeaconOffers"
-                :key="offer.uid"
-                class="w-16 h-16 flex items-center justify-center shrink-0"
+                class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
               >
                 <div
-                  v-if="!offer.sold"
-                  data-shop-offer
-                  class="transition-transform duration-150 ease-out hover:-translate-y-2"
-                  @pointerenter="onOfferEnter(offer)"
-                  @pointerleave="onOfferLeave"
-                  @click="onBuyOffer(offer, $event)"
+                  class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2"
                 >
-                  <CommonAppIcon
-                    :kind="offer.kind === 'beacon' ? 'beacon' : 'charm'"
-                    :visual="getOfferMeta(offer).visual"
-                    :name="getOfferMeta(offer).name"
-                    :category="getOfferMeta(offer).category"
-                    :description="getOfferMeta(offer).description"
-                    :item-tag="offer.charmTag ?? offer.beaconTag"
-                    :price="offer.price"
-                    :disabled="!canBuyOffer(offer)"
-                    :suppress-floating-tooltip="true"
-                    :hover-highlight="true"
-                    :hover-enlarge="false"
-                    size="lg"
-                  />
+                  Charms & Beacons
                 </div>
                 <div
+                  class="flex-1 flex flex-wrap justify-center gap-3.5 pb-2 items-center"
+                >
+                  <div
+                    v-for="offer in charmAndBeaconOffers"
+                    :key="offer.uid"
+                    class="w-16 h-16 flex items-center justify-center shrink-0"
+                  >
+                    <div
+                      v-if="!offer.sold"
+                      data-shop-offer
+                      class="transition-transform duration-150 ease-out hover:-translate-y-2"
+                      @pointerenter="onOfferEnter(offer)"
+                      @pointerleave="onOfferLeave"
+                      @click="onBuyOffer(offer, $event)"
+                    >
+                      <CommonAppIcon
+                        :kind="offer.kind === 'beacon' ? 'beacon' : 'charm'"
+                        :visual="getOfferMeta(offer).visual"
+                        :name="getOfferMeta(offer).name"
+                        :category="getOfferMeta(offer).category"
+                        :description="getOfferMeta(offer).description"
+                        :item-tag="offer.charmTag ?? offer.beaconTag"
+                        :price="offer.price"
+                        :disabled="!canBuyOffer(offer)"
+                        :suppress-floating-tooltip="true"
+                        :hover-highlight="true"
+                        :hover-enlarge="false"
+                        size="lg"
+                      />
+                    </div>
+                    <div
+                      v-else
+                      class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div
+                class="col-span-2 min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
+              >
+                <div
+                  class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2"
+                >
+                  Tricks
+                </div>
+                <div class="flex-1 flex items-center justify-center gap-4 pb-2">
+                  <div
+                    v-for="offer in trickOffers"
+                    :key="offer.uid"
+                    class="w-16 h-16 flex items-center justify-center shrink-0"
+                  >
+                    <div
+                      v-if="!offer.sold"
+                      class="flex items-center justify-center transition-transform duration-150 ease-out hover:-translate-y-2"
+                      @pointerenter="onOfferEnter(offer)"
+                      @pointerleave="onOfferLeave"
+                      @click="onBuyOffer(offer, $event)"
+                    >
+                      <CommonAppIcon
+                        kind="trick"
+                        :visual="getOfferMeta(offer).visual"
+                        :name="getOfferMeta(offer).name"
+                        :category="getOfferMeta(offer).category"
+                        :description="getOfferMeta(offer).description"
+                        :sections="getOfferMeta(offer).sections"
+                        :price="offer.price"
+                        :disabled="(runStore.run?.coins ?? 0) < offer.price"
+                        :plain-rect="getOfferMeta(offer).isMaterialImbue"
+                        :suppress-floating-tooltip="true"
+                        :hover-highlight="true"
+                        size="lg"
+                      />
+                    </div>
+                    <div
+                      v-else
+                      class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 2: Packs & Kits (left) + 2 standalone vertical Forge tiles (right) -->
+            <div
+              class="relative grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 min-h-[156px]"
+            >
+              <ModalsPackOpenModal v-if="shop?.openPack" :anchored="true" />
+              <div
+                class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
+              >
+                <div
+                  class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2"
+                >
+                  Packs & Kits
+                </div>
+                <div
+                  class="flex-1 flex items-center justify-center gap-3.5 pb-2"
+                >
+                  <div
+                    v-for="pack in activePackOffers"
+                    :key="pack.uid"
+                    class="w-16 h-16 flex items-center justify-center shrink-0"
+                  >
+                    <div
+                      v-if="!pack.sold"
+                      class="transition-transform duration-150 ease-out hover:-translate-y-2"
+                      @pointerenter="onPackEnter(pack.packKind)"
+                      @pointerleave="onPackLeave"
+                      @click="onOpenPack(pack.uid)"
+                    >
+                      <CommonAppIcon
+                        kind="pack"
+                        :visual="packVisual(pack.packKind).visual"
+                        :name="packVisual(pack.packKind).name"
+                        category="Booster Pack"
+                        :description="packVisual(pack.packKind).desc"
+                        :price="pack.price"
+                        :disabled="(runStore.run?.coins ?? 0) < pack.price"
+                        :suppress-floating-tooltip="true"
+                        :hover-highlight="true"
+                        size="lg"
+                      />
+                    </div>
+                    <div
+                      v-else
+                      class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2 Standalone Vertical Forge Tiles (individual colors, overlapping badges, borderless logo + short desc, bottom purchase button) -->
+              <div
+                v-for="(slot, sIdx) in forgeSlots"
+                :key="slot.uid"
+                data-forge-tile
+                class="relative min-w-0 rounded-xl border bg-slate-900/80 px-2 pt-3.5 pb-2 flex flex-col justify-between gap-1.5 transition-all select-none"
+                :class="
+                  slot.usedCount >= slot.maxUses
+                    ? 'border-dashed border-slate-800/70 bg-slate-950/35 opacity-55'
+                    : isMythicForgeSlot(slot)
+                      ? 'border-fuchsia-400/90 bg-gradient-to-br from-np-tetsukon/95 via-fuchsia-950/90 to-slate-950/95 shadow-[0_0_16px_rgba(217,70,239,0.28),inset_0_0_14px_rgba(217,70,239,0.16)]'
+                      : FORGE_TILE_COLORS[slot.kind].border
+                "
+              >
+                <!-- Overlapping Top-Left Badge: uses left ("x left") or -50% discount -->
+                <span
+                  v-if="slot.maxUses > 1 && slot.usedCount < slot.maxUses"
+                  class="absolute -top-2 left-2 z-10 rounded-full border px-1.5 py-0.5 text-[9px] font-black leading-none tabular-nums shadow"
+                  :class="FORGE_TILE_COLORS[slot.kind].badge"
+                >
+                  {{ slot.maxUses - slot.usedCount }} left
+                </span>
+                <span
+                  v-else-if="
+                    slot.kind === 'pack_discount' &&
+                    slot.usedCount < slot.maxUses
+                  "
+                  class="absolute -top-2 left-2 z-10 rounded-full border px-1.5 py-0.5 text-[9px] font-black leading-none shadow"
+                  :class="FORGE_TILE_COLORS[slot.kind].badge"
+                >
+                  -50%
+                </span>
+
+                <!-- Header: Centered Title -->
+                <div
+                  class="relative z-10 flex items-start justify-center min-h-[26px]"
+                >
+                  <div
+                    class="min-w-0 w-full text-center text-[11px] font-black uppercase tracking-wide leading-tight line-clamp-2"
+                    :class="
+                      slot.usedCount >= slot.maxUses
+                        ? 'text-slate-500'
+                        : isMythicForgeSlot(slot)
+                          ? 'text-fuchsia-300'
+                          : FORGE_TILE_COLORS[slot.kind].text
+                    "
+                  >
+                    {{ getForgeTileShortTitle(slot) }}
+                  </div>
+                </div>
+
+                <!-- Center: Pack visual for Pack Sale, or icon tucked upward + roomy description area -->
+                <div
+                  class="relative z-10 flex-1 flex flex-col items-center justify-start gap-1.5 pt-0.5 text-center"
+                >
+                  <div
+                    v-if="slot.kind === 'pack_discount' && slot.packKind"
+                    class="h-10 w-10 rounded-lg border-2 flex items-center justify-center shrink-0 shadow"
+                    :class="[
+                      packVisual(slot.packKind).visual.bgClass,
+                      packVisual(slot.packKind).visual.borderClass,
+                      slot.usedCount >= slot.maxUses
+                        ? 'grayscale opacity-50'
+                        : '',
+                    ]"
+                  >
+                    <UIcon
+                      :name="packVisual(slot.packKind).visual.icon"
+                      class="text-xl"
+                      :class="packVisual(slot.packKind).visual.iconColorClass"
+                    />
+                  </div>
+                  <UIcon
+                    v-else
+                    :name="getForgeSlotIcon(slot)"
+                    class="text-2xl shrink-0"
+                    :class="
+                      slot.usedCount >= slot.maxUses
+                        ? 'text-slate-600'
+                        : isMythicForgeSlot(slot)
+                          ? 'text-fuchsia-300 drop-shadow-[0_0_8px_rgba(217,70,239,0.65)]'
+                          : FORGE_TILE_COLORS[slot.kind].icon
+                    "
+                  />
+                  <div
+                    class="text-[10.5px] font-semibold leading-snug px-0.5 whitespace-pre-line"
+                    :class="
+                      slot.usedCount >= slot.maxUses
+                        ? 'text-slate-600'
+                        : isMythicForgeSlot(slot)
+                          ? 'text-fuchsia-100/90'
+                          : FORGE_TILE_COLORS[slot.kind].subText
+                    "
+                  >
+                    <CommonSemanticText :text="getForgeSimpleDesc(slot)" />
+                  </div>
+                </div>
+
+                <!-- Bottom: Larger purchase buttons (Tempering shows 2 colored price-only buttons unlocked by selecting a piece) -->
+                <div
+                  v-if="slot.kind === 'piece_tempering'"
+                  class="relative z-10 grid grid-cols-2 gap-1.5 w-full"
+                >
+                  <button
+                    type="button"
+                    class="rounded-lg border px-1.5 py-1.5 text-xs font-black leading-none tabular-nums transition-colors"
+                    :class="
+                      slot.usedCount >= slot.maxUses ||
+                      isRerollBlocked ||
+                      !selectedForgePiece ||
+                      (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
+                        ? 'border-sky-500/35 bg-sky-950/45 text-sky-400/50 cursor-not-allowed'
+                        : 'border-sky-300/80 bg-sky-500/90 text-slate-950 hover:bg-sky-400 cursor-pointer'
+                    "
+                    :disabled="
+                      slot.usedCount >= slot.maxUses ||
+                      isRerollBlocked ||
+                      !selectedForgePiece ||
+                      (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
+                    "
+                    :title="
+                      selectedForgePiece
+                        ? `+8 Base ($${getTemperButtonCost(slot)})`
+                        : 'Select a Sample Hand piece first'
+                    "
+                    @click.stop="onApplyTemperFromTile(sIdx, slot, 'base')"
+                  >
+                    ${{ getTemperButtonCost(slot) }}
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg border px-1.5 py-1.5 text-xs font-black leading-none tabular-nums transition-colors"
+                    :class="
+                      slot.usedCount >= slot.maxUses ||
+                      isRerollBlocked ||
+                      !selectedForgePiece ||
+                      (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
+                        ? 'border-rose-500/35 bg-rose-950/45 text-rose-400/50 cursor-not-allowed'
+                        : 'border-rose-300/80 bg-rose-500/90 text-white hover:bg-rose-400 cursor-pointer'
+                    "
+                    :disabled="
+                      slot.usedCount >= slot.maxUses ||
+                      isRerollBlocked ||
+                      !selectedForgePiece ||
+                      (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
+                    "
+                    :title="
+                      selectedForgePiece
+                        ? `+2 Mult ($${getTemperButtonCost(slot)})`
+                        : 'Select a Sample Hand piece first'
+                    "
+                    @click.stop="onApplyTemperFromTile(sIdx, slot, 'mult')"
+                  >
+                    ${{ getTemperButtonCost(slot) }}
+                  </button>
+                </div>
+                <button
                   v-else
-                  class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- Packs & Kits (3) + Tricks (3) with anchored non-blocking Pack Pop-up -->
-          <div class="relative w-full flex items-stretch gap-3">
-            <ModalsPackOpenModal v-if="shop?.openPack" :anchored="true" />
-            <div
-              class="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5"
-            >
-              <div
-                class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5"
-              >
-                Packs & Kits
-              </div>
-              <div
-                class="flex items-center justify-center gap-3 pb-2 min-h-[96px]"
-              >
-                <div
-                  v-for="pack in activePackOffers"
-                  :key="pack.uid"
-                  class="w-16 h-16 flex items-center justify-center shrink-0"
+                  type="button"
+                  class="relative z-10 w-full rounded-lg border px-2 py-1.5 text-xs font-black uppercase tracking-wide leading-none tabular-nums transition-colors"
+                  :class="
+                    slot.usedCount >= slot.maxUses
+                      ? 'border-slate-800 bg-slate-900/60 text-slate-600 cursor-not-allowed'
+                      : !canUseForgeSlot(slot)
+                        ? 'border-slate-700/80 bg-slate-900/70 text-slate-500 cursor-not-allowed'
+                        : `${FORGE_TILE_COLORS[slot.kind].btn} cursor-pointer`
+                  "
+                  :disabled="!canUseForgeSlot(slot)"
+                  :title="
+                    isHandPieceForgeKind(slot.kind) && !selectedForgePiece
+                      ? 'Select a Sample Hand piece first'
+                      : (slot.kind === 'beacon_calibration' || slot.kind === 'beacon_enhancement') && !selectedBeaconEntry
+                        ? 'Select a Beacon first'
+                        : slot.kind === 'purifier' && !selectedPurifyTarget?.purifiable
+                          ? 'Select a tagged Charm or Beacon first'
+                          : undefined
+                  "
+                  @click.stop="onForgeSlotClick(sIdx, slot)"
                 >
-                  <div
-                    v-if="!pack.sold"
-                    class="transition-transform duration-150 ease-out hover:-translate-y-2"
-                    @pointerenter="onPackEnter(pack.packKind)"
-                    @pointerleave="onPackLeave"
-                    @click="onOpenPack(pack.uid)"
-                  >
-                    <CommonAppIcon
-                      kind="pack"
-                      :visual="packVisual(pack.packKind).visual"
-                      :name="packVisual(pack.packKind).name"
-                      category="Booster Pack"
-                      :description="packVisual(pack.packKind).desc"
-                      :price="pack.price"
-                      :disabled="(runStore.run?.coins ?? 0) < pack.price"
-                      :suppress-floating-tooltip="true"
-                      :hover-highlight="true"
-                      size="lg"
-                    />
-                  </div>
-                  <div
-                    v-else
-                    class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
-                  />
-                </div>
+                  {{ getForgePurchaseLabel(sIdx, slot) }}
+                </button>
               </div>
-            </div>
 
-            <div
-              class="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5"
-            >
               <div
-                class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5"
-              >
-                Tricks
-              </div>
-              <div
-                class="flex items-center justify-center gap-3 pb-2 min-h-[96px]"
-              >
-                <div
-                  v-for="offer in trickOffers"
-                  :key="offer.uid"
-                  class="w-16 h-16 flex items-center justify-center shrink-0"
-                >
-                  <div
-                    v-if="!offer.sold"
-                    class="flex items-center justify-center transition-transform duration-150 ease-out hover:-translate-y-2"
-                    @pointerenter="onOfferEnter(offer)"
-                    @pointerleave="onOfferLeave"
-                    @click="onBuyOffer(offer, $event)"
-                  >
-                    <CommonAppIcon
-                      kind="trick"
-                      :visual="getOfferMeta(offer).visual"
-                      :name="getOfferMeta(offer).name"
-                      :category="getOfferMeta(offer).category"
-                      :description="getOfferMeta(offer).description"
-                      :sections="getOfferMeta(offer).sections"
-                      :price="offer.price"
-                      :disabled="(runStore.run?.coins ?? 0) < offer.price"
-                      :plain-rect="getOfferMeta(offer).isMaterialImbue"
-                      :suppress-floating-tooltip="true"
-                      :hover-highlight="true"
-                      size="lg"
-                    />
-                  </div>
-                  <div
-                    v-else
-                    class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
-                  />
-                </div>
-              </div>
+                v-for="n in Math.max(0, 2 - forgeSlots.length)"
+                :key="`forge-empty-${n}`"
+                class="rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+              />
             </div>
           </div>
 
@@ -771,7 +1464,9 @@ onMounted(() => {
               class="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 flex flex-col justify-center"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-black uppercase tracking-wider truncate text-slate-200">
+                <span
+                  class="text-xs font-black uppercase tracking-wider truncate text-slate-200"
+                >
                   R{{ nextStageInfo.round }} · {{ nextStageInfo.name }}
                 </span>
                 <div class="flex items-center gap-2 shrink-0 tabular-nums">
@@ -815,16 +1510,19 @@ onMounted(() => {
         ref="boardBoxRef"
         class="shrink-0 flex flex-col items-center rounded-xl border border-slate-800 bg-slate-900/60 p-3"
       >
-        <div
-          class="w-full flex items-center justify-between gap-2 mb-2"
-        >
-          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <div class="w-full flex items-center justify-between gap-2 mb-2">
+          <span
+            class="text-[10px] font-bold uppercase tracking-wider text-slate-400"
+          >
             Board · Drag Beacons to Swap
           </span>
           <UPopover
             v-if="playbackStore.scoreLogSessions.length > 0"
             v-model:open="scoreLogOpen"
-            :ui="{ content: 'rounded-xl border border-slate-700 bg-slate-950/95 ring-0 shadow-2xl overflow-hidden' }"
+            :ui="{
+              content:
+                'rounded-xl border border-slate-700 bg-slate-950/95 ring-0 shadow-2xl overflow-hidden',
+            }"
           >
             <UButton
               size="xs"
@@ -837,7 +1535,9 @@ onMounted(() => {
             </UButton>
             <template #content>
               <div class="w-80 max-h-80 overflow-y-auto p-3">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                <div
+                  class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2"
+                >
                   Scoring Log (Last 3)
                 </div>
                 <div class="space-y-1.5">
@@ -860,10 +1560,18 @@ onMounted(() => {
     </main>
 
     <!-- Persistent Bottom Dock: Volatile (Left) · Random Preview Hand + Bag (Center) · Run Info · Tricks (Right) -->
-    <CombatHandAndTray
-      mode="shop"
-      @open-bag="emit('openBag')"
-      @open-run-info="emit('openRunInfo')"
+    <div class="relative shrink-0">
+      <ShopShuffleOfFateTray />
+      <CombatHandAndTray
+        mode="shop"
+        @open-bag="emit('openBag')"
+        @open-run-info="emit('openRunInfo')"
+      />
+    </div>
+    <!-- Brief input shield while multi-piece Shop modification animations play -->
+    <div
+      v-if="playbackStore.isShopAnimating"
+      class="fixed inset-0 z-40 cursor-wait bg-transparent"
     />
   </div>
 </template>

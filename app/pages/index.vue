@@ -103,7 +103,7 @@ watch(() => playbackStore.enemyHpImpactSeq, (seq) => {
     x: [-8, 8, -5, 5, 0],
     duration: 280,
     ease: 'outQuad',
-    playbackRate: playbackStore.scoringSpeedRate
+    playbackRate: playbackStore.animationSpeedRate
   })
 })
 

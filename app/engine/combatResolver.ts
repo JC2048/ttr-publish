@@ -2,6 +2,7 @@ import {
   advanceToNextActor,
   getEffectiveSpeeds,
   predictNextActors,
+  staggerEnemyGauge,
 } from "./actionGauge";
 import { getDevCheats } from "./devCheats";
 import {
@@ -395,6 +396,7 @@ export function finishCombatVictory(
     state.charge > 0 && staticCoinCount > 0
       ? state.charge * staticCoinCount
       : 0;
+  const noDamageBonus = state.tookHpDamageThisCombat ? 0 : 2;
   run.lastRoundClear = {
     round: run.round,
     rentalUpkeep,
@@ -402,12 +404,14 @@ export function finishCombatVictory(
     interestReward: interest,
     sessionBonusReward: sessionBonus,
     bonusReward: bossBonus,
+    ...(noDamageBonus > 0 ? { noDamageBonus } : {}),
     ...(staticCoinReward > 0 ? { staticCoinReward } : {}),
     totalReward:
       config.economy.baseClearReward +
       interest +
       sessionBonus +
       bossBonus +
+      noDamageBonus +
       staticCoinReward,
     overkillBanked: overkill,
     isBossRound: spec.isBoss,
@@ -502,11 +506,14 @@ export function initCombat(
     aiDepth,
     playerGauge: 0,
     enemyGauge: 0,
+    enemyStaggerRemaining: 0,
     queuedPlayerTurns: 0,
     queuedEnemyTurns: 0,
     playerSpeedSurgeRemaining: 0,
-    playerBaseSpeed: config.playerBaseSpeed,
+    playerBaseSpeed: config.playerBaseSpeed + (run.forgeSpeedBonus ?? 0),
     playerBonusSpeedThisRound: 0,
+    forgeChargeCapBonus: run.forgeChargeCapBonus ?? 0,
+    tookHpDamageThisCombat: false,
     enemyBaseSpeed,
     enemySpeedPenaltyTurns: 0,
     enemySlowActionsRemaining: 0,
@@ -605,7 +612,10 @@ export function initCombat(
         Number(c.runtime.chargesRemaining ?? 3) > 0,
     );
     if (mask) {
-      const nextCharges = Math.max(0, Number(mask.runtime.chargesRemaining ?? 3) - 1);
+      const nextCharges = Math.max(
+        0,
+        Number(mask.runtime.chargesRemaining ?? 3) - 1,
+      );
       mask.runtime.chargesRemaining = nextCharges;
       state.minorBossDisabledByMask = true;
       events.push({
@@ -619,9 +629,12 @@ export function initCombat(
 
   // Boss combat start modifiers (using getEffectiveBossRuleId so Heckler's Mask disables Minor Bosses)
   const effectiveBossAtStart = getBossRuleDef(getEffectiveBossRuleId(state));
-  state.wipeBasePlayerOverride = effectiveBossAtStart?.wipeBasePlayerOverride ?? null;
+  state.wipeBasePlayerOverride =
+    effectiveBossAtStart?.wipeBasePlayerOverride ?? null;
   state.wipeBossPctOverride = effectiveBossAtStart?.wipeBossPctOverride ?? null;
-  const enemyMaxHp = Math.floor(baseEnemyMaxHp * (effectiveBossAtStart?.hpMult ?? 1));
+  const enemyMaxHp = Math.floor(
+    baseEnemyMaxHp * (effectiveBossAtStart?.hpMult ?? 1),
+  );
   state.enemyMaxHp = enemyMaxHp;
   state.enemyHp = enemyMaxHp;
 
@@ -708,8 +721,13 @@ export function finalizeCombatStart(run: RunState): EngineActionResult {
   effectiveBossAtStart?.onCombatStart?.(baseCtx);
 
   // The Tithe: disable 1 random Charm at combat start (Censor's Seal negates the first selection)
-  if (effectiveBossAtStart?.titheRotatesDisabledCharm && state.charms.length > 0) {
-    if (!tryNegateBossSealCrackLock(run, state, config, events, "Charm Disable")) {
+  if (
+    effectiveBossAtStart?.titheRotatesDisabledCharm &&
+    state.charms.length > 0
+  ) {
+    if (
+      !tryNegateBossSealCrackLock(run, state, config, events, "Charm Disable")
+    ) {
       const picked = pickRandom(state.charms, run.rngState);
       if (picked) {
         state.titheDisabledCharmUid = picked.uid;
@@ -754,10 +772,16 @@ function dispatchNextActor(
 
   const checkNoPlayablePiecesDefeat = (): boolean => {
     if (state.subPhase !== "PLAYER_INPUT") return false;
-    if (state.hand.every((p) => p === null) && state.drawPile.length + state.discardPile.length > 0) {
+    if (
+      state.hand.every((p) => p === null) &&
+      state.drawPile.length + state.discardPile.length > 0
+    ) {
       refillHandToCap(state, run, events);
     }
-    if (state.hand.every((p) => p === null) && state.volatileTray.length === 0) {
+    if (
+      state.hand.every((p) => p === null) &&
+      state.volatileTray.length === 0
+    ) {
       finishCombatDefeat(run, state, events, "No playable pieces remaining");
       return true;
     }
@@ -804,7 +828,9 @@ function dispatchNextActor(
 
   // Banked Action Advance turn check: consume 100% from playerGauge for immediate turn
   if (state.playerGauge >= config.actionGaugeGoal) {
-    state.playerGauge = Number((state.playerGauge - config.actionGaugeGoal).toFixed(2));
+    state.playerGauge = Number(
+      (state.playerGauge - config.actionGaugeGoal).toFixed(2),
+    );
     state.subPhase = "PLAYER_INPUT";
     state.consecutivePlayerActions += 1;
     if (state.consecutivePlayerActions === 2) {
@@ -838,6 +864,7 @@ function dispatchNextActor(
     config.actionGaugeGoal,
     state.playerSpeedSurgeRemaining,
     config.actionAdvanceSurgeMult,
+    state.enemyStaggerRemaining ?? 0,
   );
 
   while (step.actor === "enemy" && (state.misdirectionStacks ?? 0) > 0) {
@@ -845,6 +872,7 @@ function dispatchNextActor(
     state.playerGauge = step.nextPlayerGauge;
     state.enemyGauge = step.nextEnemyGauge;
     state.playerSpeedSurgeRemaining = step.nextPlayerSpeedSurgeRemaining;
+    state.enemyStaggerRemaining = step.nextEnemyStaggerRemaining;
     events.push({
       type: "TRIGGER_BADGE",
       source: "Misdirection",
@@ -859,12 +887,14 @@ function dispatchNextActor(
       config.actionGaugeGoal,
       state.playerSpeedSurgeRemaining,
       config.actionAdvanceSurgeMult,
+      state.enemyStaggerRemaining ?? 0,
     );
   }
 
   state.playerGauge = step.nextPlayerGauge;
   state.enemyGauge = step.nextEnemyGauge;
   state.playerSpeedSurgeRemaining = step.nextPlayerSpeedSurgeRemaining;
+  state.enemyStaggerRemaining = step.nextEnemyStaggerRemaining;
 
   if (step.actor === "player") {
     state.subPhase = "PLAYER_INPUT";
@@ -1024,6 +1054,7 @@ function applyPlayerDamage(
       }
       if (dmg > 0) {
         state.playerHp = Math.max(0, state.playerHp - dmg);
+        state.tookHpDamageThisCombat = true;
         run.tookHpDamageThisRun = true;
         events.push({
           type: "PLAYER_DAMAGED",
@@ -1080,6 +1111,7 @@ function applyPlayerDamage(
 
   if (dmg > 0) {
     state.playerHp = Math.max(0, state.playerHp - dmg);
+    state.tookHpDamageThisCombat = true;
     run.tookHpDamageThisRun = true;
     events.push({
       type: "PLAYER_DAMAGED",
@@ -1191,10 +1223,13 @@ export function resolveBoardWipe(
     },
   );
 
-  // Un-crack Fracture cells, reset Chronophage speed stacks, unlock Sovereign-locked Charms & clear Shroud on Wipe
+  // Un-crack Fracture cells, reset Chronophage speed stacks, unlock Sovereign-locked Charms, clear Shroud & reset enemy gauge/stagger/player surge on Wipe (preserve playerGauge)
   state.crackedCells = [];
   state.lockedCharmUids = [];
   state.chronophageStacks = 0;
+  state.enemyGauge = 0;
+  state.enemyStaggerRemaining = 0;
+  state.playerSpeedSurgeRemaining = 0;
   if (effectiveBossWipe === "shroud" && !state.shroudClearedThisFight) {
     state.shroudClearedThisFight = true;
     events.push({
@@ -1730,7 +1765,10 @@ export function placePlayerPiece(
       const effMat = getEffectiveMaterial(clearedPiece);
       const mirroredMat = mirroredMatsByCell.get(cell) ?? null;
       const tileItem = state.tiles[cell];
-      const tileDef = !tilesDisabledForClear && tileItem ? getTileDef(tileItem.defId) : undefined;
+      const tileDef =
+        !tilesDisabledForClear && tileItem
+          ? getTileDef(tileItem.defId)
+          : undefined;
       const matDef = getPieceUpgrade(effMat);
       const forceShatter = Boolean(
         clearedPiece.runtime?.forceShatterByQuicksilver,
@@ -1836,17 +1874,18 @@ export function placePlayerPiece(
     // The Saboteur: disable 1 cleared piece per scored line for the rest of the round (prioritizes non-disabled pieces)
     if (bossDef?.disablesOnePiecePerScoredLine) {
       for (const line of linesToClean) {
-        const lineCandidates = clearedRecords
-          .filter(
-            (r) =>
-              line.cells.includes(r.cell) &&
-              r.piece.owner === "player" &&
-              !r.piece.isAnchor &&
-              !r.piece.isVolatile &&
-              state.discardPile.includes(r.piece),
-          );
+        const lineCandidates = clearedRecords.filter(
+          (r) =>
+            line.cells.includes(r.cell) &&
+            r.piece.owner === "player" &&
+            !r.piece.isAnchor &&
+            !r.piece.isVolatile &&
+            state.discardPile.includes(r.piece),
+        );
         if (lineCandidates.length === 0) continue;
-        const nonDisabled = lineCandidates.filter((r) => !isPieceDisabled(r.piece));
+        const nonDisabled = lineCandidates.filter(
+          (r) => !isPieceDisabled(r.piece),
+        );
         const pool = nonDisabled.length > 0 ? nonDisabled : lineCandidates;
         const picked = pickRandom(pool, run.rngState);
         if (picked && !picked.piece.isVolatile) {
@@ -1913,10 +1952,7 @@ export function placePlayerPiece(
 
     // The Rotator boss: after every scored line clear, remaining pieces rotate 90° clockwise
     // (Tiles & Beacons stay fixed; does not re-trigger line detection).
-    if (
-      bossDef?.rotatesBoardOnClear &&
-      linesToClean.length > 0
-    ) {
+    if (bossDef?.rotatesBoardOnClear && linesToClean.length > 0) {
       const rotMap: readonly CellIndex[] = [2, 5, 8, 1, 4, 7, 0, 3, 6];
       const nextGrid: (PieceInstance | null)[] = Array.from(
         { length: 9 },
@@ -2017,7 +2053,7 @@ export function placePlayerPiece(
         }
       }
     }
-    const effectiveForkStep = hasTrifurca ? 0.75 : config.forkBonusStep;
+    const effectiveForkStep = hasTrifurca ? 0.5 : config.forkBonusStep;
     const forkMult = bossDef?.suppressesForkBonus
       ? 1
       : effectiveLineCount > 1
@@ -2082,9 +2118,10 @@ export function placePlayerPiece(
       // The Tithe: rotate disabled Charm after each scored line (different Charm when 2+ exist)
       if (bossDef?.titheRotatesDisabledCharm && state.charms.length > 0) {
         const curUid = state.titheDisabledCharmUid;
-        const pool = state.charms.length >= 2
-          ? state.charms.filter((c) => c.uid !== curUid)
-          : state.charms;
+        const pool =
+          state.charms.length >= 2
+            ? state.charms.filter((c) => c.uid !== curUid)
+            : state.charms;
         const picked = pickRandom(pool, run.rngState);
         if (picked) {
           state.titheDisabledCharmUid = picked.uid;
@@ -2106,7 +2143,10 @@ export function placePlayerPiece(
       state.solarDialTurns = 0;
     } else {
       const onlyLine = scoredLines[0];
-      if (state.solarDialLineId !== null && onlyLine?.id === state.solarDialLineId) {
+      if (
+        state.solarDialLineId !== null &&
+        onlyLine?.id === state.solarDialLineId
+      ) {
         if (!state.fatigueActive) {
           state.solarDialTurns += 1;
         }
@@ -2125,12 +2165,21 @@ export function placePlayerPiece(
     }
 
     // Trident Crest: check if targetLineId was scored; grow on Fork containing it; rotate after scoring on it
-    if (state.tridentCrestLineId && scoredLines.some((l) => l.beaconLineId === state.tridentCrestLineId)) {
+    if (
+      state.tridentCrestLineId &&
+      scoredLines.some((l) => l.beaconLineId === state.tridentCrestLineId)
+    ) {
       state.tridentCrestScoredThisRound = true;
       if (effectiveLineCount >= 2 && !state.fatigueActive) {
         for (const charm of state.charms) {
-          if (charm.defId !== "trident_crest" || !isCharmActive(state, charm.uid)) continue;
-          const next = Number((Number(charm.runtime.multBonus ?? 0) + 0.25).toFixed(2));
+          if (
+            charm.defId !== "trident_crest" ||
+            !isCharmActive(state, charm.uid)
+          )
+            continue;
+          const next = Number(
+            (Number(charm.runtime.multBonus ?? 0) + 0.25).toFixed(2),
+          );
           charm.runtime.multBonus = next;
           events.push({
             type: "TRIGGER_BADGE",
@@ -2246,7 +2295,8 @@ export function placePlayerPiece(
     if (
       bossDef?.sovereignNegateOverkillMult &&
       !state.sovereignNegatedThisFight &&
-      combinedTotalDamage > state.enemyMaxHp * bossDef.sovereignNegateOverkillMult
+      combinedTotalDamage >
+        state.enemyMaxHp * bossDef.sovereignNegateOverkillMult
     ) {
       state.sovereignNegatedThisFight = true;
       combinedTotalDamage = 0;
@@ -2446,6 +2496,57 @@ export function placePlayerPiece(
 
     const didRewind = cleanupLineRecords(scoredLines, opts.includeEnemyOs);
     if (didRewind) rewindRequested = true;
+
+    // Task 27a: Reset Enemy Gauge on every player scoring session
+    state.enemyGauge = 0;
+
+    // Task 27a: Apply Stagger strictly for extra physical lines scored (NOT increased by Trifurca)
+    const extraPhysicalLines = Math.max(0, linesToScore.length - 1);
+    if (extraPhysicalLines > 0) {
+      staggerEnemyGauge(state, extraPhysicalLines * 50, events, "Fork Stagger");
+    }
+
+    // Task 27a: On Fork (effectiveLineCount >= 2, incl. Trifurca), destroy 1 Enemy O weighted Center(6) > Corner(3) > Edge(1)
+    if (effectiveLineCount >= 2) {
+      const enemyCells: CellIndex[] = [];
+      for (let i = 0; i < 9; i++) {
+        const c = i as CellIndex;
+        if (state.grid[c]?.owner === "enemy") enemyCells.push(c);
+      }
+      if (enemyCells.length > 0) {
+        const cellWeight = (c: CellIndex): number =>
+          c === 4 ? 6 : c === 0 || c === 2 || c === 6 || c === 8 ? 3 : 1;
+        const totalWeight = enemyCells.reduce<number>(
+          (sum, c) => sum + cellWeight(c),
+          0,
+        );
+        let roll = nextFloat(run.rngState) * totalWeight;
+        let victim = enemyCells[enemyCells.length - 1]!;
+        for (const c of enemyCells) {
+          const w = cellWeight(c);
+          if (roll < w) {
+            victim = c;
+            break;
+          }
+          roll -= w;
+        }
+        const victimPiece = state.grid[victim]!;
+        state.grid[victim] = null;
+        events.push({
+          type: "ENEMY_PIECE_DESTROYED",
+          cell: victim,
+          pieceUid: victimPiece.uid,
+          source: "Fork",
+        });
+        events.push({
+          type: "PIECE_CLEARED",
+          cell: victim,
+          pieceUid: victimPiece.uid,
+          reason: "score",
+        });
+        notifyEnemyRemovedUnscored(run, state, config, events);
+      }
+    }
 
     if (crucibleHitDefeatedPlayer || state.playerHp <= 0) {
       finishCombatDefeat(run, state, events, "Defeated by The Crucible");
@@ -2686,7 +2787,10 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
     if (charm.defId !== "paper_lantern") continue;
     if (!state.charms.includes(charm)) continue;
     if (!isCharmActive(state, charm.uid)) continue;
-    const prev = typeof charm.runtime.currentMult === "number" ? charm.runtime.currentMult : 2.0;
+    const prev =
+      typeof charm.runtime.currentMult === "number"
+        ? charm.runtime.currentMult
+        : 2.0;
     const next = Number((prev - 0.02).toFixed(2));
     charm.runtime.currentMult = Math.max(1.0, next);
     if (next <= 1.0) {

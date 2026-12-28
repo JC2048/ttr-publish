@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { BOSS_RULES } from '~/data/bosses'
 import { getEffectiveSpeeds } from '~/engine/actionGauge'
+import { ALL_PACK_KINDS, FORGE_SECTION_META, GREAT_MAGICIAN_SPELL_META } from '~/engine/shopGenerator'
+import type { ForgeSectionKind, GreatMagicianSpellId, PackKind } from '~/engine/types'
 import { useMetaStore } from '~/stores/useMetaStore'
 import { useRunStore } from '~/stores/useRunStore'
 
@@ -39,6 +41,39 @@ const bossRuleInput = ref('')
 
 // Resource inputs
 const coinsInput = ref(50)
+
+// Shop Forge inputs
+const inShop = computed(() => runStore.run?.phase === 'SHOP' && Boolean(runStore.run.shop))
+const forgeKindOptions = Object.entries(FORGE_SECTION_META).map(([id, meta]) => ({
+  id: id as ForgeSectionKind,
+  label: meta.name
+}))
+const forgeSpellOptions = Object.entries(GREAT_MAGICIAN_SPELL_META).map(([id, meta]) => ({
+  id: id as GreatMagicianSpellId,
+  label: meta.name
+}))
+const forgeKindInputs = ref<[ForgeSectionKind, ForgeSectionKind]>(['piece_tempering', 'great_magician'])
+const forgePackInputs = ref<[PackKind | 'random', PackKind | 'random']>(['random', 'random'])
+const forgeSpellInputs = ref<[GreatMagicianSpellId | 'random', GreatMagicianSpellId | 'random']>(['random', 'random'])
+
+watch(
+  () => runStore.run?.shop?.forgeSlots,
+  (slots) => {
+    if (!slots) return
+    for (const idx of [0, 1] as const) {
+      const slot = slots[idx]
+      if (!slot) continue
+      forgeKindInputs.value[idx] = slot.kind
+      if (slot.kind === 'great_magician' && slot.spellId) {
+        forgeSpellInputs.value[idx] = slot.spellId
+      }
+      if (slot.kind === 'pack_discount' && slot.packKind) {
+        forgePackInputs.value[idx] = slot.packKind
+      }
+    }
+  },
+  { immediate: true, deep: true }
+)
 
 watch(
   combat,
@@ -119,8 +154,9 @@ async function onTriggerWipe() {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[175px_1fr_1fr_165px] gap-2.5 items-start">
-    <!-- Column 1: Gameplay Cheats -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[225px_1fr_1fr_180px] gap-2.5 items-start">
+    <!-- Column 1: Gameplay Cheats + Shop Forge Controls -->
+    <div class="flex flex-col gap-2.5">
     <div class="rounded-xl border border-amber-500/30 bg-slate-950/75 p-2.5 flex flex-col gap-1.5">
       <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mb-0.5">
         Gameplay Cheats
@@ -190,6 +226,87 @@ async function onTriggerWipe() {
           {{ metaStore.testing.lockPlayerHp ? 'LOCK' : 'OFF' }}
         </UButton>
       </div>
+    </div>
+
+    <!-- Shop Forge Controls (below Gameplay Cheats) -->
+    <div class="rounded-xl border border-purple-500/30 bg-slate-950/75 p-2.5 flex flex-col gap-1.5">
+      <div class="flex items-center justify-between gap-1.5 mb-0.5">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-purple-300">
+          Shop Forge
+        </span>
+        <span
+          v-if="!inShop"
+          class="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-400"
+        >
+          Shop
+        </span>
+      </div>
+
+      <div
+        v-for="sIdx in ([0, 1] as const)"
+        :key="sIdx"
+        class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 flex flex-col gap-1"
+      >
+        <div class="flex items-center gap-1">
+          <span class="text-[10px] font-black uppercase text-slate-400 shrink-0">
+            F{{ sIdx + 1 }}
+          </span>
+          <select
+            v-model="forgeKindInputs[sIdx]"
+            :disabled="!inShop"
+            class="flex-1 min-w-0 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] font-semibold text-slate-100 disabled:opacity-50"
+          >
+            <option v-for="opt in forgeKindOptions" :key="opt.id" :value="opt.id">
+              {{ opt.label }}
+            </option>
+          </select>
+          <UButton
+            size="xs"
+            color="warning"
+            variant="solid"
+            class="shrink-0"
+            :disabled="!inShop"
+            @click="notify(runStore.devSetForgeSlot(sIdx, forgeKindInputs[sIdx], { packKind: forgePackInputs[sIdx], spellId: forgeSpellInputs[sIdx] }))"
+          >
+            Set
+          </UButton>
+        </div>
+        <select
+          v-if="forgeKindInputs[sIdx] === 'pack_discount'"
+          v-model="forgePackInputs[sIdx]"
+          :disabled="!inShop"
+          class="w-full rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 disabled:opacity-50"
+        >
+          <option value="random">Random Pack</option>
+          <option v-for="pk in ALL_PACK_KINDS" :key="pk" :value="pk">
+            {{ pk.replace(/_/g, ' ') }}
+          </option>
+        </select>
+        <select
+          v-else-if="forgeKindInputs[sIdx] === 'great_magician'"
+          v-model="forgeSpellInputs[sIdx]"
+          :disabled="!inShop"
+          class="w-full rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] font-semibold text-purple-200 disabled:opacity-50"
+        >
+          <option value="random">Random Spell</option>
+          <option v-for="sp in forgeSpellOptions" :key="sp.id" :value="sp.id">
+            {{ sp.label }}
+          </option>
+        </select>
+      </div>
+
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="soft"
+        icon="i-material-symbols-refresh"
+        class="w-full justify-center font-bold"
+        :disabled="!inShop"
+        @click="notify(runStore.devResetForgeReroll())"
+      >
+        Reset Reroll
+      </UButton>
+    </div>
     </div>
 
     <!-- Column 2: Combat — Player Manipulation -->

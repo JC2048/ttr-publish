@@ -106,7 +106,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 7",
     name: "Sub Trunk",
     description:
-      "Previous modifiers apply. Additionally: Volatile Tray capacity {count:-1}. Enemy AI is now smarter.",
+      "Previous modifiers apply. Additionally: Volatile Tray capacity {count:-1}. {coins:-$1} Base Clear Reward ($5 → $4). Enemy AI is now smarter.",
     visual: {
       icon: "i-material-symbols-inventory",
       bgClass: "bg-slate-800",

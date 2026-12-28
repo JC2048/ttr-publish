@@ -19,6 +19,7 @@ export interface GaugeStepResult {
   nextPlayerGauge: number
   nextEnemyGauge: number
   nextPlayerSpeedSurgeRemaining: number
+  nextEnemyStaggerRemaining: number
 }
 
 export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { playerSpeed: number; enemySpeed: number; enemySlowPct: number } {
@@ -94,25 +95,36 @@ export function advanceToNextActor(
   enemySpeed: number,
   goal = 100,
   playerSpeedSurgeRemaining = 0,
-  surgeMult = 2
+  surgeMult = 2,
+  enemyStaggerRemaining = 0
 ): GaugeStepResult {
   const safePSpeed = Math.max(1, playerSpeed)
   const safeESpeed = Math.max(1, enemySpeed)
   let pG = playerGauge
   let eG = enemyGauge
   let surge = Math.max(0, playerSpeedSurgeRemaining)
+  let stagger = Math.max(0, enemyStaggerRemaining)
   let totalDt = 0
 
-  if (surge > 0) {
-    const surgeSpeed = safePSpeed * surgeMult
-    const dtSurgeEnd = surge / surgeSpeed
-    const dtPSurge = Math.max(0, (goal - pG) / surgeSpeed)
-    const dtESurge = Math.max(0, (goal - eG) / safeESpeed)
-    const dtStep = Math.min(dtSurgeEnd, dtPSurge, dtESurge)
+  for (let i = 0; i < 16; i++) {
+    const pSpeed = surge > 1e-9 ? safePSpeed * surgeMult : safePSpeed
+    const dtP = Math.max(0, (goal - pG) / pSpeed)
+    const dtE = stagger > 1e-9 ? Infinity : Math.max(0, (goal - eG) / safeESpeed)
+    const dtSurgeEnd = surge > 1e-9 ? surge / pSpeed : Infinity
+    const dtStaggerEnd = stagger > 1e-9 ? stagger / safeESpeed : Infinity
+    const dtStep = Math.min(dtP, dtE, dtSurgeEnd, dtStaggerEnd)
 
-    pG = Math.min(goal, pG + surgeSpeed * dtStep)
-    eG = Math.min(goal, eG + safeESpeed * dtStep)
-    surge = Math.max(0, surge - surgeSpeed * dtStep)
+    pG = Math.min(goal, pG + pSpeed * dtStep)
+    if (stagger > 1e-9) {
+      stagger = Math.max(0, stagger - safeESpeed * dtStep)
+      if (stagger < 1e-9) stagger = 0
+    } else {
+      eG = Math.min(goal, eG + safeESpeed * dtStep)
+    }
+    if (surge > 1e-9) {
+      surge = Math.max(0, surge - pSpeed * dtStep)
+      if (surge < 1e-9) surge = 0
+    }
     totalDt += dtStep
 
     if (pG >= goal - 1e-9) {
@@ -123,10 +135,11 @@ export function advanceToNextActor(
         filledEnemyGauge: eG,
         nextPlayerGauge: 0,
         nextEnemyGauge: Number(eG.toFixed(4)),
-        nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4))
+        nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4)),
+        nextEnemyStaggerRemaining: Number(stagger.toFixed(4))
       }
     }
-    if (eG >= goal - 1e-9) {
+    if (stagger <= 1e-9 && eG >= goal - 1e-9) {
       return {
         actor: 'enemy',
         dt: totalDt,
@@ -134,39 +147,21 @@ export function advanceToNextActor(
         filledEnemyGauge: eG,
         nextPlayerGauge: Number(pG.toFixed(4)),
         nextEnemyGauge: 0,
-        nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4))
+        nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4)),
+        nextEnemyStaggerRemaining: 0
       }
     }
   }
 
-  const dtP = Math.max(0, (goal - pG) / safePSpeed)
-  const dtE = Math.max(0, (goal - eG) / safeESpeed)
-  const dt = Math.min(dtP, dtE)
-
-  const filledP = Math.min(goal, pG + safePSpeed * dt)
-  const filledE = Math.min(goal, eG + safeESpeed * dt)
-  totalDt += dt
-
-  if (filledP >= goal - 1e-9) {
-    return {
-      actor: 'player',
-      dt: totalDt,
-      filledPlayerGauge: filledP,
-      filledEnemyGauge: filledE,
-      nextPlayerGauge: 0,
-      nextEnemyGauge: Number(filledE.toFixed(4)),
-      nextPlayerSpeedSurgeRemaining: 0
-    }
-  }
-
   return {
-    actor: 'enemy',
+    actor: pG >= eG ? 'player' : 'enemy',
     dt: totalDt,
-    filledPlayerGauge: filledP,
-    filledEnemyGauge: filledE,
-    nextPlayerGauge: Number(filledP.toFixed(4)),
-    nextEnemyGauge: 0,
-    nextPlayerSpeedSurgeRemaining: 0
+    filledPlayerGauge: pG,
+    filledEnemyGauge: eG,
+    nextPlayerGauge: pG >= eG ? 0 : Number(pG.toFixed(4)),
+    nextEnemyGauge: pG >= eG ? Number(eG.toFixed(4)) : 0,
+    nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4)),
+    nextEnemyStaggerRemaining: Number(stagger.toFixed(4))
   }
 }
 
@@ -184,6 +179,7 @@ export function predictNextActors(
   let pG = state.playerGauge
   let eG = state.enemyGauge
   let surge = state.playerSpeedSurgeRemaining ?? 0
+  let stagger = state.enemyStaggerRemaining ?? 0
 
   if (state.subPhase === 'PLAYER_INPUT') {
     queue.push('player')
@@ -205,10 +201,11 @@ export function predictNextActors(
       queue.push('player')
       continue
     }
-    const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal, surge, 2)
+    const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal, surge, 2, stagger)
     pG = step.nextPlayerGauge
     eG = step.nextEnemyGauge
     surge = step.nextPlayerSpeedSurgeRemaining
+    stagger = step.nextEnemyStaggerRemaining
     if (step.actor === 'enemy' && pendingSkips > 0) {
       pendingSkips -= 1
       continue
@@ -299,6 +296,38 @@ export function addEnemySpeedSlowPct(
     tone: 'dmg'
   })
   return add
+}
+
+export function staggerEnemyGauge(
+  state: CombatState,
+  amount: number,
+  events: GameEvent[],
+  source: string,
+  cell?: CellIndex
+): number {
+  let allowed = Math.max(0, amount)
+  if (getEffectiveBossRuleId(state) === 'jammer') {
+    allowed *= 0.5
+  }
+  if (allowed <= 0) return 0
+  const applied = Number(allowed.toFixed(2))
+  state.enemyStaggerRemaining = Number(((state.enemyStaggerRemaining ?? 0) + applied).toFixed(2))
+  events.push({
+    type: 'GAUGE_MODIFIED',
+    target: 'enemy',
+    delta: -applied,
+    value: Number(state.enemyGauge.toFixed(2)),
+    source,
+    cell
+  })
+  events.push({
+    type: 'TRIGGER_BADGE',
+    source,
+    label: `Stagger ${Math.round(applied)}%`,
+    cell,
+    tone: 'dmg'
+  })
+  return applied
 }
 
 export function delayEnemyGauge(

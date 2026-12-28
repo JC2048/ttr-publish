@@ -225,6 +225,14 @@ body,
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--ui-warning) 50%, transparent);
 }
 
+.ttr-bloom-tiny-purple {
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--color-purple-400) 0%, transparent);
+}
+.ttr-bloom-tiny-purple:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--color-purple-400) 55%, transparent);
+}
+
 /* Keep glowing UI button colors unchanged on hover across all Nuxt UI variants */
 .ttr-bloom-btn.bg-primary:hover:not(:disabled) { background-color: var(--ui-primary); }
 .ttr-bloom-btn.bg-primary\/10:hover:not(:disabled) { background-color: color-mix(in oklab, var(--ui-primary) 10%, transparent); }

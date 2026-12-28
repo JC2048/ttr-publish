@@ -42,7 +42,7 @@ const MATERIAL_IMBUE_SPECS: readonly {
     name: "Steel",
     visual: {
       icon: "i-material-symbols-shield",
-      bgClass: "bg-np-noshime/55",
+      bgClass: "bg-np-noshime",
       borderClass: "border-np-masuhana",
       iconColorClass: "text-np-sora",
     },
@@ -52,7 +52,7 @@ const MATERIAL_IMBUE_SPECS: readonly {
     name: "Gold",
     visual: {
       icon: "i-material-symbols-monetization-on",
-      bgClass: "bg-np-kyara/55",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-yamabuki",
       iconColorClass: "text-np-yamabuki",
     },
@@ -72,7 +72,7 @@ const MATERIAL_IMBUE_SPECS: readonly {
     name: "Jade",
     visual: {
       icon: "i-material-symbols-hexagon",
-      bgClass: "bg-np-chitose/65",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-wakatake",
       iconColorClass: "text-np-byakuroku",
     },
@@ -82,7 +82,7 @@ const MATERIAL_IMBUE_SPECS: readonly {
     name: "Obsidian",
     visual: {
       icon: "i-material-symbols-security",
-      bgClass: "bg-np-tetsukon/80",
+      bgClass: "bg-np-tetsukon",
       borderClass: "border-np-fuji",
       iconColorClass: "text-np-fuji",
     },
@@ -92,7 +92,7 @@ const MATERIAL_IMBUE_SPECS: readonly {
     name: "Neon",
     visual: {
       icon: "i-material-symbols-bolt",
-      bgClass: "bg-np-kuwazome/55",
+      bgClass: "bg-np-kuwazome",
       borderClass: "border-np-nadeshiko",
       iconColorClass: "text-np-nadeshiko",
     },
@@ -102,7 +102,7 @@ const MATERIAL_IMBUE_SPECS: readonly {
     name: "Amber",
     visual: {
       icon: "i-material-symbols-spa",
-      bgClass: "bg-np-kyara/70",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-kohaku",
       iconColorClass: "text-np-usugaki",
     },
@@ -112,7 +112,7 @@ const MATERIAL_IMBUE_SPECS: readonly {
     name: "Copper",
     visual: {
       icon: "i-material-symbols-cable",
-      bgClass: "bg-np-kyara/60",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-usugaki",
       iconColorClass: "text-np-rokusyoh",
     },
@@ -531,7 +531,7 @@ const UTILITY_TRICKS = [
     usableInShop: true,
     visual: {
       icon: "i-material-symbols-content-copy",
-      bgClass: "bg-np-kachi/90",
+      bgClass: "bg-np-kachi",
       borderClass: "border-np-mizu",
       iconColorClass: "text-np-mizu",
     },
@@ -624,7 +624,7 @@ const UTILITY_TRICKS = [
     usableInShop: true,
     visual: {
       icon: "i-material-symbols-local-fire-department",
-      bgClass: "bg-np-kuwazome/80",
+      bgClass: "bg-np-kuwazome",
       borderClass: "border-np-kohaku",
       iconColorClass: "text-np-usugaki",
     },
@@ -731,7 +731,7 @@ const UTILITY_TRICKS = [
     usableInShop: true,
     visual: {
       icon: "i-material-symbols-science",
-      bgClass: "bg-np-chitose/80",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-wakatake",
       iconColorClass: "text-np-wakatake",
     },
@@ -786,7 +786,7 @@ const UTILITY_TRICKS = [
     targetMode: "NONE",
     visual: {
       icon: "i-material-symbols-receipt",
-      bgClass: "bg-np-chitose/80",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-mizu",
       iconColorClass: "text-np-mizu",
     },
@@ -823,7 +823,7 @@ const UTILITY_TRICKS = [
     usableInShop: false,
     visual: {
       icon: "i-material-symbols-electric-bolt",
-      bgClass: "bg-np-tetsukon/90",
+      bgClass: "bg-np-tetsukon",
       borderClass: "border-np-fuji",
       iconColorClass: "text-np-yamabuki",
     },

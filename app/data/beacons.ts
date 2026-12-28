@@ -24,37 +24,37 @@ function pickLevelValue<T>(table: readonly T[], level: number): T {
 }
 
 const RADIANT_STYLE = {
-  bgClass: "bg-np-kuwazome/90",
+  bgClass: "bg-np-kuwazome",
   borderClass: "border-np-imayoh",
   iconColorClass: "text-np-imayoh",
 } as const;
 
 const VANGUARD_STYLE = {
-  bgClass: "bg-np-noshime/90",
+  bgClass: "bg-np-noshime",
   borderClass: "border-np-sora",
   iconColorClass: "text-np-sora",
 } as const;
 
 const KINETIC_STYLE = {
-  bgClass: "bg-np-onando/90",
+  bgClass: "bg-np-onando",
   borderClass: "border-np-rokusyoh",
   iconColorClass: "text-np-rokusyoh",
 } as const;
 
 const FORTUNE_STYLE = {
-  bgClass: "bg-np-kyara/90",
+  bgClass: "bg-np-kyara",
   borderClass: "border-np-yamabuki",
   iconColorClass: "text-np-yamabuki",
 } as const;
 
 const VOLTAIC_STYLE = {
-  bgClass: "bg-np-tetsukon/90",
+  bgClass: "bg-np-tetsukon",
   borderClass: "border-np-fuji",
   iconColorClass: "text-np-fuji",
 } as const;
 
 const TYPELESS_STYLE = {
-  bgClass: "bg-np-sumi/90",
+  bgClass: "bg-np-sumi",
   borderClass: "border-np-shironezumi",
   iconColorClass: "text-np-shironezumi",
 } as const;
@@ -755,7 +755,7 @@ export const BEACONS = [
     beaconCategory: "voltaic",
     category: "Voltaic · Charge",
     description:
-      "Limit: {count:1 / 2 / 3 / 4}: On piece in a scored line: {charge:+1 Charge}. (Reset: Scoring)",
+      "Limit: {count:1 / 2 / 3}: On piece in a scored line: {charge:+1 Charge}. (Reset: Scoring)",
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -767,7 +767,7 @@ export const BEACONS = [
       iconColorClass: "text-np-wakatake",
     },
     onPieceScoredOnLine(ctx, _lineId, item, level) {
-      const cap = pickLevelValue([1, 2, 3, 4], level);
+      const cap = pickLevelValue([1, 2, 3], level);
       const key = `dynamo_beam_${item.uid}_s${ctx.state.scoringSessions}`;
       withPerRoundCap(ctx.state, key, cap, () => {
         gainCharge(ctx.state, ctx.config, 1, ctx.events, "Dynamo Beam", {

@@ -38,7 +38,7 @@ function onFeedback(payload: { ok: boolean; message: string }) {
   <UModal
     v-if="metaStore.devModeEnabled"
     v-model:open="open"
-    :ui="{ content: 'sm:max-w-5xl' }"
+    :ui="{ content: 'sm:max-w-7xl' }"
   >
     <template #header>
       <div class="flex items-center justify-between w-full gap-3">

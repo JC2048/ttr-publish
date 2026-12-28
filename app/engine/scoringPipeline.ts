@@ -1245,7 +1245,7 @@ export function scoreCompletedLine(opts: {
     pushLogNode('charms', tLog)
     emitStep('-15 Base', 'Double Agent', 'base', -15, { targetKind: 'line', lineId: line.beaconLineId ?? undefined })
   }
-  const effectiveForkStep = hasActiveCharm(state, 'trifurca') ? 0.75 : config.forkBonusStep
+  const effectiveForkStep = hasActiveCharm(state, 'trifurca') ? 0.5 : config.forkBonusStep
   const forkMult = bossDef?.suppressesForkBonus
     ? 1
     : lineCount > 1
@@ -1275,6 +1275,17 @@ export function scoreCompletedLine(opts: {
       type: 'BOSS_EVENT',
       bossRule: bossDef.id,
       message: `Retrigger penalty ×${Number(penaltyFactor.toFixed(2))}`
+    })
+  }
+
+  if ((run.bloodTemperStacks ?? 0) > 0) {
+    const btMult = Math.min(2, run.bloodTemperStacks!) >= 2 ? 2.0 : 1.5
+    globalMult *= btMult
+    pushLogNode('charms', {
+      id: nextLogId('blood-temper'),
+      category: 'group',
+      label: 'Blood Temper',
+      mulMult: btMult
     })
   }
 

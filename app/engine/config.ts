@@ -1,160 +1,171 @@
-import { getSetDef } from '../data/sets'
-import { formatLargeDamage, type SetId } from './types'
+import { getSetDef } from "../data/sets";
+import { formatLargeDamage, type SetId } from "./types";
 
 export interface EconomyConfig {
-  startingCoins: number
-  baseClearReward: number
-  bossClearBonus: number
-  fastRoundBaseBonus: number
-  interestEnabled: boolean
-  interestStep: number
-  interestCap: number
-  baseRerollCost: number
-  rerollIncrement: number
-  sellRatio: number
-  minSellValue: number
-  rentalUpkeepPerRound: number
+  startingCoins: number;
+  baseClearReward: number;
+  bossClearBonus: number;
+  fastRoundBaseBonus: number;
+  interestEnabled: boolean;
+  interestStep: number;
+  interestCap: number;
+  baseRerollCost: number;
+  rerollIncrement: number;
+  sellRatio: number;
+  minSellValue: number;
+  rentalUpkeepPerRound: number;
 }
 
 export interface ShopTuningConfig {
-  charmBeaconSlots: number
-  beaconOfferChance: number
-  trickSlots: number
-  packSlotCount: number
-  packOfferCount: number
+  charmBeaconSlots: number;
+  beaconOfferChance: number;
+  trickSlots: number;
+  packSlotCount: number;
+  packOfferCount: number;
   packPrices: {
-    piece: number
-    large_piece: number
-    volatile: number
-    large_volatile: number
-    tile: number
-    large_tile: number
-    beacon: number
-    charm: number
-    rare_charm: number
-    general_tricks: number
-    big_tricks: number
-    upgrade_tricks: number
-  }
+    piece: number;
+    large_piece: number;
+    volatile: number;
+    large_volatile: number;
+    tile: number;
+    large_tile: number;
+    beacon: number;
+    charm: number;
+    rare_charm: number;
+    general_tricks: number;
+    big_tricks: number;
+    upgrade_tricks: number;
+  };
   itemRarityWeights: {
-    common: number
-    uncommon: number
-    rare: number
-  }
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
   rabbitsFootItemRarityWeights: {
-    common: number
-    uncommon: number
-    rare: number
-  }
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
   rareCharmPackItemRarityWeights: {
-    common: number
-    uncommon: number
-    rare: number
-  }
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
   rareCharmPackRabbitsFootWeights: {
-    common: number
-    uncommon: number
-    rare: number
-  }
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
 }
 
-export type HpCurveTier = 1 | 2 | 5 | 10
+export type HpCurveTier = 1 | 2 | 5 | 10;
 
 export interface GameConfig {
-  handSize: number
-  volatileTrayCap: number
-  charmCap: number
-  trickCap: number
-  minBagFloor: number
-  starterBagCount: number
-  playerStartMaxHp: number
-  enemyLineDamage: number
-  bossLineDamage: number
-  baseDiscardsPerRound: number
-  bossCadence: number
-  bossClearHeal: number
-  hpCurveTier: HpCurveTier
-  aegisAbsorb: number
-  aegisCap: number
-  aegisMaxStacks: number
-  everlastingEnabled: boolean
-  anchoringEnabled: boolean
-  rentalEnabled: boolean
-  fragileEnabled: boolean
-  basePieceValue: number
-  baseLineMult: number
-  forkBonusStep: number
-  retriggerHardCap: number
-  fatigueWipeThreshold: number
-  fatigueTurnThreshold: number
-  defaultBossWipePct: number
-  defaultWipeBasePlayerDmg: number
-  debtLimit: number
-  totalRounds: number
-  playerBaseSpeed: number
-  enemyBaseSpeed: number
-  actionGaugeGoal: number
-  maxGaugeAdvancePerScore: number
-  baseChargeCap: number
-  globalEnemySlowCap: number
-  actionAdvanceSurgeMult: number
-  maxActionAdvanceBank: number
-  maxActionAdvanceSurge: number
-  enemySpeedRoundScalingEnabled: boolean
-  enemySpeedRoundStepInterval: number
-  enemySpeedRoundStepBase: number
-  enemySpeedRoundStepEndless: number
-  maxExtraTurnsPerAdvance: number
-  maxEnemyPiecesOnBoard: number | null
-  minimaxFlags: MinimaxBehaviorFlags
-  economy: EconomyConfig
-  shop: ShopTuningConfig
+  handSize: number;
+  volatileTrayCap: number;
+  charmCap: number;
+  trickCap: number;
+  minBagFloor: number;
+  starterBagCount: number;
+  playerStartMaxHp: number;
+  enemyLineDamage: number;
+  bossLineDamage: number;
+  baseDiscardsPerRound: number;
+  bossCadence: number;
+  bossClearHeal: number;
+  hpCurveTier: HpCurveTier;
+  aegisAbsorb: number;
+  aegisCap: number;
+  aegisMaxStacks: number;
+  everlastingEnabled: boolean;
+  anchoringEnabled: boolean;
+  rentalEnabled: boolean;
+  fragileEnabled: boolean;
+  basePieceValue: number;
+  baseLineMult: number;
+  forkBonusStep: number;
+  retriggerHardCap: number;
+  fatigueWipeThreshold: number;
+  fatigueTurnThreshold: number;
+  defaultBossWipePct: number;
+  defaultWipeBasePlayerDmg: number;
+  debtLimit: number;
+  totalRounds: number;
+  playerBaseSpeed: number;
+  enemyBaseSpeed: number;
+  actionGaugeGoal: number;
+  maxGaugeAdvancePerScore: number;
+  baseChargeCap: number;
+  globalEnemySlowCap: number;
+  actionAdvanceSurgeMult: number;
+  maxActionAdvanceBank: number;
+  maxActionAdvanceSurge: number;
+  enemySpeedRoundScalingEnabled: boolean;
+  enemySpeedRoundStepInterval: number;
+  enemySpeedRoundStepBase: number;
+  enemySpeedRoundStepEndless: number;
+  maxExtraTurnsPerAdvance: number;
+  maxEnemyPiecesOnBoard: number | null;
+  minimaxFlags: MinimaxBehaviorFlags;
+  economy: EconomyConfig;
+  shop: ShopTuningConfig;
 }
 
 export interface MinimaxBehaviorFlags {
-  avoidDestroy: boolean
-  avoidNegative: boolean
-  preventPlayerGain: boolean
-  rabbitsFoot: boolean
-  deepConsider: boolean
+  avoidDestroy: boolean;
+  avoidNegative: boolean;
+  preventPlayerGain: boolean;
+  rabbitsFoot: boolean;
+  deepConsider: boolean;
 }
 
-export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> = {
-  //       R1   R2   R3   R4    R5    R6    R7    R8    R9    R10   R11    R12    R13    R14    R15    R16    R17     R18     R19     R20     R21     R22     R23      R24
-  1: [
-    250, 330, 420, 550, 700, 920, 1200, 1550, 2000, 2600, 3400, 4400, 5800,
-    7500, 9600, 12500, 16000, 21000, 28000, 35000, 48000, 60000, 78000,
-    100000,
-  ],
-  2: [
-    250, 340, 450, 600, 800, 1100, 1500, 1900, 2600, 3400, 4600, 6100, 8200,
-    11000, 15000, 20000, 26000, 35000, 47000, 62000, 84000, 110000, 150000,
-    200000,
-  ],
-  5: [
-    250, 350, 500, 700, 1000, 1300, 1800, 2500, 3500, 4900, 6800, 9500,
-    13000, 18500, 25500, 35500, 50000, 69000, 96000, 135000, 185000, 260000,
-    360000, 500000,
-  ],
-  10: [
-    250, 360, 550, 750, 1100, 1500, 2200, 3100, 4500, 6400, 9200, 13500,
-    19000, 27000, 39000, 56000, 80000, 115000, 165000, 235000, 340000,
-    485000, 700000, 1000000,
-  ],
-} as const
+export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> =
+  {
+    //       R1   R2   R3   R4    R5    R6    R7    R8    R9    R10   R11    R12    R13    R14    R15    R16    R17     R18     R19     R20     R21     R22     R23      R24
+    1: [
+      250, 330, 420, 550, 700, 920, 1200, 1550, 2000, 2600, 3400, 4400, 5800,
+      7500, 9600, 12500, 16000, 21000, 28000, 35000, 48000, 60000, 78000,
+      100000,
+    ],
+    2: [
+      250, 340, 450, 600, 800, 1100, 1500, 1900, 2600, 3400, 4600, 6100, 8200,
+      11000, 15000, 20000, 26000, 35000, 47000, 62000, 84000, 110000, 150000,
+      200000,
+    ],
+    5: [
+      250, 350, 500, 700, 1000, 1300, 1800, 2500, 3500, 4900, 6800, 9500, 13000,
+      18500, 25500, 35500, 50000, 69000, 96000, 135000, 185000, 260000, 360000,
+      500000,
+    ],
+    10: [
+      250, 360, 550, 750, 1100, 1500, 2200, 3100, 4500, 6400, 9200, 13500,
+      19000, 27000, 39000, 56000, 80000, 115000, 165000, 235000, 340000, 485000,
+      700000, 1000000,
+    ],
+  } as const;
 
-export const BASE_ROUND_HP: readonly number[] = ROUND_HP_TABLES[1]
+export const BASE_ROUND_HP: readonly number[] = ROUND_HP_TABLES[1];
 
 export const ROUND_AI_DEPTH: readonly number[] = [
-  4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5
-] as const
+  4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
+] as const;
 
-export const HP_CURVE_MULTIPLIERS: Readonly<Record<HpCurveTier, readonly number[]>> = {
-  1:  ROUND_HP_TABLES[1].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2))),
-  2:  ROUND_HP_TABLES[2].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2))),
-  5:  ROUND_HP_TABLES[5].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2))),
-  10: ROUND_HP_TABLES[10].map((v, i) => Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)))
-} as const
+export const HP_CURVE_MULTIPLIERS: Readonly<
+  Record<HpCurveTier, readonly number[]>
+> = {
+  1: ROUND_HP_TABLES[1].map((v, i) =>
+    Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)),
+  ),
+  2: ROUND_HP_TABLES[2].map((v, i) =>
+    Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)),
+  ),
+  5: ROUND_HP_TABLES[5].map((v, i) =>
+    Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)),
+  ),
+  10: ROUND_HP_TABLES[10].map((v, i) =>
+    Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)),
+  ),
+} as const;
 
 export const ENDLESS_CONFIG = {
   expStartRound: 25,
@@ -162,27 +173,24 @@ export const ENDLESS_CONFIG = {
   baseGrowth: 1.6,
   quadAccel: 0.08,
   sciNotationThreshold: 1e10,
-} as const
+} as const;
 
 export function getEndlessEnemyHp(round: number, round24Hp: number): number {
   if (round <= ENDLESS_CONFIG.expEndRound) {
-    const raw = round24Hp * Math.pow(ENDLESS_CONFIG.baseGrowth, round - 24)
-    return Number(raw.toPrecision(2))
+    const raw = round24Hp * Math.pow(ENDLESS_CONFIG.baseGrowth, round - 24);
+    return Number(raw.toPrecision(2));
   }
-  const anchor48 = round24Hp * Math.pow(ENDLESS_CONFIG.baseGrowth, 24)
-  const c = round - ENDLESS_CONFIG.expEndRound
+  const anchor48 = round24Hp * Math.pow(ENDLESS_CONFIG.baseGrowth, 24);
+  const c = round - ENDLESS_CONFIG.expEndRound;
   const raw =
     anchor48 *
-    Math.pow(
-      ENDLESS_CONFIG.baseGrowth,
-      c + ENDLESS_CONFIG.quadAccel * c * c,
-    )
-  if (!Number.isFinite(raw)) return Infinity
-  return Number(raw.toPrecision(2))
+    Math.pow(ENDLESS_CONFIG.baseGrowth, c + ENDLESS_CONFIG.quadAccel * c * c);
+  if (!Number.isFinite(raw)) return Infinity;
+  return Number(raw.toPrecision(2));
 }
 
 export function formatHp(hp: number): string {
-  return formatLargeDamage(hp)
+  return formatLargeDamage(hp);
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -208,7 +216,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   fragileEnabled: false,
   basePieceValue: 20,
   baseLineMult: 6,
-  forkBonusStep: 0.5,
+  forkBonusStep: 0.25,
   retriggerHardCap: 12,
   fatigueWipeThreshold: 4,
   fatigueTurnThreshold: 20,
@@ -236,11 +244,11 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     avoidNegative: false,
     preventPlayerGain: false,
     rabbitsFoot: false,
-    deepConsider: false
+    deepConsider: false,
   },
   economy: {
     startingCoins: 6,
-    baseClearReward: 3,
+    baseClearReward: 5,
     bossClearBonus: 3,
     fastRoundBaseBonus: 3,
     interestEnabled: true,
@@ -250,7 +258,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     rerollIncrement: 1,
     sellRatio: 0.5,
     minSellValue: 1,
-    rentalUpkeepPerRound: 2
+    rentalUpkeepPerRound: 2,
   },
   // TODO: Provisional shop slot counts, pack prices, and rarity weights pending final balance pass.
   shop: {
@@ -271,44 +279,46 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
       rare_charm: 8,
       general_tricks: 3,
       big_tricks: 5,
-      upgrade_tricks: 4
+      upgrade_tricks: 4,
     },
     itemRarityWeights: {
       common: 4,
       uncommon: 3,
-      rare: 2
+      rare: 2,
     },
     rabbitsFootItemRarityWeights: {
       common: 5,
       uncommon: 4,
-      rare: 3
+      rare: 3,
     },
     rareCharmPackItemRarityWeights: {
       common: 2,
       uncommon: 3,
-      rare: 4
+      rare: 4,
     },
     rareCharmPackRabbitsFootWeights: {
       common: 2,
       uncommon: 3,
-      rare: 5
-    }
-  }
-}
+      rare: 5,
+    },
+  },
+};
 
 export function getEffectiveConfig(
   difficultyTier = 0,
   baseOrSetId?: GameConfig | SetId,
-  setIdOverride?: SetId
+  setIdOverride?: SetId,
 ): GameConfig {
-  const tier = Math.max(0, Math.min(12, Math.floor(difficultyTier)))
-  const baseConfig = typeof baseOrSetId === 'string'
-    ? DEFAULT_GAME_CONFIG
-    : (baseOrSetId ?? DEFAULT_GAME_CONFIG)
-  const resolvedSetId: SetId = typeof baseOrSetId === 'string'
-    ? baseOrSetId
-    : (setIdOverride ?? 'standard')
-  const setDef = getSetDef(resolvedSetId)
+  const tier = Math.max(0, Math.min(12, Math.floor(difficultyTier)));
+  const baseConfig =
+    typeof baseOrSetId === "string"
+      ? DEFAULT_GAME_CONFIG
+      : (baseOrSetId ?? DEFAULT_GAME_CONFIG);
+  const resolvedSetId: SetId =
+    typeof baseOrSetId === "string"
+      ? baseOrSetId
+      : (setIdOverride ?? "standard");
+  const setDef = getSetDef(resolvedSetId);
 
   const base: GameConfig = {
     ...baseConfig,
@@ -318,51 +328,70 @@ export function getEffectiveConfig(
     handSize: setDef.handSize ?? baseConfig.handSize,
     volatileTrayCap: setDef.volatileTrayCap ?? baseConfig.volatileTrayCap,
     trickCap: setDef.trickCap ?? baseConfig.trickCap,
-    baseDiscardsPerRound: setDef.baseDiscardsPerRound ?? baseConfig.baseDiscardsPerRound,
+    baseDiscardsPerRound:
+      setDef.baseDiscardsPerRound ?? baseConfig.baseDiscardsPerRound,
     playerBaseSpeed: setDef.playerBaseSpeed ?? baseConfig.playerBaseSpeed,
     minimaxFlags: { ...baseConfig.minimaxFlags },
     economy: {
       ...baseConfig.economy,
       startingCoins: setDef.startingCoins,
       interestEnabled: setDef.interestEnabled,
-      baseClearReward: setDef.baseClearReward ?? baseConfig.economy.baseClearReward,
-      bossClearBonus: setDef.bossClearBonus ?? baseConfig.economy.bossClearBonus,
-      fastRoundBaseBonus: setDef.fastRoundBaseBonus ?? baseConfig.economy.fastRoundBaseBonus
+      baseClearReward:
+        setDef.baseClearReward ?? baseConfig.economy.baseClearReward,
+      bossClearBonus:
+        setDef.bossClearBonus ?? baseConfig.economy.bossClearBonus,
+      fastRoundBaseBonus:
+        setDef.fastRoundBaseBonus ?? baseConfig.economy.fastRoundBaseBonus,
     },
     shop: {
       ...baseConfig.shop,
       packPrices: { ...baseConfig.shop.packPrices },
       itemRarityWeights: { ...baseConfig.shop.itemRarityWeights },
-      rabbitsFootItemRarityWeights: { ...baseConfig.shop.rabbitsFootItemRarityWeights },
-      rareCharmPackItemRarityWeights: { ...baseConfig.shop.rareCharmPackItemRarityWeights },
-      rareCharmPackRabbitsFootWeights: { ...baseConfig.shop.rareCharmPackRabbitsFootWeights }
-    }
-  }
+      rabbitsFootItemRarityWeights: {
+        ...baseConfig.shop.rabbitsFootItemRarityWeights,
+      },
+      rareCharmPackItemRarityWeights: {
+        ...baseConfig.shop.rareCharmPackItemRarityWeights,
+      },
+      rareCharmPackRabbitsFootWeights: {
+        ...baseConfig.shop.rareCharmPackRabbitsFootWeights,
+      },
+    },
+  };
 
-  const baseDiscardsPerRound = tier >= 1 ? Math.max(0, base.baseDiscardsPerRound - 1) : base.baseDiscardsPerRound
-  const bossClearBonus = tier >= 1 ? Math.max(0, base.economy.bossClearBonus - 1) : base.economy.bossClearBonus
-  const hpCurveTier: HpCurveTier = tier >= 10 ? 10 : tier >= 5 ? 5 : tier >= 2 ? 2 : 1
-  const enemyBaseSpeed = tier >= 5
-    ? 65
-    : tier >= 2
-      ? 60
-      : base.enemyBaseSpeed
-  const defaultWipeBasePlayerDmg = tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg
-  const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp
-  const everlastingEnabled = tier >= 4
-  const enemySpeedRoundScalingEnabled = tier >= 4
-  const anchoringEnabled = tier >= 6
-  const aegisAbsorb = tier >= 6 ? 1 : Infinity
-  const aegisCap = tier >= 6 ? 1 : 0
-  const bossClearHeal = tier >= 10 ? 2 : base.bossClearHeal
-  const volatileTrayCap = tier >= 7 ? Math.max(1, base.volatileTrayCap - 1) : base.volatileTrayCap
-  const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize
-  const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct
-  const rentalEnabled = tier >= 9
-  const fragileEnabled = tier >= 9
-  const bossCadence = tier >= 11 ? 3 : base.bossCadence
-  const enemyLineDamage = tier >= 12 ? 2 : base.enemyLineDamage
-  const bossLineDamage = tier >= 12 ? 2 : base.bossLineDamage
+  const baseDiscardsPerRound =
+    tier >= 1
+      ? Math.max(0, base.baseDiscardsPerRound - 1)
+      : base.baseDiscardsPerRound;
+  const bossClearBonus =
+    tier >= 1
+      ? Math.max(0, base.economy.bossClearBonus - 1)
+      : base.economy.bossClearBonus;
+  const baseClearReward =
+    tier >= 7
+      ? Math.max(1, base.economy.baseClearReward - 1)
+      : base.economy.baseClearReward;
+  const hpCurveTier: HpCurveTier =
+    tier >= 10 ? 10 : tier >= 5 ? 5 : tier >= 2 ? 2 : 1;
+  const enemyBaseSpeed = tier >= 5 ? 65 : tier >= 2 ? 60 : base.enemyBaseSpeed;
+  const defaultWipeBasePlayerDmg =
+    tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg;
+  const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp;
+  const everlastingEnabled = tier >= 4;
+  const enemySpeedRoundScalingEnabled = tier >= 4;
+  const anchoringEnabled = tier >= 6;
+  const aegisAbsorb = tier >= 6 ? 1 : Infinity;
+  const aegisCap = tier >= 6 ? 1 : 0;
+  const bossClearHeal = tier >= 10 ? 2 : base.bossClearHeal;
+  const volatileTrayCap =
+    tier >= 7 ? Math.max(1, base.volatileTrayCap - 1) : base.volatileTrayCap;
+  const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize;
+  const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct;
+  const rentalEnabled = tier >= 9;
+  const fragileEnabled = tier >= 9;
+  const bossCadence = tier >= 11 ? 3 : base.bossCadence;
+  const enemyLineDamage = tier >= 12 ? 2 : base.enemyLineDamage;
+  const bossLineDamage = tier >= 12 ? 2 : base.bossLineDamage;
 
   return {
     ...base,
@@ -389,26 +418,35 @@ export function getEffectiveConfig(
     minimaxFlags: { ...base.minimaxFlags },
     economy: {
       ...base.economy,
-      bossClearBonus
+      baseClearReward,
+      bossClearBonus,
     },
     shop: {
       ...base.shop,
       packPrices: { ...base.shop.packPrices },
       itemRarityWeights: { ...base.shop.itemRarityWeights },
-      rabbitsFootItemRarityWeights: { ...base.shop.rabbitsFootItemRarityWeights },
-      rareCharmPackItemRarityWeights: { ...base.shop.rareCharmPackItemRarityWeights },
-      rareCharmPackRabbitsFootWeights: { ...base.shop.rareCharmPackRabbitsFootWeights }
-    }
-  }
+      rabbitsFootItemRarityWeights: {
+        ...base.shop.rabbitsFootItemRarityWeights,
+      },
+      rareCharmPackItemRarityWeights: {
+        ...base.shop.rareCharmPackItemRarityWeights,
+      },
+      rareCharmPackRabbitsFootWeights: {
+        ...base.shop.rareCharmPackRabbitsFootWeights,
+      },
+    },
+  };
 }
 
-export function getEnemyBaseSpeedForRound(round: number, config: GameConfig): number {
-  if (!config.enemySpeedRoundScalingEnabled) return config.enemyBaseSpeed
-  const stepsUpTo24 = Math.floor((Math.min(round, 24) - 1) / config.enemySpeedRoundStepInterval)
-  const stepsAfter24 = round > 24
-    ? Math.floor((round - 25) / config.enemySpeedRoundStepInterval) + 1
-    : 0
-  return config.enemyBaseSpeed
-    + stepsUpTo24 * config.enemySpeedRoundStepBase
-    + stepsAfter24 * config.enemySpeedRoundStepEndless
+export function getEnemyBaseSpeedForRound(
+  round: number,
+  config: GameConfig,
+): number {
+  if (!config.enemySpeedRoundScalingEnabled || round <= 24)
+    return config.enemyBaseSpeed;
+  const stepsAfter24 =
+    Math.floor((round - 25) / config.enemySpeedRoundStepInterval) + 1;
+  return (
+    config.enemyBaseSpeed + stepsAfter24 * config.enemySpeedRoundStepEndless
+  );
 }

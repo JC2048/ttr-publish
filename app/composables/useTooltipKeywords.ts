@@ -233,7 +233,15 @@ function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+let cachedKeywordSpecs: KeywordSpec[] | null = null
+let cachedRegistrySize = -1
+let cachedCombinedRegex: RegExp | null = null
+let keywordColorCache = new Map<string, string | null>()
+
 function getAllKeywordSpecs(): KeywordSpec[] {
+  if (cachedKeywordSpecs && cachedRegistrySize === pieceUpgradeRegistry.size) {
+    return cachedKeywordSpecs
+  }
   const upgradeSpecs: KeywordSpec[] = []
   for (const def of pieceUpgradeRegistry.values()) {
     // Only match distinct upgrade names >= 4 chars to avoid false positives
@@ -254,25 +262,39 @@ function getAllKeywordSpecs(): KeywordSpec[] {
   }
   // Longer names first so "Clear Jade" matches before "Jade"
   upgradeSpecs.sort((a, b) => b.title.length - a.title.length)
-  return [...upgradeSpecs, ...CORE_KEYWORDS]
+  cachedKeywordSpecs = [...upgradeSpecs, ...CORE_KEYWORDS]
+  cachedRegistrySize = pieceUpgradeRegistry.size
+  cachedCombinedRegex = null
+  keywordColorCache = new Map<string, string | null>()
+  return cachedKeywordSpecs
 }
 
 export function getKeywordColorClass(text: string): string | null {
-  for (const spec of getAllKeywordSpecs()) {
+  const specs = getAllKeywordSpecs()
+  const cached = keywordColorCache.get(text)
+  if (cached !== undefined) return cached
+  for (const spec of specs) {
     spec.pattern.lastIndex = 0
     if (spec.pattern.test(text)) {
+      keywordColorCache.set(text, spec.headerClass)
       return spec.headerClass
     }
   }
+  keywordColorCache.set(text, null)
   return null
 }
 
 export function getCombinedKeywordRegex(): RegExp {
-  const parts: string[] = []
-  for (const spec of getAllKeywordSpecs()) {
-    parts.push(spec.pattern.source)
+  const specs = getAllKeywordSpecs()
+  if (!cachedCombinedRegex) {
+    const parts: string[] = []
+    for (const spec of specs) {
+      parts.push(spec.pattern.source)
+    }
+    cachedCombinedRegex = new RegExp(`(${parts.join('|')})`, 'g')
   }
-  return new RegExp(`(${parts.join('|')})`, 'g')
+  cachedCombinedRegex.lastIndex = 0
+  return cachedCombinedRegex
 }
 
 /**

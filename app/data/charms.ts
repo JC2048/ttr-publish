@@ -68,7 +68,7 @@ export const CHARMS = [
       icon: "i-material-symbols-add",
       charmShape: "cross",
       hideIcon: true,
-      bgClass: "bg-np-kyara/90",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-kohaku",
       iconColorClass: "text-np-usugaki",
     },
@@ -1493,7 +1493,7 @@ export const CHARMS = [
     visual: {
       icon: "i-material-symbols-hexagon",
       charmShape: "seal",
-      bgClass: "bg-np-chitose/90",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-wakatake",
       iconColorClass: "text-np-byakuroku",
     },
@@ -1931,11 +1931,11 @@ export const CHARMS = [
       if (!picked) return;
       ctx.piece.engraving = picked;
       ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Scribe's Nib",
-        label: `Etched ${picked}`,
+        type: "PIECE_MUTATED",
         cell: ctx.cell,
-        tone: "count",
+        pieceUid: ctx.piece.uid,
+        label: `Etched ${picked}`,
+        engraving: picked,
       });
     },
   }),
@@ -2991,8 +2991,8 @@ export const CHARMS = [
       icon: "i-material-symbols-recycling",
       charmShape: "ingot",
     },
-    onCombatStart(_ctx, item) {
-      item.runtime.usedThisRound = 0;
+    onShopEnter(ctx) {
+      ctx.item.runtime.usedThisRound = 0;
     },
   }),
   defineCharm({
@@ -3593,7 +3593,7 @@ export const CHARMS = [
     trigger: "fork",
     effect: "mult",
     description:
-      "On scoring: Treat every line as {count:+3} Forks. Base Fork bonus increases from {mult:×0.5} to {mult:×0.75} per line.",
+      "On scoring: Treat every line as {count:+3} Forks. Base Fork bonus increases from {mult:×0.25} to {mult:×0.5} per line. Stagger bonus cannot be increased with this.",
     rarity: "mythic",
     cost: 15,
     copyable: false,

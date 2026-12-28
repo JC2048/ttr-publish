@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { animate, createScope, spring } from 'animejs'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { animate, spring } from 'animejs'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   CHARM_SHAPE_DEFS,
   isDashedBorder,
@@ -52,6 +52,7 @@ const props = withDefaults(defineProps<{
   rarity?: string
   masteryTier?: number
   activeLevel?: number
+  instantVisual?: boolean
 }>(), {
   size: 'md',
   selected: false,
@@ -66,7 +67,8 @@ const props = withDefaults(defineProps<{
   suppressFloatingTooltip: false,
   hoverScale: false,
   hoverEnlarge: true,
-  hoverHighlight: false
+  hoverHighlight: false,
+  instantVisual: false
 })
 
 const tagInfo = computed(() => (props.itemTag ? ITEM_TAG_META[props.itemTag] : null))
@@ -98,7 +100,6 @@ const interaction = useBoardInteraction()
 const rootRef = ref<HTMLElement | null>(null)
 const buttonRef = ref<HTMLElement | null>(null)
 const tooltipRef = ref<HTMLElement | null>(null)
-let scope: ReturnType<typeof createScope> | null = null
 
 const isGlobalDragging = interaction.isDraggingAny
 
@@ -246,17 +247,26 @@ const polygonFilterStyle = computed<Record<string, string>>(() => {
   if (props.activeGlow) {
     return { filter: 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.65))' }
   }
-  if (hoverBloomActive.value) {
-    const bloom = isMythicCharm.value ? 'rgba(192, 132, 252, 0.85)' : itemBloomColor.value
-    return { filter: `drop-shadow(0 0 10px ${bloom}) brightness(1.08)` }
-  }
   if (props.locked) {
     return { filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.55))' }
   }
-  if (isMythicCharm.value) {
-    return { filter: 'drop-shadow(0 0 4px rgba(192, 132, 252, 0.5)) drop-shadow(0 0 8px rgba(168, 85, 247, 0.28))' }
-  }
   return {} as Record<string, string>
+})
+
+const svgGlowStyle = computed<Record<string, string> | null>(() => {
+  if (!isSvgSilhouette.value) return null
+  if (hoverBloomActive.value) {
+    const bloom = isMythicCharm.value ? 'rgba(192, 132, 252, 0.9)' : itemBloomColor.value
+    return {
+      background: `radial-gradient(circle, color-mix(in srgb, ${bloom} 55%, transparent) 22%, transparent 72%)`
+    }
+  }
+  if (isMythicCharm.value && !props.locked) {
+    return {
+      background: 'radial-gradient(circle, rgba(192, 132, 252, 0.42) 20%, transparent 72%)'
+    }
+  }
+  return null
 })
 
 const hoverBloomStyle = computed<Record<string, string>>(() => {
@@ -397,15 +407,8 @@ watch(() => props.popSeq, (seq, prev) => {
   }
 })
 
-onMounted(() => {
-  if (rootRef.value) {
-    scope = createScope({ root: rootRef.value })
-  }
-})
-
 onBeforeUnmount(() => {
   tooltipVisible.value = false
-  scope?.revert()
 })
 </script>
 
@@ -428,7 +431,7 @@ onBeforeUnmount(() => {
       @dragstart="onPointerLeave"
     >
       <span
-        class="pointer-events-none relative flex h-full w-full items-center justify-center transition-[transform,colors,opacity,box-shadow] duration-200 ease-out"
+        class="pointer-events-none relative flex h-full w-full items-center justify-center transition-transform duration-150 ease-out"
         :class="[
           silhouetteClass,
           disabledPiece ? 'opacity-50 grayscale' : '',
@@ -445,6 +448,12 @@ onBeforeUnmount(() => {
         ]"
         :style="isSvgSilhouette ? polygonFilterStyle : hoverBloomStyle"
       >
+        <span
+          v-if="svgGlowStyle"
+          class="pointer-events-none absolute -inset-2 rounded-full"
+          :style="svgGlowStyle"
+          aria-hidden="true"
+        />
         <svg
           v-if="isCharmKind"
           viewBox="0 0 100 100"
@@ -453,11 +462,11 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         >
           <path
-            class="ttr-svg-fade"
+            :class="instantVisual ? undefined : 'ttr-svg-fade'"
             :d="charmShapeDef.path"
             :fill="polygonFill"
             :stroke="polygonStroke"
-            stroke-width="2"
+            :stroke-width="hoverBloomActive ? 2.6 : 2"
             stroke-linejoin="round"
             :stroke-dasharray="polygonDasharray"
             vector-effect="non-scaling-stroke"
@@ -492,11 +501,11 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         >
           <polygon
-            class="ttr-svg-fade"
+            :class="instantVisual ? undefined : 'ttr-svg-fade'"
             :points="polygonPoints"
             :fill="polygonFill"
             :stroke="polygonStroke"
-            stroke-width="2"
+            :stroke-width="hoverBloomActive ? 2.6 : 2"
             stroke-linejoin="round"
             :stroke-dasharray="polygonDasharray"
             vector-effect="non-scaling-stroke"
@@ -510,11 +519,11 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         >
           <polygon
-            class="ttr-svg-fade"
+            :class="instantVisual ? undefined : 'ttr-svg-fade'"
             points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30"
             :fill="polygonFill"
             :stroke="polygonStroke"
-            stroke-width="2"
+            :stroke-width="hoverBloomActive ? 2.6 : 2"
             stroke-linejoin="round"
             :stroke-dasharray="polygonDasharray"
             vector-effect="non-scaling-stroke"
@@ -528,11 +537,11 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         >
           <path
-            class="ttr-svg-fade"
+            :class="instantVisual ? undefined : 'ttr-svg-fade'"
             d="M 50 6 A 88 88 0 0 1 92 80 A 88 88 0 0 1 8 80 A 88 88 0 0 1 50 6 Z"
             :fill="polygonFill"
             :stroke="polygonStroke"
-            :stroke-width="svgStrokeWidth"
+            :stroke-width="hoverBloomActive ? svgStrokeWidth + 0.6 : svgStrokeWidth"
             stroke-linejoin="round"
             :stroke-dasharray="polygonDasharray"
             vector-effect="non-scaling-stroke"
@@ -589,7 +598,6 @@ onBeforeUnmount(() => {
           :class="[
             iconSizeClass,
             visual.iconColorClass,
-            isCharmKind ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]' : '',
             isCharmKind && charmShapeDef.iconOffsetClass ? charmShapeDef.iconOffsetClass : '',
             isPieceKind && activePieceShape === 'reuleaux_triangle' ? 'translate-y-[8%]' : ''
           ]"

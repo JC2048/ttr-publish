@@ -2,6 +2,10 @@
 import { animate } from 'animejs'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { AppIconKind } from '~/components/common/AppIcon.vue'
+import CompendiumDetailPanel, {
+  type CompendiumHoveredAchievement,
+  type CompendiumInspectedEntry
+} from '~/components/modals/CompendiumDetailPanel.vue'
 import {
   ACHIEVEMENTS,
   MYTHIC_PRESTIGE_REQUIREMENT,
@@ -9,10 +13,7 @@ import {
   getUnlockAchievementForCharm,
   type AchievementDef
 } from '~/data/achievements'
-import {
-  getAchievementDisplay,
-  type AchievementDisplayInfo
-} from '~/composables/useAchievementDisplay'
+import { getAchievementDisplay } from '~/composables/useAchievementDisplay'
 import { BEACONS } from '~/data/beacons'
 import { BOSS_RULES } from '~/data/bosses'
 import { CHARMS } from '~/data/charms'
@@ -21,10 +22,8 @@ import { MATERIALS } from '~/data/materials'
 import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
-import { getKeywordColorClass, resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
-import { formatBeaconCategory, RARITY_LABEL, stripCharmPrefix } from '~/composables/useItemDisplay'
-import { tailwindColorToCss } from '~/composables/usePolygonShape'
-import { getBossRuleDef } from '~/engine/factories'
+import { getKeywordColorClass, resolveReferencedTooltips } from '~/composables/useTooltipKeywords'
+import { BEACON_TYPE_LABEL, formatBeaconCategory, RARITY_LABEL } from '~/composables/useItemDisplay'
 import {
   CHARM_EFFECT_META,
   CHARM_EFFECT_ORDER,
@@ -47,19 +46,6 @@ interface CompendiumSection<T> {
   items: T[]
 }
 
-interface CompendiumInspectedEntry {
-  key: string
-  title: string
-  category: string
-  description: string
-  unlocked: boolean
-  visual: VisualToken
-  iconKind: AppIconKind
-  price?: number
-  rarity?: string
-  masteryTier?: number
-}
-
 interface UnifiedSearchEntry extends CompendiumInspectedEntry {
   compCategory: CompendiumCategory
   id: string
@@ -71,8 +57,7 @@ const metaStore = useMetaStore()
 const itemSlotClass = 'h-12 w-12 shrink-0 rounded-lg p-0.5 cursor-pointer flex items-center justify-center'
 
 const activeTab = ref<TabId>('pieces')
-const hoveredEntry = ref<CompendiumInspectedEntry | null>(null)
-const hoveredAchievement = ref<{ def: AchievementDef; unlocked: boolean; info: AchievementDisplayInfo } | null>(null)
+const detailPanelRef = ref<InstanceType<typeof CompendiumDetailPanel> | null>(null)
 const beaconSortMode = ref<BeaconSortMode | null>(null)
 const charmSortMode = ref<CharmSortMode | null>(null)
 
@@ -239,12 +224,6 @@ const charmSections = computed<CompendiumSection<(typeof CHARMS)[number]>[]>(() 
   return appendHiddenSection(sections, hidden)
 })
 
-const referencedCards = computed<KeywordTooltipCard[]>(() => {
-  const entry = hoveredEntry.value
-  if (!entry || !entry.unlocked) return []
-  return resolveReferencedTooltips([entry.description], [entry.title])
-})
-
 const tabs: readonly { id: TabId; label: string; summary: string }[] = [
   {
     id: 'pieces',
@@ -307,21 +286,30 @@ function isAchievementEarned(def: AchievementDef): boolean {
   return metaStore.effectiveUnlockAllAchievements || metaStore.isAchievementUnlocked(def.id)
 }
 
-const unlockAchievements = computed(() => ACHIEVEMENTS.filter(a => a.category !== 'prestige'))
-const prestigeAchievements = computed(() => ACHIEVEMENTS.filter(a => a.category === 'prestige'))
+const unlockAchievementRows = computed<CompendiumHoveredAchievement[]>(() =>
+  ACHIEVEMENTS
+    .filter(a => a.category !== 'prestige')
+    .map((def) => {
+      const unlocked = isAchievementEarned(def)
+      return { def, unlocked, info: getAchievementDisplay(def, unlocked, getAchievementStatValue(def)) }
+    })
+)
+
+const prestigeAchievementRows = computed<CompendiumHoveredAchievement[]>(() =>
+  ACHIEVEMENTS
+    .filter(a => a.category === 'prestige')
+    .map((def) => {
+      const unlocked = isAchievementEarned(def)
+      return { def, unlocked, info: getAchievementDisplay(def, unlocked, getAchievementStatValue(def)) }
+    })
+)
 
 function getAchievementStatValue(def: AchievementDef): number | undefined {
   return def.statKey ? (metaStore.meta.achievementStats[def.statKey] ?? 0) : undefined
 }
 
-function hoverAchievement(def: AchievementDef) {
-  hoveredEntry.value = null
-  const unlocked = isAchievementEarned(def)
-  hoveredAchievement.value = {
-    def,
-    unlocked,
-    info: getAchievementDisplay(def, unlocked, getAchievementStatValue(def))
-  }
+function hoverAchievementRow(row: CompendiumHoveredAchievement) {
+  detailPanelRef.value?.setHoveredAchievement(row)
 }
 
 function formatRequirementDescription(ach: AchievementDef | undefined): string {
@@ -339,10 +327,9 @@ function hoverLockedItem(
   itemId: string,
   isMythic = false
 ) {
-  hoveredAchievement.value = null
   if (kind === 'charm' && isMythic) {
     const count = metaStore.prestigeUnlockedCount
-    hoveredEntry.value = {
+    detailPanelRef.value?.setHoveredEntry({
       key,
       title: 'Locked',
       category: 'Charm · Mythic · Locked',
@@ -350,13 +337,13 @@ function hoverLockedItem(
       unlocked: false,
       visual: lockedAchievementVisual,
       iconKind: 'charm'
-    }
+    })
     return
   }
   const ach = kind === 'charm'
     ? getUnlockAchievementForCharm(itemId)
     : getUnlockAchievementForBeacon(itemId)
-  hoveredEntry.value = {
+  detailPanelRef.value?.setHoveredEntry({
     key,
     title: 'Locked',
     category: kind === 'charm' ? 'Charm · Locked' : 'Beacon · Locked',
@@ -364,7 +351,7 @@ function hoverLockedItem(
     unlocked: false,
     visual: lockedAchievementVisual,
     iconKind: kind
-  }
+  })
 }
 
 function hoverEntry(
@@ -379,14 +366,13 @@ function hoverEntry(
   price?: number,
   rarity?: string
 ) {
-  hoveredAchievement.value = null
   if (!unlocked) {
     const hiddenCategory =
       iconKind === 'charm' ? 'Charm · ???'
         : iconKind === 'beacon' ? 'Beacon · ???'
           : iconKind === 'trick' ? 'Trick · ???'
             : category
-    hoveredEntry.value = {
+    detailPanelRef.value?.setHoveredEntry({
       key,
       title: 'Undiscovered',
       category: hiddenCategory,
@@ -394,21 +380,19 @@ function hoverEntry(
       unlocked: false,
       visual: lockedVisual,
       iconKind
-    }
+    })
     return
   }
-  hoveredEntry.value = { key, title, category, description, unlocked: true, visual, iconKind, price, rarity, masteryTier }
+  detailPanelRef.value?.setHoveredEntry({ key, title, category, description, unlocked: true, visual, iconKind, price, rarity, masteryTier })
 }
 
 function clearHover() {
-  hoveredEntry.value = null
-  hoveredAchievement.value = null
+  detailPanelRef.value?.clearHover()
 }
 
 function switchTab(tabId: TabId) {
   activeTab.value = tabId
-  hoveredEntry.value = null
-  hoveredAchievement.value = null
+  clearHover()
 }
 
 watch(open, (isOpen) => {
@@ -423,23 +407,6 @@ const volatileVariants = computed(() => [
 ])
 const minorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'minor'))
 const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major'))
-const hoveredBossDef = computed(() => {
-  const entry = hoveredEntry.value
-  if (!entry || !entry.unlocked || !entry.key.startsWith('bosses:')) return undefined
-  return getBossRuleDef(entry.key.slice('bosses:'.length))
-})
-const hoveredUpgradeAccentColor = computed(() => {
-  const entry = hoveredEntry.value
-  if (!entry || !entry.unlocked) return undefined
-  const isUpgrade =
-    entry.key.startsWith('materials:')
-    || entry.key.startsWith('engravings:')
-    || entry.key.startsWith('volatiles:')
-    || entry.key.startsWith('volatileVariants:')
-    || entry.key.startsWith('tiles:')
-  if (!isUpgrade) return undefined
-  return tailwindColorToCss(entry.visual.iconColorClass, 'text', '') || undefined
-})
 
 function extractDescKeywords(desc: string): string[] {
   const lower = desc.toLowerCase()
@@ -767,108 +734,13 @@ async function toggleSearchMode() {
   <UModal v-model:open="open" :title="`Compendium · ${metaStore.compendiumCompletionPct}%`" :ui="{ content: 'max-w-5xl select-none' }">
     <template #body>
       <div class="flex items-stretch gap-4 h-[64vh] min-h-0 select-none">
-        <!-- Left Details Panel: Stretched to top of Compendium container -->
-        <aside class="w-64 shrink-0 h-full flex flex-col gap-2 overflow-y-auto">
-          <div
-            v-if="hoveredAchievement"
-            class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg flex flex-col gap-2"
-          >
-            <div class="flex items-center gap-2.5 min-h-[48px]">
-              <CommonAchievementEmblem
-                size="md"
-                :visual="hoveredAchievement.info.visual"
-                :locked="!hoveredAchievement.unlocked"
-              />
-              <div class="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
-                <div class="font-bold text-sm text-slate-50 leading-tight truncate">
-                  {{ hoveredAchievement.info.title }}
-                </div>
-                <div class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider leading-tight">
-                  <span :class="hoveredAchievement.def.category === 'prestige' ? 'text-fuchsia-300' : 'text-sky-400'">
-                    {{ hoveredAchievement.info.categoryLabel }}
-                  </span>
-                  <span class="text-slate-600">·</span>
-                  <span :class="hoveredAchievement.unlocked ? 'text-emerald-400' : 'text-slate-400'">
-                    {{ hoveredAchievement.unlocked ? 'Unlocked' : 'Locked' }}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="pt-2 border-t border-slate-800/80 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
-              <div>{{ hoveredAchievement.info.description }}</div>
-              <div
-                v-if="hoveredAchievement.info.unlockedReward"
-                class="mt-1.5 text-[11px] font-semibold text-emerald-300"
-              >
-                Unlocked: {{ hoveredAchievement.info.unlockedReward.name }} ({{ hoveredAchievement.info.unlockedReward.kind }})
-              </div>
-            </div>
-            <div
-              v-if="hoveredAchievement.info.progress"
-              class="pt-1 flex flex-col gap-1"
-            >
-              <div class="flex items-center justify-between text-[10px] font-bold tabular-nums text-slate-400">
-                <span>Progress</span>
-                <span class="text-sky-300">
-                  {{ hoveredAchievement.info.progress.current }} / {{ hoveredAchievement.info.progress.target }}
-                </span>
-              </div>
-              <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  class="h-full rounded-full bg-sky-400 transition-all duration-300"
-                  :style="{ width: `${Math.min(100, (hoveredAchievement.info.progress.current / Math.max(1, hoveredAchievement.info.progress.target)) * 100)}%` }"
-                />
-              </div>
-            </div>
-          </div>
-          <div v-else-if="hoveredBossDef" class="flex flex-col gap-2">
-            <CombatBossInfoCard :boss-def="hoveredBossDef" variant="docked" />
-            <div
-              v-for="card in referencedCards"
-              :key="card.key"
-              class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-2.5 shadow-lg"
-            >
-              <div
-                class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight"
-                :class="card.headerClass"
-              >
-                <span>{{ card.title }}</span>
-                <span class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300">
-                  {{ card.tag }}
-                </span>
-              </div>
-              <div class="mt-0.5 text-[11px] leading-snug">
-                <CommonSemanticText :text="card.description" :highlight-keywords="false" />
-              </div>
-            </div>
-          </div>
-          <CommonUpgradeDetailCard
-            v-else-if="hoveredEntry"
-            :title="hoveredEntry.title"
-            :category="stripCharmPrefix(hoveredEntry.category)"
-            :description="hoveredEntry.description"
-            :rarity="hoveredEntry.unlocked ? hoveredEntry.rarity : undefined"
-            :price="hoveredEntry.unlocked && hoveredEntry.price !== undefined && hoveredEntry.iconKind !== 'tile' ? hoveredEntry.price : undefined"
-            :icon-visual="hoveredEntry.visual"
-            :icon-kind="hoveredEntry.iconKind"
-            :card-kind="hoveredEntry.unlocked ? hoveredEntry.iconKind : undefined"
-            :accent-border-color="hoveredUpgradeAccentColor"
-            :mastery-tier="hoveredEntry.masteryTier"
-            :chance-context="null"
-            :referenced-cards="referencedCards"
-          />
-          <div v-else class="rounded-xl border border-slate-800/80 bg-slate-950/85 p-3 shadow-lg flex flex-col items-start justify-start text-left gap-2">
-            <div class="text-[11px] font-black uppercase tracking-wider text-sky-400">
-              {{ searchMode ? 'Search All Entries' : activeTabMeta.label }}
-            </div>
-            <p class="text-xs leading-relaxed text-slate-300">
-              {{ searchMode ? 'Filter across all Pieces, Tiles, Beacons, Charms, Tricks, and Bosses by name, tag, or keyword.' : activeTabMeta.summary }}
-            </p>
-            <span class="mt-2 text-[10px] text-slate-500">
-              Hover an entry to inspect details.
-            </span>
-          </div>
-        </aside>
+        <!-- Left Details Panel: Isolated from grid so hovering never re-renders the icon grid -->
+        <CompendiumDetailPanel
+          ref="detailPanelRef"
+          :search-mode="searchMode"
+          :active-tab-label="activeTabMeta.label"
+          :active-tab-summary="activeTabMeta.summary"
+        />
 
         <!-- Right Column: Tab / Search Bar Row + Icon Display Grid -->
         <div class="flex-1 min-w-0 flex flex-col gap-3 h-full min-h-0">
@@ -946,7 +818,7 @@ async function toggleSearchMode() {
           </div>
 
           <!-- Scrollable Icon Display Grid -->
-          <div class="flex-1 min-h-0 overflow-y-auto pl-1.5 pr-1.5 py-1 space-y-4">
+          <div class="flex-1 min-h-0 overflow-y-auto pl-1.5 pr-1.5 py-1 space-y-4 [contain:layout_style]">
             <!-- UNIFIED SEARCH RESULTS -->
             <template v-if="searchMode">
               <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1327,20 +1199,20 @@ async function toggleSearchMode() {
             <template v-else-if="activeTab === 'achievements'">
               <section>
                 <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Unlocks ({{ unlockAchievements.filter(a => isAchievementEarned(a)).length }} / {{ unlockAchievements.length }})
+                  Unlocks ({{ unlockAchievementRows.filter(r => r.unlocked).length }} / {{ unlockAchievementRows.length }})
                 </h3>
                 <div class="flex flex-wrap gap-2">
                   <div
-                    v-for="ach in unlockAchievements"
-                    :key="ach.id"
+                    v-for="row in unlockAchievementRows"
+                    :key="row.def.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverAchievement(ach)"
+                    @pointerenter="hoverAchievementRow(row)"
                   >
                     <CommonAchievementEmblem
                       size="sm"
                       hover-scale
-                      :locked="!isAchievementEarned(ach)"
-                      :visual="getAchievementDisplay(ach, isAchievementEarned(ach), getAchievementStatValue(ach)).visual"
+                      :locked="!row.unlocked"
+                      :visual="row.info.visual"
                     />
                   </div>
                 </div>
@@ -1349,7 +1221,7 @@ async function toggleSearchMode() {
               <section>
                 <div class="flex items-center justify-between gap-2 mb-2">
                   <h3 class="text-[11px] font-bold uppercase tracking-wider text-fuchsia-300/90">
-                    Prestige ({{ prestigeAchievements.filter(a => isAchievementEarned(a)).length }} / {{ prestigeAchievements.length }})
+                    Prestige ({{ prestigeAchievementRows.filter(r => r.unlocked).length }} / {{ prestigeAchievementRows.length }})
                   </h3>
                   <span
                     class="rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums"
@@ -1364,16 +1236,16 @@ async function toggleSearchMode() {
                 </div>
                 <div class="flex flex-wrap gap-2">
                   <div
-                    v-for="ach in prestigeAchievements"
-                    :key="ach.id"
+                    v-for="row in prestigeAchievementRows"
+                    :key="row.def.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverAchievement(ach)"
+                    @pointerenter="hoverAchievementRow(row)"
                   >
                     <CommonAchievementEmblem
                       size="sm"
                       hover-scale
-                      :locked="!isAchievementEarned(ach)"
-                      :visual="getAchievementDisplay(ach, isAchievementEarned(ach), getAchievementStatValue(ach)).visual"
+                      :locked="!row.unlocked"
+                      :visual="row.info.visual"
                     />
                   </div>
                 </div>

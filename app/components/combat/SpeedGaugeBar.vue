@@ -18,6 +18,7 @@ let scope: ReturnType<typeof createScope> | null = null
 const combat = computed(() => runStore.run?.combat ?? null)
 const playerGauge = computed(() => Math.round(playbackStore.displayPlayerGauge ?? combat.value?.playerGauge ?? 0))
 const enemyGauge = computed(() => Math.round(playbackStore.displayEnemyGauge ?? combat.value?.enemyGauge ?? 0))
+const enemyStagger = computed(() => Math.round(combat.value?.enemyStaggerRemaining ?? 0))
 const speeds = computed(() =>
   combat.value ? getEffectiveSpeeds(combat.value) : { playerSpeed: 100, enemySpeed: 50 }
 )
@@ -109,17 +110,33 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <div ref="enemyRowRef" class="flex items-center gap-2 origin-left">
-        <span class="w-4 text-[10px] font-black text-red-400">E</span>
-        <div class="flex-1 h-[5px] rounded-full bg-slate-800/90 overflow-hidden">
+        <span class="w-4 text-[10px] font-black" :class="enemyStagger > 0 ? 'text-slate-300' : 'text-red-400'">E</span>
+        <div
+          class="flex-1 h-[5px] rounded-full overflow-hidden transition-all"
+          :class="enemyStagger > 0
+            ? 'bg-slate-800 ring-1 ring-slate-400/60 shadow-[0_0_8px_rgba(148,163,184,0.45)]'
+            : 'bg-slate-800/90'"
+        >
           <div
             ref="enemyBarRef"
-            class="h-full rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.65)]"
+            class="h-full rounded-full transition-colors"
+            :class="enemyStagger > 0
+              ? 'bg-slate-400 shadow-[0_0_10px_rgba(148,163,184,0.85)] animate-pulse'
+              : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.65)]'"
             style="width: 0%"
           />
         </div>
-        <span class="w-10 text-right text-[10px] font-bold text-red-300 tabular-nums">{{ enemyGauge }}%</span>
+        <span class="w-10 text-right text-[10px] font-bold tabular-nums" :class="enemyStagger > 0 ? 'text-slate-300' : 'text-red-300'">{{ enemyGauge }}%</span>
         <span class="w-11 flex items-center justify-end gap-0.5 text-[9px] tabular-nums" :class="(combat?.enemyChillStacks ?? 0) > 0 ? 'text-cyan-300' : 'text-slate-400'">
           {{ speeds.enemySpeed }}<UIcon name="i-material-symbols-sprint" class="text-[11px]" :class="(combat?.enemyChillStacks ?? 0) > 0 ? 'text-cyan-300' : 'text-red-400'" />
+        </span>
+        <span
+          v-if="enemyStagger > 0"
+          :title="`Staggered: Enemy must wait through ${enemyStagger}% Stagger before their Action Gauge can advance.`"
+          class="inline-flex items-center gap-0.5 rounded bg-slate-800/95 border border-slate-400/70 px-1.5 text-[9px] font-bold text-slate-200 tabular-nums shadow-[0_0_6px_rgba(148,163,184,0.45)] cursor-help"
+        >
+          <UIcon name="i-material-symbols-hourglass-top" class="text-[10px] text-slate-300" />
+          {{ enemyStagger }}%
         </span>
         <span
           v-if="(combat?.enemyChillStacks ?? 0) > 0"

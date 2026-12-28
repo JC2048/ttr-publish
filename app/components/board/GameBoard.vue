@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { animate, createScope, spring, stagger } from "animejs";
+import { playPieceModifyJump } from "~/composables/usePieceModifyAnimation";
 import {
   animateArriveFromTop,
   animateLeaveUpFade,
 } from "~/composables/useFlyAnimation";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import {
   getItemGrowthBadges,
@@ -28,6 +29,8 @@ import {
   canSellOrMoveBeacon,
   computeAllFocalTiles,
   getBeaconLevel,
+  getBeaconMaxEffectLevel,
+  getBeaconMaxUpgradeLevel,
   getBeaconStepsToNextLevel,
   getEffectiveBeaconLevel,
   getMirroredMaterialForCell,
@@ -213,7 +216,11 @@ const hoveredUpgradeLine = ref<LineId | null>(null);
 
 const BEACON_LEVEL_ROMAN = ["", "I", "II", "III", "IV"] as const;
 
-function getBeaconLevelLabel(lineId: LineId): string | null {
+function getBeaconLevelBadge(lineId: LineId): {
+  label: string | null;
+  isMax: boolean;
+  isEnhanced: boolean;
+} | null {
   const b = activeBeacons.value[lineId];
   if (!b) return null;
   const def = getBeaconDef(b.defId);
@@ -221,11 +228,17 @@ function getBeaconLevelLabel(lineId: LineId): string | null {
   const storedLvl = getBeaconLevel(b);
   const crowned = Boolean(runStore.run?.combat?.crowningActiveThisSession);
   const lvl = getEffectiveBeaconLevel(b, def, crowned);
+  const maxUpgradeLvl = getBeaconMaxUpgradeLevel(def);
+  const isEnhanced = lvl > maxUpgradeLvl;
+  const isMax = storedLvl >= maxUpgradeLvl || lvl >= maxUpgradeLvl;
+  if (isMax || isEnhanced) {
+    return { label: null, isMax: true, isEnhanced };
+  }
   const req = getBeaconStepsToNextLevel(def, storedLvl);
   const prog = b.upgradeProgress ?? 0;
   const roman = BEACON_LEVEL_ROMAN[lvl] ?? String(lvl);
-  if (req > 0 && prog > 0) return `${roman}·${prog}/${req}`;
-  if (lvl > 1) return roman;
+  if (req > 0 && prog > 0) return { label: `${roman}·${prog}/${req}`, isMax: false, isEnhanced: false };
+  if (lvl > 1) return { label: roman, isMax: false, isEnhanced: false };
   return null;
 }
 
@@ -660,7 +673,7 @@ function onCellLeave(cell: CellIndex) {
   }
 }
 
-const selectedBeaconLine = ref<LineId | null>(null);
+const selectedBeaconLine = interaction.selectedBeaconLine;
 const beaconSellZoneHovered = ref(false);
 
 const activeSellBeaconLine = computed<LineId | null>(() => {
@@ -690,14 +703,12 @@ function onBeaconClick(lineId: LineId) {
   const b = activeBeacons.value[lineId];
   if (
     !b ||
-    !runStore.canSellBeacons ||
-    !canSellOrMoveBeacon(b)
+    (props.mode !== "shop" && (!runStore.canSellBeacons || !canSellOrMoveBeacon(b)))
   ) {
-    selectedBeaconLine.value = null;
+    interaction.selectBeacon(null);
     return;
   }
-  selectedBeaconLine.value =
-    selectedBeaconLine.value === lineId ? null : lineId;
+  interaction.selectBeacon(lineId);
 }
 
 function canDragBeacon(lineId: LineId): boolean {
@@ -818,7 +829,7 @@ watch(
   },
 );
 
-// Piece mutation (e.g., Surging Volatile copying Material/bonusBase) fade transition
+// Rapid board piece growth / shatter fade transition (Jade/Wandering/Shatter)
 watch(
   () => playbackStore.mutatedCellSeq,
   (entry) => {
@@ -838,6 +849,24 @@ watch(
   },
 );
 
+// Explicit board piece modification (Surging, Scribe's Nib, Plumb Bob): pop-up → mid-air swap → linger → land
+watch(
+  () => playbackStore.boardPieceModifySeq,
+  (entry) => {
+    if (!entry) return;
+    const el = rootRef.value?.querySelector<HTMLElement>(
+      `[data-board-cell="${entry.cell}"] .placed-piece-wrap`,
+    );
+    void playPieceModifyJump(el, {
+      rate: playbackStore.animationSpeedRate,
+      bumpPx: props.compact ? 11 : 17,
+      onSwap: () => {
+        entry.onSwap();
+      },
+    });
+  },
+);
+
 // Tile transformation (e.g., installing/overwriting a Tile from a Shop pack) fade transition
 watch(
   () => playbackStore.transformedTileSeq,
@@ -850,7 +879,7 @@ watch(
   },
 );
 
-// Piece movement (e.g., Conveyor Tile, Tractor Beam, Shell Game) arrival fade + spring
+// Piece movement (e.g., Conveyor Tile, Tractor Beam) arrival fade + spring
 watch(
   () => playbackStore.movedCellSeq,
   (entry) => {
@@ -866,6 +895,41 @@ watch(
       ease: spring({ stiffness: 320, damping: 16 }),
       playbackRate: playbackStore.animationSpeedRate,
     });
+  },
+);
+
+// Simultaneous piece swap slide animation (e.g., Shell Game)
+watch(
+  () => playbackStore.slideMovesSeq,
+  async (entry) => {
+    if (!entry || !rootRef.value) return;
+    await nextTick();
+    const rate = playbackStore.animationSpeedRate;
+    for (const move of entry.moves) {
+      const fromCell = rootRef.value.querySelector<HTMLElement>(
+        `[data-board-cell="${move.from}"]`,
+      );
+      const toCell = rootRef.value.querySelector<HTMLElement>(
+        `[data-board-cell="${move.to}"]`,
+      );
+      const el = toCell?.querySelector<HTMLElement>(".placed-piece-wrap");
+      if (!fromCell || !toCell || !el) continue;
+      const fromRect = fromCell.getBoundingClientRect();
+      const toRect = toCell.getBoundingClientRect();
+      const dx = fromRect.left - toRect.left;
+      const dy = fromRect.top - toRect.top;
+      el.style.zIndex = "30";
+      animate(el, {
+        x: [dx, 0],
+        y: [dy, 0],
+        duration: 480,
+        ease: "inOutCubic",
+        playbackRate: rate,
+        onComplete: () => {
+          el.style.zIndex = "";
+        },
+      });
+    }
   },
 );
 
@@ -930,6 +994,7 @@ onBeforeUnmount(() => {
       <div
         v-for="(lineId, idx) in topBeacons"
         :key="lineId"
+        data-beacon-slot
         class="relative flex flex-col items-center justify-end pb-1"
         :class="[
           idx === 0 || idx === 4 ? (compact ? 'w-10' : 'w-12') : 'w-full',
@@ -950,6 +1015,7 @@ onBeforeUnmount(() => {
           <button
             v-if="canShowUpgradeDropBox(lineId)"
             type="button"
+            data-beacon-upgrade
             class="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 z-50 flex h-8 w-8 items-center justify-center rounded-lg border-2 border-dashed shadow-lg backdrop-blur-md transition-all cursor-pointer"
             :class="
               hoveredUpgradeLine === lineId
@@ -1001,10 +1067,25 @@ onBeforeUnmount(() => {
               :suppress-floating-tooltip="true"
             />
             <span
-              v-if="getBeaconLevelLabel(lineId)"
-              class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
+              v-if="getBeaconLevelBadge(lineId)"
+              class="pointer-events-none absolute -bottom-1 -right-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border px-0.5 text-[9px] font-black leading-none"
+              :class="
+                getBeaconLevelBadge(lineId)!.isEnhanced
+                  ? 'border-purple-400/90 bg-purple-950/95 text-purple-200 shadow-[0_0_8px_rgba(192,132,252,0.75)]'
+                  : 'border-amber-400/80 bg-amber-950/95 text-amber-300 shadow'
+              "
             >
-              {{ getBeaconLevelLabel(lineId) }}
+              <UIcon
+                v-if="getBeaconLevelBadge(lineId)!.isMax"
+                name="i-material-symbols-crown"
+                class="text-[10px]"
+                :class="
+                  getBeaconLevelBadge(lineId)!.isEnhanced
+                    ? 'drop-shadow-[0_0_4px_rgba(216,180,254,0.85)]'
+                    : ''
+                "
+              />
+              <template v-else>{{ getBeaconLevelBadge(lineId)!.label }}</template>
             </span>
           </div>
         </div>
@@ -1052,6 +1133,7 @@ onBeforeUnmount(() => {
       <template v-for="(rowLine, rIdx) in leftBeacons" :key="rowLine">
         <!-- Row Beacon -->
         <div
+          data-beacon-slot
           class="relative flex items-center justify-end pr-1"
           :class="[compact ? 'w-10' : 'w-12']"
           @click="onBeaconClick(rowLine)"
@@ -1066,6 +1148,7 @@ onBeforeUnmount(() => {
           <button
             v-if="canShowUpgradeDropBox(rowLine)"
             type="button"
+            data-beacon-upgrade
             class="absolute right-full mr-1.5 top-1/2 -translate-y-1/2 z-50 flex h-8 w-8 items-center justify-center rounded-lg border-2 border-dashed shadow-lg backdrop-blur-md transition-all cursor-pointer"
             :class="
               hoveredUpgradeLine === rowLine
@@ -1117,10 +1200,25 @@ onBeforeUnmount(() => {
               :suppress-floating-tooltip="true"
             />
             <span
-              v-if="getBeaconLevelLabel(rowLine)"
-              class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border border-amber-400/80 bg-amber-950/95 px-0.5 text-[9px] font-black leading-none text-amber-300 shadow"
+              v-if="getBeaconLevelBadge(rowLine)"
+              class="pointer-events-none absolute -bottom-1 -right-1 z-20 flex h-4 min-w-4 items-center justify-center rounded-full border px-0.5 text-[9px] font-black leading-none"
+              :class="
+                getBeaconLevelBadge(rowLine)!.isEnhanced
+                  ? 'border-purple-400/90 bg-purple-950/95 text-purple-200 shadow-[0_0_8px_rgba(192,132,252,0.75)]'
+                  : 'border-amber-400/80 bg-amber-950/95 text-amber-300 shadow'
+              "
             >
-              {{ getBeaconLevelLabel(rowLine) }}
+              <UIcon
+                v-if="getBeaconLevelBadge(rowLine)!.isMax"
+                name="i-material-symbols-crown"
+                class="text-[10px]"
+                :class="
+                  getBeaconLevelBadge(rowLine)!.isEnhanced
+                    ? 'drop-shadow-[0_0_4px_rgba(216,180,254,0.85)]'
+                    : ''
+                "
+              />
+              <template v-else>{{ getBeaconLevelBadge(rowLine)!.label }}</template>
             </span>
           </div>
           <span
@@ -1205,22 +1303,14 @@ onBeforeUnmount(() => {
 
           <!-- Top-Left: Boss Lock Icon (no cell blackout so Tile stays visible & inspectable) -->
           <div
-            v-if="sealedCells.includes((rIdx * 3 + cIdx - 1) as CellIndex)"
-            class="pointer-events-none absolute top-1.5 left-1.5 z-30 flex h-5 w-5 items-center justify-center rounded-full bg-slate-950/90 border border-red-500"
-          >
-            <UIcon
-              name="i-material-symbols-lock"
-              class="text-xs text-red-400"
-            />
-          </div>
-          <div
-            v-else-if="
+            v-if="
+              sealedCells.includes((rIdx * 3 + cIdx - 1) as CellIndex) ||
               crackedCells.includes((rIdx * 3 + cIdx - 1) as CellIndex)
             "
             class="pointer-events-none absolute top-1.5 left-1.5 z-30 flex h-5 w-5 items-center justify-center rounded-full bg-slate-950/90 border border-red-500"
           >
             <UIcon
-              name="i-material-symbols-broken-image"
+              name="i-material-symbols-lock"
               class="text-xs text-red-400"
             />
           </div>
@@ -1433,6 +1523,11 @@ onBeforeUnmount(() => {
             :key="pop.id"
             class="ttr-float-up pointer-events-none absolute left-1/2 top-1/4 z-30 whitespace-nowrap rounded-full bg-slate-950/90 border border-slate-700/80 px-2 py-0.5 text-xs shadow-xl"
             :class="pop.className"
+            :style="
+              pop.durationMs
+                ? { animationDuration: `${pop.durationMs}ms` }
+                : undefined
+            "
           >
             {{ pop.text }}
           </div>
@@ -1454,6 +1549,11 @@ onBeforeUnmount(() => {
         :key="pop.id"
         class="ttr-float-up text-sm drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] whitespace-nowrap rounded-full bg-slate-950/85 border border-slate-700/80 px-3 py-0.5"
         :class="pop.className"
+        :style="
+          pop.durationMs
+            ? { animationDuration: `${pop.durationMs}ms` }
+            : undefined
+        "
       >
         {{ pop.text }}
       </div>

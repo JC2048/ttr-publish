@@ -106,6 +106,7 @@ export interface PieceInstance {
   placedTurn?: number
   obsidianSurviveUsed?: boolean
   disabledThisRound?: boolean
+  temperCount?: number
   /** Plain JSON metadata for upgrade-specific counters. */
   runtime?: JsonRecord
 }
@@ -306,6 +307,7 @@ export interface CombatState {
   aiDepth: number
   playerGauge: number
   enemyGauge: number
+  enemyStaggerRemaining: number
   queuedPlayerTurns: number
   queuedEnemyTurns?: number
   playerSpeedSurgeRemaining: number
@@ -393,6 +395,8 @@ export interface CombatState {
   maxChargeHeldThisCombat?: number
   maxRadiantLv3TriggersInSession?: number
   defeatedDuringAiTurn?: boolean
+  tookHpDamageThisCombat?: boolean
+  forgeChargeCapBonus?: number
   lineSnapshotsThisAction?: ScoredLineSnapshot[]
 }
 
@@ -448,11 +452,58 @@ export interface PackOpenState {
   picksRemaining: number
 }
 
+export type ForgeSectionKind =
+  | 'pack_discount'
+  | 'incinerator'
+  | 'beacon_calibration'
+  | 'beacon_enhancement'
+  | 'piece_tempering'
+  | 'permanent_speed'
+  | 'duplicator'
+  | 'purifier'
+  | 'overload_vault'
+  | 'blood_temper'
+  | 'great_magician'
+
+export type GreatMagicianSpellId =
+  | 'convert_hand_engraving'
+  | 'convert_hand_material'
+  | 'randomize_half_bag'
+  | 'destroy_hand_for_coins'
+  | 'fill_trays'
+  | 'create_rare_charm'
+  | 'create_everlasting_mythic'
+  | 'grand_duplication'
+  | 'mosaic_surge'
+  | 'constellation_rite'
+  | 'phantasm'
+
+export interface ForgeSlotState {
+  uid: string
+  kind: ForgeSectionKind
+  usedCount: number
+  maxUses: number
+  rerolled: boolean
+  packKind?: PackKind
+  packPrice?: number
+  spellId?: GreatMagicianSpellId
+}
+
+export interface ForgeUsePayload {
+  pieceUid?: string
+  temperMode?: 'base' | 'mult'
+  targetBeaconLine?: LineId
+  purifyKind?: 'charm' | 'beacon'
+  purifyUid?: string
+}
+
 export interface ShopState {
   roundCleared: number
   itemOffers: ShopItemOffer[]
   packOffers: ShopPackOffer[]
   previewHand: PieceInstance[]
+  forgeSlots: ForgeSlotState[]
+  forgeRerolled?: boolean
   rerollsUsed: number
   purchasesMade: number
   openPack: PackOpenState | null
@@ -473,6 +524,7 @@ export interface RoundClearSummary {
   interestReward: number
   sessionBonusReward: number
   bonusReward: number
+  noDamageBonus?: number
   staticCoinReward?: number
   totalReward: number
   overkillBanked: number
@@ -530,6 +582,10 @@ export interface RunState {
   scoredStandardLinesThisRun?: LineId[]
   focalTypesTriggeredThisRun?: FocalCategory[]
   friendlyRollsPassedThisRun?: number
+  forgeSpeedBonus?: number
+  forgeSpeedPurchases?: number
+  forgeChargeCapBonus?: number
+  bloodTemperStacks?: number
   combat: CombatState | null
   shop: ShopState | null
   lastRoundClear: RoundClearSummary | null
@@ -555,7 +611,7 @@ export type GameEvent =
   | { type: 'PIECE_DRAWN'; pieceUid: string; slotIndex?: number }
   | { type: 'PIECE_PLACED'; owner: 'player' | 'enemy'; cell: CellIndex; pieceUid: string }
   | { type: 'PIECE_MOVED'; from: CellIndex; to: CellIndex; pieceUid: string; reason: string }
-  | { type: 'PIECE_MUTATED'; cell: CellIndex; pieceUid: string; label: string; material?: MaterialId; bonusBase?: number; bonusMult?: number }
+  | { type: 'PIECE_MUTATED'; cell: CellIndex; pieceUid: string; label: string; material?: MaterialId; engraving?: EngravingId; bonusBase?: number; bonusMult?: number }
   | { type: 'TRIGGER_BADGE'; source: string; label: string; cell?: CellIndex; value?: number; tone: 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count' }
   | { type: 'LINE_DETECTED'; lines: CompletedLine[]; forkMult: number; baseLineMult: number }
   | { type: 'LINE_SCORED'; line: CompletedLine; lineCount: number; base: number; mult: number; forkMult: number; globalMult: number; followUp: number; totalDamage: number }

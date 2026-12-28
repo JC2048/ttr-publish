@@ -46,12 +46,26 @@ const hasRun = computed(() => Boolean(runStore.run));
 const inCombat = computed(
   () => runStore.run?.phase === "COMBAT" && Boolean(runStore.run.combat),
 );
+const inShop = computed(
+  () => runStore.run?.phase === "SHOP" && Boolean(runStore.run.shop),
+);
 
 watch(
-  inCombat,
-  (combatNow) => {
+  [inCombat, inShop],
+  ([combatNow, shopNow]) => {
     if (combatNow) {
       if (activeZone.value === "bag") activeZone.value = "hand";
+    } else if (shopNow) {
+      if (activeZone.value !== "hand" && activeZone.value !== "bag") {
+        activeZone.value = "hand";
+      }
+      if (
+        editingTarget.value &&
+        editingTarget.value.zone !== "hand" &&
+        editingTarget.value.zone !== "bag"
+      ) {
+        editingTarget.value = null;
+      }
     } else {
       activeZone.value = "bag";
       if (editingTarget.value && editingTarget.value.zone !== "bag") {
@@ -111,6 +125,16 @@ const zoneCounts = computed(() => {
       bag: run.permanentBag.length,
     };
   }
+  if (inShop.value && run.shop) {
+    const onHandUids = new Set(run.shop.previewHand.map((p) => p.uid));
+    return {
+      hand: run.shop.previewHand.length,
+      draw: 0,
+      board: 0,
+      discard: 0,
+      bag: run.permanentBag.filter((p) => !onHandUids.has(p.uid)).length,
+    };
+  }
   return {
     hand: 0,
     draw: 0,
@@ -156,6 +180,24 @@ const zoneEntries = computed<PieceEntry[]>(() => {
         piece: p,
       }));
     }
+  }
+
+  if (inShop.value && run.shop) {
+    if (activeZone.value === "hand") {
+      return run.shop.previewHand.map((p, idx) => ({
+        zone: "hand" as const,
+        label: `Hand #${idx + 1}`,
+        piece: p,
+      }));
+    }
+    const onHandUids = new Set(run.shop.previewHand.map((p) => p.uid));
+    return sortPiecesShallow(
+      run.permanentBag.filter((p) => !onHandUids.has(p.uid)),
+    ).map((p, idx) => ({
+      zone: "bag" as const,
+      label: `Piece #${idx + 1}`,
+      piece: p,
+    }));
   }
 
   return sortPiecesShallow(run.permanentBag).map((p, idx) => ({
@@ -329,6 +371,24 @@ function formatPieceSummary(p: PieceInstance): string {
               @click="activeZone = 'discard'"
             >
               Discard ({{ zoneCounts.discard }})
+            </UButton>
+          </template>
+          <template v-else-if="inShop">
+            <UButton
+              size="xs"
+              :color="activeZone === 'hand' ? 'info' : 'neutral'"
+              :variant="activeZone === 'hand' ? 'solid' : 'soft'"
+              @click="activeZone = 'hand'"
+            >
+              On Hand ({{ zoneCounts.hand }})
+            </UButton>
+            <UButton
+              size="xs"
+              :color="activeZone === 'bag' ? 'info' : 'neutral'"
+              :variant="activeZone === 'bag' ? 'solid' : 'soft'"
+              @click="activeZone = 'bag'"
+            >
+              In Bag ({{ zoneCounts.bag }})
             </UButton>
           </template>
           <span

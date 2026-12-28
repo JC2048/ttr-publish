@@ -107,7 +107,9 @@ function charmPopups(idx: number) {
 
 function onCharmClick(item: OwnedItemState) {
   if (playbackStore.isPlaying) return
-  if (item.locked || lockedUids.value.includes(item.uid) || !canSellCharm(item)) return
+  if (runStore.run?.phase !== 'SHOP') {
+    if (item.locked || lockedUids.value.includes(item.uid) || !canSellCharm(item)) return
+  }
   interaction.selectCharm(item.uid)
 }
 
@@ -367,7 +369,7 @@ function sellActiveCharm() {
     <Teleport to="body">
       <div
         v-if="draggingCharm?.active && draggedCharmItem"
-        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110 opacity-95"
+        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110"
         :style="{ left: `${draggingCharm.x}px`, top: `${draggingCharm.y}px` }"
       >
         <CommonAppIcon

@@ -32,6 +32,7 @@ export interface DraggingTrickState {
 const selectedPiece = ref<SelectedPieceState | null>(null)
 const selectedCharmUid = ref<string | null>(null)
 const selectedTrickUid = ref<string | null>(null)
+const selectedBeaconLine = ref<LineId | null>(null)
 const draggingPiece = ref<DraggingPieceState | null>(null)
 const draggingTrick = ref<DraggingTrickState | null>(null)
 const hoveredCell = ref<CellIndex | null>(null)
@@ -57,6 +58,7 @@ const isDraggingAny = computed(() =>
 const shopHoveredKind = ref<'tile' | 'beacon' | null>(null)
 const shiftHeld = ref(false)
 const hoveredSellZone = ref<'volatile' | 'trick' | 'charm' | null>(null)
+const activeForgeSlotIndex = ref<number | null>(null)
 
 export function unwrapComponentEl(target: unknown): HTMLElement | null {
   if (!target) return null
@@ -112,6 +114,7 @@ export function useBoardInteraction() {
   function selectPiece(source: 'hand' | 'volatile', uid: string) {
     cancelTrick()
     selectedCharmUid.value = null
+    selectedBeaconLine.value = null
     if (selectedPiece.value?.uid === uid && selectedPiece.value.source === source) {
       selectedPiece.value = null
       return
@@ -121,18 +124,28 @@ export function useBoardInteraction() {
 
   function selectCharm(uid: string | null) {
     selectedTrickUid.value = null
+    selectedBeaconLine.value = null
     selectedCharmUid.value = selectedCharmUid.value === uid ? null : uid
   }
 
   function selectTrick(uid: string | null) {
     selectedCharmUid.value = null
+    selectedBeaconLine.value = null
     selectedTrickUid.value = selectedTrickUid.value === uid ? null : uid
+  }
+
+  function selectBeacon(lineId: LineId | null) {
+    selectedCharmUid.value = null
+    selectedTrickUid.value = null
+    selectedPiece.value = null
+    selectedBeaconLine.value = selectedBeaconLine.value === lineId ? null : lineId
   }
 
   function clearSelection() {
     selectedPiece.value = null
     selectedCharmUid.value = null
     selectedTrickUid.value = null
+    selectedBeaconLine.value = null
     hoveredCell.value = null
   }
 
@@ -243,10 +256,23 @@ export function useBoardInteraction() {
     return null
   }
 
+  function startForgeTargeting(slotIndex: number) {
+    cancelTrick()
+    selectedPiece.value = null
+    selectedCharmUid.value = null
+    selectedTrickUid.value = null
+    activeForgeSlotIndex.value = activeForgeSlotIndex.value === slotIndex ? null : slotIndex
+  }
+
+  function cancelForgeTargeting() {
+    activeForgeSlotIndex.value = null
+  }
+
   return {
     selectedPiece,
     selectedCharmUid,
     selectedTrickUid,
+    selectedBeaconLine,
     draggingPiece,
     draggingTrick,
     hoveredCell,
@@ -264,9 +290,11 @@ export function useBoardInteraction() {
     shopHoveredKind,
     shiftHeld,
     hoveredSellZone,
+    activeForgeSlotIndex,
     selectPiece,
     selectCharm,
     selectTrick,
+    selectBeacon,
     clearSelection,
     beginPieceDrag,
     updatePieceDrag,
@@ -282,6 +310,8 @@ export function useBoardInteraction() {
     setShopHoveredKind,
     setShiftHeld,
     setHoveredSellZone,
-    detectSellZoneAtPoint
+    detectSellZoneAtPoint,
+    startForgeTargeting,
+    cancelForgeTargeting
   }
 }

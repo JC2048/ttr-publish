@@ -25,19 +25,26 @@ import {
   isBeaconMaxed
 } from '~/engine/effects'
 import {
+  ALL_PACK_KINDS,
+  FORGE_SECTION_META,
+  GREAT_MAGICIAN_SPELL_META,
   buyAndOpenPack,
   buyShopOffer,
   cancelPendingBeacon,
   generateShop,
+  getEligibleGreatMagicianSpells,
   installPendingBeacon,
   installPendingTile,
   pickPackOption,
+  rerollForgeSlots as engineRerollForgeSlots,
   rerollShop,
   sellBeacon as engineSellBeacon,
   sellOwnedItem,
   skipPack,
+  useForgeSlot as engineUseForgeSlot,
   useTrickInShop as engineUseTrickInShop
 } from '~/engine/shopGenerator'
+import { pickRandom } from '~/engine/rng'
 import {
   beginRoundCombat,
   completeRoundClear,
@@ -57,11 +64,16 @@ import {
   type CharmTag,
   type CombatState,
   type EngravingId,
+  type ForgeSectionKind,
+  type ForgeSlotState,
+  type ForgeUsePayload,
   type GameEvent,
+  type GreatMagicianSpellId,
   type JsonRecord,
   type LineId,
   type MaterialId,
   type OwnedItemState,
+  type PackKind,
   type PieceInstance,
   type RunState,
   type SetId,
@@ -228,7 +240,14 @@ export const useRunStore = defineStore('run', () => {
     if (!Array.isArray(loaded.scoredStandardLinesThisRun)) loaded.scoredStandardLinesThisRun = []
     if (!Array.isArray(loaded.focalTypesTriggeredThisRun)) loaded.focalTypesTriggeredThisRun = []
     if (typeof loaded.friendlyRollsPassedThisRun !== 'number') loaded.friendlyRollsPassedThisRun = 0
+    if (typeof loaded.forgeSpeedBonus !== 'number') loaded.forgeSpeedBonus = 0
+    if (typeof loaded.forgeSpeedPurchases !== 'number') loaded.forgeSpeedPurchases = 0
+    if (typeof loaded.forgeChargeCapBonus !== 'number') loaded.forgeChargeCapBonus = 0
+    if (typeof loaded.bloodTemperStacks !== 'number') loaded.bloodTemperStacks = 0
     if (loaded.combat) {
+      if (typeof loaded.combat.enemyStaggerRemaining !== 'number') loaded.combat.enemyStaggerRemaining = 0
+      if (typeof loaded.combat.tookHpDamageThisCombat !== 'boolean') loaded.combat.tookHpDamageThisCombat = false
+      if (typeof loaded.combat.forgeChargeCapBonus !== 'number') loaded.combat.forgeChargeCapBonus = loaded.forgeChargeCapBonus ?? 0
       if (!loaded.combat.setId) loaded.combat.setId = loaded.setId
       const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
       while (loaded.combat.hand.length < cfg.handSize) loaded.combat.hand.push(null)
@@ -277,6 +296,12 @@ export const useRunStore = defineStore('run', () => {
       if (typeof loaded.shop.spentThisVisit !== 'number') loaded.shop.spentThisVisit = 0
       if (!Array.isArray(loaded.shop.previewHand)) {
         loaded.shop.previewHand = loaded.permanentBag.slice(0, getEffectiveConfig(loaded.difficultyTier, loaded.setId).handSize)
+      }
+      if (!Array.isArray(loaded.shop.forgeSlots)) {
+        loaded.shop.forgeSlots = []
+      }
+      if (typeof loaded.shop.forgeRerolled !== 'boolean') {
+        loaded.shop.forgeRerolled = false
       }
     }
     const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
@@ -548,8 +573,19 @@ export const useRunStore = defineStore('run', () => {
 
   async function activateTrick(trickUid: string, target?: TrickTargetPayload) {
     if (!run.value) return
+    const clonePieceSnap = (p: PieceInstance): PieceInstance => ({
+      ...p,
+      runtime: p.runtime ? { ...p.runtime } : undefined
+    })
     if (run.value.phase === 'SHOP') {
       const trickRef = run.value.tricks.find(t => t.uid === trickUid)
+      const beforeHandByUid = new Map<string, PieceInstance>()
+      const beforeSlot1 = run.value.shop?.previewHand[0]
+        ? clonePieceSnap(run.value.shop.previewHand[0])
+        : null
+      for (const p of run.value.shop?.previewHand ?? []) {
+        beforeHandByUid.set(p.uid, clonePieceSnap(p))
+      }
       const res = engineUseTrickInShop(run.value, trickUid, target)
       if (!res.ok) {
         setError(res.error ?? 'Trick failed')
@@ -559,13 +595,31 @@ export const useRunStore = defineStore('run', () => {
         metaStore.discoverItem('tricks', trickRef.defId)
         metaStore.incrementItemUsage('tricks', trickRef.defId)
       }
+      const selectedHandUid = interaction.selectedPiece.value?.source === 'hand'
+        ? interaction.selectedPiece.value.uid
+        : null
       interaction.cancelTrick()
-      interaction.clearSelection()
       if (typeof target?.cell === 'number') {
         playbackStore.triggerTileTransform(target.cell)
       }
       if (target?.pieceUid && trickRef?.defId.startsWith('imbue_')) {
-        playbackStore.triggerHandPieceTransform(target.pieceUid)
+        const before = beforeHandByUid.get(target.pieceUid)
+        if (before) {
+          playbackStore.triggerHandPieceModify([{
+            uid: target.pieceUid,
+            before,
+            wasSelected: selectedHandUid === target.pieceUid
+          }])
+        }
+      } else if (trickRef?.defId === 'mirror_palm' && beforeSlot1) {
+        playbackStore.triggerHandPieceModify([{
+          uid: beforeSlot1.uid,
+          before: beforeSlot1,
+          wasSelected: selectedHandUid === beforeSlot1.uid
+        }])
+      }
+      if (selectedHandUid && !run.value.shop?.previewHand.some(p => p.uid === selectedHandUid)) {
+        interaction.clearSelection()
       }
       runAchievementEval([])
       checkpointIfStable()
@@ -577,6 +631,13 @@ export const useRunStore = defineStore('run', () => {
       playbackStore.skipCurrentPlayback()
     }
     const trickRef = run.value.combat.tricks.find(t => t.uid === trickUid)
+    const beforeHandByUid = new Map<string, PieceInstance>()
+    const beforeSlot1 = run.value.combat.hand[0]
+      ? clonePieceSnap(run.value.combat.hand[0])
+      : null
+    for (const p of run.value.combat.hand) {
+      if (p) beforeHandByUid.set(p.uid, clonePieceSnap(p))
+    }
     const snap = snapshotCombatForPlayback(run.value.combat)
     const res = engineUseTrick(run.value, trickUid, target)
     if (!res.ok) {
@@ -587,9 +648,25 @@ export const useRunStore = defineStore('run', () => {
       metaStore.discoverItem('tricks', trickRef.defId)
       metaStore.incrementItemUsage('tricks', trickRef.defId)
     }
+    const selectedHandUid = interaction.selectedPiece.value?.source === 'hand'
+      ? interaction.selectedPiece.value.uid
+      : null
     interaction.cancelTrick()
     if (target?.pieceUid && res.events.some(e => e.type === 'TRICK_USED' && e.defId.startsWith('imbue_'))) {
-      playbackStore.triggerHandPieceTransform(target.pieceUid)
+      const before = beforeHandByUid.get(target.pieceUid)
+      if (before) {
+        playbackStore.triggerHandPieceModify([{
+          uid: target.pieceUid,
+          before,
+          wasSelected: selectedHandUid === target.pieceUid
+        }])
+      }
+    } else if (trickRef?.defId === 'mirror_palm' && beforeSlot1) {
+      playbackStore.triggerHandPieceModify([{
+        uid: beforeSlot1.uid,
+        before: beforeSlot1,
+        wasSelected: selectedHandUid === beforeSlot1.uid
+      }])
     }
     runAchievementEval(res.events)
     await playbackStore.enqueue(res.events, snap)
@@ -803,6 +880,89 @@ export const useRunStore = defineStore('run', () => {
     const res = skipPack(run.value)
     if (!res.ok) setError(res.error ?? 'Cannot skip pack')
     else checkpointIfStable()
+  }
+
+  function shopRerollForge(): boolean {
+    if (!run.value) return false
+    const prevSpent = run.value.coinsSpent
+    const res = engineRerollForgeSlots(run.value)
+    if (!res.ok) {
+      setError(res.error ?? 'Cannot reroll Forge')
+      return false
+    }
+    interaction.cancelForgeTargeting()
+    runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
+    checkpointIfStable()
+    return true
+  }
+
+  function shopUseForgeSlot(slotIndex: number, payload?: ForgeUsePayload): { ok: boolean; message?: string } {
+    if (!run.value) return { ok: false }
+    const prevSpent = run.value.coinsSpent
+    const prevCharmIds = new Set(run.value.charms.map(c => c.defId))
+    const prevTileIds = new Set(run.value.tiles.filter(Boolean).map(t => t!.defId))
+    const slotBefore = run.value.shop?.forgeSlots[slotIndex]
+    const beforePreviewHand: PieceInstance[] = (run.value.shop?.previewHand ?? []).map(p => ({
+      ...p,
+      runtime: p.runtime ? { ...p.runtime } : undefined
+    }))
+    const res = engineUseForgeSlot(run.value, slotIndex, payload)
+    if (!res.ok) {
+      setError(res.error ?? 'Forge action failed')
+      return { ok: false }
+    }
+    for (const c of run.value.charms) {
+      if (!prevCharmIds.has(c.defId)) {
+        metaStore.discoverItem('charms', c.defId)
+        metaStore.incrementItemUsage('charms', c.defId)
+      }
+    }
+    for (const t of run.value.tiles) {
+      if (t && !prevTileIds.has(t.defId)) {
+        metaStore.discoverItem('tiles', t.defId)
+        metaStore.incrementItemUsage('tiles', t.defId)
+      }
+    }
+    const slot = run.value.shop?.forgeSlots[slotIndex]
+    if (!slot || slot.usedCount >= slot.maxUses) {
+      interaction.cancelForgeTargeting()
+    }
+    // Trigger piece-modification animations
+    const selectedHandUid = interaction.selectedPiece.value?.source === 'hand'
+      ? interaction.selectedPiece.value.uid
+      : null
+    if (slotBefore?.kind === 'piece_tempering' && payload?.pieceUid) {
+      const before = beforePreviewHand.find(p => p.uid === payload.pieceUid)
+      if (before) {
+        playbackStore.triggerHandPieceModify([{
+          uid: payload.pieceUid,
+          before,
+          wasSelected: selectedHandUid === payload.pieceUid
+        }])
+      }
+    } else if (
+      slotBefore?.kind === 'great_magician' &&
+      (slotBefore.spellId === 'convert_hand_engraving' || slotBefore.spellId === 'convert_hand_material')
+    ) {
+      const items = beforePreviewHand.map(before => ({
+        uid: before.uid,
+        before,
+        wasSelected: selectedHandUid === before.uid
+      }))
+      if (items.length > 0) {
+        playbackStore.triggerHandPieceModify(items)
+      }
+    } else if (
+      slotBefore?.kind === 'great_magician' &&
+      slotBefore.spellId === 'randomize_half_bag' &&
+      res.randomizedPieces &&
+      res.randomizedPieces.length > 0
+    ) {
+      playbackStore.triggerShuffleOfFate(res.randomizedPieces)
+    }
+    runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
+    checkpointIfStable()
+    return { ok: true, message: res.message }
   }
 
   async function shopSell(kind: 'charm' | 'beacon' | 'trick' | 'volatile', uid: string) {
@@ -1242,6 +1402,82 @@ export const useRunStore = defineStore('run', () => {
     return { ok: false, message: `Cannot skip to shop from ${check.run.phase}` }
   }
 
+  function devSetForgeSlot(
+    slotIndex: number,
+    kind: ForgeSectionKind,
+    opts?: { packKind?: PackKind | 'random'; spellId?: GreatMagicianSpellId | 'random' }
+  ): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    if (check.run.phase !== 'SHOP' || !check.run.shop) {
+      return { ok: false, message: 'Enter Shop first to edit Forge slots' }
+    }
+    if (slotIndex < 0 || slotIndex > 1) {
+      return { ok: false, message: 'Invalid Forge slot index' }
+    }
+    const cfg = effectiveConfig.value
+    const slot: ForgeSlotState = {
+      uid: createUid(check.run, 'forge'),
+      kind,
+      usedCount: 0,
+      maxUses: kind === 'piece_tempering' ? 3 : kind === 'beacon_calibration' ? 2 : 1,
+      rerolled: false
+    }
+    if (kind === 'pack_discount') {
+      const chosenPk = opts?.packKind && opts.packKind !== 'random'
+        ? opts.packKind
+        : (pickRandom(ALL_PACK_KINDS, check.run.rngState) ?? 'piece')
+      slot.packKind = chosenPk
+      slot.packPrice = Math.max(1, Math.floor(cfg.shop.packPrices[chosenPk] / 2))
+    } else if (kind === 'great_magician') {
+      if (opts?.spellId && opts.spellId !== 'random') {
+        slot.spellId = opts.spellId
+      } else {
+        const eligible = getEligibleGreatMagicianSpells(check.run)
+        const allSpells = Object.keys(GREAT_MAGICIAN_SPELL_META) as GreatMagicianSpellId[]
+        slot.spellId = eligible.length > 0
+          ? (pickRandom(eligible, check.run.rngState)?.spellId ?? allSpells[0]!)
+          : (pickRandom(allSpells, check.run.rngState) ?? 'convert_hand_material')
+      }
+    }
+    interaction.cancelForgeTargeting()
+    check.run.shop.forgeSlots[slotIndex] = slot
+    checkpointIfStable()
+    const detail = slot.spellId
+      ? ` (${GREAT_MAGICIAN_SPELL_META[slot.spellId].name})`
+      : slot.packKind
+        ? ` (${slot.packKind})`
+        : ''
+    return { ok: true, message: `Forge ${slotIndex + 1} → ${FORGE_SECTION_META[kind].name}${detail}` }
+  }
+
+  function devResetForgeReroll(slotIndex?: number): DevActionResult {
+    const check = requireDevRun()
+    if (!check.ok) return check
+    if (check.run.phase !== 'SHOP' || !check.run.shop) {
+      return { ok: false, message: 'Enter Shop first to reset Forge reroll' }
+    }
+    const indices = slotIndex !== undefined ? [slotIndex] : [0, 1]
+    let resetCount = 0
+    for (const idx of indices) {
+      const slot = check.run.shop.forgeSlots[idx]
+      if (!slot) continue
+      slot.rerolled = false
+      slot.usedCount = 0
+      resetCount += 1
+    }
+    if (resetCount === 0) return { ok: false, message: 'No Forge slot to reset' }
+    check.run.shop.forgeRerolled = false
+    interaction.cancelForgeTargeting()
+    checkpointIfStable()
+    return {
+      ok: true,
+      message: slotIndex !== undefined
+        ? `Reset Forge ${slotIndex + 1} reroll & uses`
+        : 'Reset both Forge slots reroll & uses'
+    }
+  }
+
   function devClearBoard(): DevActionResult {
     const check = requireDevRun()
     if (!check.ok) return check
@@ -1454,6 +1690,9 @@ export const useRunStore = defineStore('run', () => {
         return combat.grid.find(p => p?.uid === uid && p.owner === 'player') ?? null
       }
     }
+    if (runState.phase === 'SHOP' && runState.shop && zone === 'hand') {
+      return runState.shop.previewHand.find(p => p.uid === uid) ?? null
+    }
     return runState.permanentBag.find(p => p.uid === uid) ?? null
   }
 
@@ -1469,6 +1708,12 @@ export const useRunStore = defineStore('run', () => {
     const bagPiece = check.run.permanentBag.find(p => p.uid === uid)
     if (bagPiece && bagPiece !== target) {
       applyPieceConfig(bagPiece, normalized)
+    }
+    if (check.run.phase === 'SHOP' && check.run.shop) {
+      const handMatch = check.run.shop.previewHand.find(p => p.uid === uid)
+      if (handMatch && handMatch !== target) {
+        applyPieceConfig(handMatch, normalized)
+      }
     }
     // If updated via 'bag' while in combat, keep any active combat instance synced.
     if (zone === 'bag' && check.run.phase === 'COMBAT' && check.run.combat) {
@@ -1527,6 +1772,14 @@ export const useRunStore = defineStore('run', () => {
         if (drawIdx >= 0) { combat.drawPile.splice(drawIdx, 1); removed = true }
         const discardIdx = combat.discardPile.findIndex(p => p.uid === uid)
         if (discardIdx >= 0) { combat.discardPile.splice(discardIdx, 1); removed = true }
+      }
+    }
+
+    if (check.run.phase === 'SHOP' && check.run.shop) {
+      const handIdx = check.run.shop.previewHand.findIndex(p => p.uid === uid)
+      if (handIdx >= 0) {
+        check.run.shop.previewHand.splice(handIdx, 1)
+        removed = true
       }
     }
 
@@ -1793,6 +2046,8 @@ export const useRunStore = defineStore('run', () => {
     shopInstallPendingBeacon,
     shopCancelPendingBeacon,
     shopSkipPack,
+    shopRerollForge,
+    shopUseForgeSlot,
     shopSell,
     sellBeaconAt,
     shopNextRound,
@@ -1820,6 +2075,8 @@ export const useRunStore = defineStore('run', () => {
     devSetBossRule,
     devSkipToRoundClear,
     devSkipToShop,
+    devSetForgeSlot,
+    devResetForgeReroll,
     devClearBoard,
     devTriggerBoardWipe,
     devGrantCharm,

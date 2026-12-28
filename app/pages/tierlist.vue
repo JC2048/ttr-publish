@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="dragging?.active && draggedItem"
-        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110 opacity-95"
+        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110"
         :style="{ left: `${dragging.x}px`, top: `${dragging.y}px` }"
       >
         <CommonAppIcon

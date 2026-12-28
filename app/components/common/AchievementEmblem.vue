@@ -31,33 +31,38 @@ const iconSizeClass = computed(() => {
   }
 })
 
-const filterStyle = computed<Record<string, string>>(() => {
+const glowStyle = computed<Record<string, string> | null>(() => {
   if (isHovered.value && props.hoverScale) {
     return {
-      filter: `drop-shadow(0 0 8px ${props.visual.glowColor}) brightness(1.08)`
+      background: `radial-gradient(circle, color-mix(in srgb, ${props.visual.glowColor} 55%, transparent) 22%, transparent 72%)`
     }
   }
   if (!props.locked) {
     return {
-      filter: `drop-shadow(0 0 4px ${props.visual.glowColor})`
+      background: `radial-gradient(circle, color-mix(in srgb, ${props.visual.glowColor} 32%, transparent) 18%, transparent 70%)`
     }
   }
-  return {}
+  return null
 })
 </script>
 
 <template>
   <div
-    class="relative inline-flex items-center justify-center shrink-0 select-none transition-transform duration-200 ease-out"
+    class="relative inline-flex items-center justify-center shrink-0 select-none transition-transform duration-150 ease-out"
     :class="[
       sizeClass,
       hoverScale && isHovered ? 'scale-[1.12]' : '',
       locked ? 'opacity-75' : ''
     ]"
-    :style="filterStyle"
     @pointerenter="isHovered = true"
     @pointerleave="isHovered = false"
   >
+    <span
+      v-if="glowStyle"
+      class="pointer-events-none absolute -inset-2 rounded-full"
+      :style="glowStyle"
+      aria-hidden="true"
+    />
     <svg
       viewBox="0 0 100 100"
       class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
@@ -81,7 +86,7 @@ const filterStyle = computed<Record<string, string>>(() => {
     </svg>
     <UIcon
       :name="visual.icon"
-      class="relative z-10 -translate-y-[1px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]"
+      class="relative z-10 -translate-y-[1px]"
       :class="[iconSizeClass, visual.iconClass]"
     />
   </div>

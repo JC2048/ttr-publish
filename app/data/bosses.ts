@@ -309,7 +309,7 @@ export const BOSS_RULES = [
     name: "Fracture",
     bossClass: "major",
     description:
-      "{count:1} random cleared cell cracks after each line clear until the next Board Wipe.",
+      "{count:1} random cleared cell locks after each line clear until the next Board Wipe (max {count:2}).",
     visual: {
       icon: "i-material-symbols-broken-image",
       bgClass: "bg-np-kachi/95",
@@ -317,6 +317,7 @@ export const BOSS_RULES = [
       iconColorClass: "text-np-nadeshiko",
     },
     onLineCleared(ctx) {
+      if (ctx.state.crackedCells.length >= 2) return;
       const candidates = ctx.clearedPieces
         .map((p) => p.cell)
         .filter(
@@ -331,7 +332,7 @@ export const BOSS_RULES = [
             ctx.state,
             ctx.config,
             ctx.events,
-            "Crack",
+            "Lock",
           )
         )
           return;
@@ -339,7 +340,7 @@ export const BOSS_RULES = [
         ctx.events.push({
           type: "BOSS_EVENT",
           bossRule: "fracture",
-          message: `Cell ${picked} cracked until Wipe`,
+          message: `Cell ${picked} locked until Wipe`,
           cell: picked,
         });
       }

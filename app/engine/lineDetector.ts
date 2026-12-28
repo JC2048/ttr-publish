@@ -249,7 +249,7 @@ export function previewPlacementLines(
     }
   }
   const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
-  const effectiveForkStep = hasTrifurca ? 0.75 : config.forkBonusStep
+  const effectiveForkStep = hasTrifurca ? 0.5 : config.forkBonusStep
   const forkMult = lines.length > 0
     ? (bossDef?.suppressesForkBonus
         ? 1

@@ -59,6 +59,18 @@ const sections = computed(() => {
     ]
   }
 
+  if (run.shop) {
+    const onHandPieces = run.shop.previewHand
+    const onHandUids = new Set(onHandPieces.map(p => p.uid))
+    const inBagPieces = run.permanentBag.filter(p => !onHandUids.has(p.uid))
+    return [
+      { key: 'hand', title: 'On Hand', pieces: sortPieces(onHandPieces) },
+      { key: 'bag', title: 'In Bag', pieces: sortPieces(inBagPieces) },
+      { key: 'board', title: 'On Board', pieces: [] },
+      { key: 'discard', title: 'In Discard', pieces: [] }
+    ]
+  }
+
   return [
     { key: 'hand', title: 'On Hand', pieces: [] },
     { key: 'bag', title: 'In Bag', pieces: sortPieces(run.permanentBag) },

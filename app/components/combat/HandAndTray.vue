@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { animate, createScope, spring } from 'animejs'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { playPieceModifyJump } from '~/composables/usePieceModifyAnimation'
 import {
   findReorderIndexByPointer,
   unwrapComponentEl,
@@ -69,7 +70,13 @@ const miserActive = computed(() => {
 const bagCount = computed(() => {
   const c = runStore.run?.combat
   if (c) return c.drawPile.length + c.discardPile.length
-  return runStore.run?.permanentBag.length ?? 0
+  const run = runStore.run
+  if (!run) return 0
+  if (run.shop) {
+    const onHandUids = new Set(run.shop.previewHand.map(p => p.uid))
+    return run.permanentBag.filter(p => !onHandUids.has(p.uid)).length
+  }
+  return run.permanentBag.length
 })
 const permanentBagSize = computed(() =>
   runStore.run ? countPermanentBagPieces(runStore.run) : 0
@@ -187,14 +194,23 @@ watch(() => playbackStore.handDiscardSeq, async () => {
   })
 })
 
+function isHandPieceVisuallySelected(uid: string): boolean {
+  if (playbackStore.heldSelectedHandUids.includes(uid)) return true
+  return (
+    !isDraggingAny.value &&
+    interaction.selectedPiece.value?.source === 'hand' &&
+    interaction.selectedPiece.value?.uid === uid
+  )
+}
+
 watch(
-  () => interaction.selectedPiece.value,
-  async (sel) => {
+  [() => interaction.selectedPiece.value, () => playbackStore.heldSelectedHandUids],
+  async ([sel, held]) => {
     await nextTick()
     handSlots.value.forEach((piece, idx) => {
       const el = handSlotRefs.value[idx]
       if (!el || !piece) return
-      const isSelected = sel?.source === 'hand' && sel.uid === piece.uid
+      const isSelected = held.includes(piece.uid) || (sel?.source === 'hand' && sel.uid === piece.uid)
       animate(el, {
         y: isSelected ? -12 : 0,
         scale: isSelected ? 1.06 : 1,
@@ -211,7 +227,8 @@ watch(
         ease: spring({ stiffness: 360, damping: 18 })
       })
     })
-  }
+  },
+  { deep: true }
 )
 
 watch(() => playbackStore.volatileTrayPunchSeq, () => {
@@ -226,6 +243,10 @@ watch(() => playbackStore.volatileTrayPunchSeq, () => {
 
 function pieceMeta(piece: PieceInstance) {
   return buildPieceTooltip(piece, null, runStore.run, runStore.run?.combat ?? null)
+}
+
+function displayedHandPiece(piece: PieceInstance): PieceInstance {
+  return playbackStore.handPieceOverrides[piece.uid] ?? piece
 }
 
 function trickMeta(item: OwnedItemState) {
@@ -398,12 +419,13 @@ function onGlobalPointerUp(ev: PointerEvent) {
     return
   }
 
-  // Short click selects piece (works in Shop too for Sample Hand Imbue Tricks & Volatile Sell button!)
+  // Short click selects piece (works in Shop too for Sample Hand Imbue Tricks, hand-piece Forges & Volatile Sell button!)
   interaction.selectPiece(snap.source, snap.uid)
 }
 
 function onPiecePointerDown(source: 'hand' | 'volatile', piece: PieceInstance, ev: PointerEvent) {
   if (ev.button !== 0) return
+  if (playbackStore.isShopAnimating) return
   if (playbackStore.isPlaying && !playbackStore.allowEarlyInput) return
   if (props.mode === 'shop') {
     interaction.beginPieceDrag(source, piece.uid, ev.clientX, ev.clientY)
@@ -464,6 +486,7 @@ function onTrickPointerUp(ev: PointerEvent) {
 
 function onTrickPointerDown(item: OwnedItemState, ev: PointerEvent) {
   if (ev.button !== 0) return
+  if (playbackStore.isShopAnimating) return
   if (playbackStore.isPlaying && !playbackStore.allowEarlyInput) return
   if (props.mode === 'combat' && runStore.run?.combat?.subPhase !== 'PLAYER_INPUT') return
   const meta = trickMeta(item)
@@ -518,6 +541,40 @@ watch(() => playbackStore.mutatedHandPieceSeq, (entry) => {
     ease: 'outQuart',
     playbackRate: playbackStore.animationSpeedRate
   })
+})
+
+watch(() => playbackStore.handPieceModifyBatch, async (batch) => {
+  if (!batch || batch.items.length === 0) return
+  const batchSeq = batch.seq
+  await nextTick()
+  const rate = Math.max(0.25, playbackStore.animationSpeedRate)
+  const staggerMs = Math.max(35, Math.round(batch.staggerMs / rate))
+  const tasks = batch.items.map((item, idx) =>
+    new Promise<void>((resolve) => {
+      const runItem = () => {
+        const host = rootRef.value ?? document
+        const el = host.querySelector<HTMLElement>(
+          `[data-hand-piece-uid="${item.uid}"] .piece-modify-anim`
+        )
+        void playPieceModifyJump(el, {
+          rate,
+          onSwap: () => playbackStore.clearHandPieceOverride(item.uid)
+        }).then(() => {
+          playbackStore.releaseHeldSelectedHandUid(item.uid)
+          resolve()
+        })
+      }
+      if (idx === 0) {
+        runItem()
+      } else {
+        setTimeout(runItem, idx * staggerMs)
+      }
+    })
+  )
+  await Promise.all(tasks)
+  if (playbackStore.handPieceModifyBatch?.seq === batchSeq) {
+    playbackStore.finishHandPieceModifyBatch()
+  }
 })
 
 onMounted(() => {
@@ -664,28 +721,30 @@ onBeforeUnmount(() => {
             :class="[
               isDraggingAny ? 'pointer-events-none' : '',
               interaction.draggingPiece.value?.active && interaction.draggingPiece.value?.uid === piece.uid ? 'opacity-0' : '',
-              !isDraggingAny && interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid
+              !isDraggingAny && isHandPieceVisuallySelected(piece.uid)
                 ? '-translate-y-3.5'
                 : (isDraggingAny ? '' : 'hover:-translate-y-2')
             ]"
             @pointerdown="onPiecePointerDown('hand', piece, $event)"
-            @pointerenter="!isDraggingAny && hoverInspector.inspectPiece(piece)"
+            @pointerenter="!isDraggingAny && hoverInspector.inspectPiece(displayedHandPiece(piece))"
             @pointerleave="hoverInspector.clearInspected()"
           >
-            <CommonAppIcon
-              kind="piece"
-              :visual="pieceMeta(piece).visual"
-              :name="pieceMeta(piece).name"
-              :category="pieceMeta(piece).category"
-              :description="pieceMeta(piece).description"
-              :sections="pieceMeta(piece).sections"
-              :live-value="pieceMeta(piece).liveValue"
-              :growth-badges="getPieceGrowthBadges(piece, runStore.run, runStore.run?.combat ?? null)"
-              :disabled-piece="isPieceDisabled(piece)"
-              :selected="!isDraggingAny && interaction.selectedPiece.value?.source === 'hand' && interaction.selectedPiece.value?.uid === piece.uid"
-              :suppress-floating-tooltip="true"
-              size="lg"
-            />
+            <div class="piece-modify-anim relative">
+              <CommonAppIcon
+                kind="piece"
+                :visual="pieceMeta(displayedHandPiece(piece)).visual"
+                :name="pieceMeta(displayedHandPiece(piece)).name"
+                :category="pieceMeta(displayedHandPiece(piece)).category"
+                :description="pieceMeta(displayedHandPiece(piece)).description"
+                :sections="pieceMeta(displayedHandPiece(piece)).sections"
+                :live-value="pieceMeta(displayedHandPiece(piece)).liveValue"
+                :growth-badges="getPieceGrowthBadges(displayedHandPiece(piece), runStore.run, runStore.run?.combat ?? null)"
+                :disabled-piece="isPieceDisabled(displayedHandPiece(piece))"
+                :selected="isHandPieceVisuallySelected(piece.uid)"
+                :suppress-floating-tooltip="true"
+                size="lg"
+              />
+            </div>
             <span
               v-if="mode === 'combat'"
               class="pointer-events-none absolute -bottom-1 -left-1 z-20 rounded bg-slate-950 border border-slate-700 px-1 text-[9px] font-bold text-slate-400"
@@ -794,14 +853,19 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="interaction.draggingPiece.value?.active && draggedPieceObj"
-        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110 opacity-95"
+        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110"
         :style="{ left: `${interaction.draggingPiece.value.x}px`, top: `${interaction.draggingPiece.value.y}px` }"
       >
         <CommonAppIcon
           :kind="draggedPieceObj.isVolatile ? 'volatile' : 'piece'"
           :visual="pieceMeta(draggedPieceObj).visual"
           :name="pieceMeta(draggedPieceObj).name"
+          :category="pieceMeta(draggedPieceObj).category"
           :description="pieceMeta(draggedPieceObj).description"
+          :sections="pieceMeta(draggedPieceObj).sections"
+          :live-value="pieceMeta(draggedPieceObj).liveValue"
+          :growth-badges="getPieceGrowthBadges(draggedPieceObj, runStore.run, runStore.run?.combat ?? null)"
+          :disabled-piece="isPieceDisabled(draggedPieceObj)"
           :volatile="Boolean(draggedPieceObj.isVolatile)"
           :selected="true"
           size="lg"
@@ -812,7 +876,7 @@ onBeforeUnmount(() => {
       <!-- Floating Cursor Ghost while dragging Trick -->
       <div
         v-if="interaction.draggingTrick.value?.active && activeTrickItem && activeTrickMeta"
-        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110 opacity-95"
+        class="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 scale-110"
         :style="{ left: `${interaction.draggingTrick.value.x}px`, top: `${interaction.draggingTrick.value.y}px` }"
       >
         <CommonAppIcon

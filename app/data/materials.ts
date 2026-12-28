@@ -1,4 +1,8 @@
-import { addCoins, getClearJadeMultValue, isCharmActive } from "../engine/effects";
+import {
+  addCoins,
+  getClearJadeMultValue,
+  isCharmActive,
+} from "../engine/effects";
 import { definePieceUpgrade, getCharmDef } from "../engine/factories";
 
 // TODO: Confirm final Material Symbols icon choices for individual Materials.
@@ -11,7 +15,7 @@ export const MATERIALS = [
     description: "{base:+25 Base} when scored.",
     visual: {
       icon: "i-material-symbols-shield",
-      bgClass: "bg-np-noshime/55",
+      bgClass: "bg-np-noshime",
       borderClass: "border-np-masuhana",
       iconColorClass: "text-np-sora",
     },
@@ -24,11 +28,10 @@ export const MATERIALS = [
     slot: "material",
     name: "Gold",
     category: "Material · Currency",
-    description:
-      "{coins:+$2} when scored ({coins:+$1} if cleared by Wipe).",
+    description: "{coins:+$2} when scored ({coins:+$1} if cleared by Wipe).",
     visual: {
       icon: "i-material-symbols-monetization-on",
-      bgClass: "bg-np-kyara/55",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-yamabuki",
       iconColorClass: "text-np-yamabuki",
     },
@@ -62,7 +65,7 @@ export const MATERIALS = [
       "Permanently gains {mult:+0.5 Mult} every time this piece scores.",
     visual: {
       icon: "i-material-symbols-hexagon",
-      bgClass: "bg-np-chitose/65",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-wakatake",
       iconColorClass: "text-np-byakuroku",
     },
@@ -75,7 +78,9 @@ export const MATERIALS = [
           if (gm && gm > growthMult) growthMult = gm;
         }
         const gain = Number((0.5 * growthMult).toFixed(2));
-        ctx.piece.jadeMult = Number(((ctx.piece.jadeMult ?? 0) + gain).toFixed(2));
+        ctx.piece.jadeMult = Number(
+          ((ctx.piece.jadeMult ?? 0) + gain).toFixed(2),
+        );
         ctx.events.push({
           type: "TRIGGER_BADGE",
           source: "Jade",
@@ -92,12 +97,11 @@ export const MATERIALS = [
     slot: "material",
     name: "Obsidian",
     category: "Material · Survival",
-    description:
-      "Survives {count:1} line clear or Board Wipe (hourglass resets when redrawn).",
+    description: "Survives {count:1} line clear or Board Wipe.",
     survivesFirstClearOrWipe: true,
     visual: {
       icon: "i-material-symbols-security",
-      bgClass: "bg-np-tetsukon/80",
+      bgClass: "bg-np-tetsukon",
       borderClass: "border-np-fuji",
       iconColorClass: "text-np-fuji",
     },
@@ -108,12 +112,12 @@ export const MATERIALS = [
     name: "Amber",
     category: "Material · Support",
     description:
-      "Cannot trigger a line score when placed. Retriggers its Engraving {count:1} extra time (cannot retrigger other retriggers). Excluded from Volatiles.",
+      "Cannot trigger a line score when placed. Retriggers its Engraving {count:1} extra time. Excluded from Volatiles.",
     cannotCompleteLine: true,
     excludeFromVolatile: true,
     visual: {
       icon: "i-material-symbols-spa",
-      bgClass: "bg-np-kyara/70",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-kohaku",
       iconColorClass: "text-np-usugaki",
     },
@@ -128,7 +132,7 @@ export const MATERIALS = [
     triggersConnectedCopperTiles: true,
     visual: {
       icon: "i-material-symbols-cable",
-      bgClass: "bg-np-kyara/60",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-usugaki",
       iconColorClass: "text-np-rokusyoh",
     },
@@ -139,11 +143,11 @@ export const MATERIALS = [
     name: "Neon",
     category: "Material · Wild",
     description:
-      "Counts as any Material for Beacon and Charm conditions.",
+      "Counts as any Material for Beacon, Charm and Tile conditions.",
     isWildMaterial: true,
     visual: {
       icon: "i-material-symbols-bolt",
-      bgClass: "bg-np-kuwazome/55",
+      bgClass: "bg-np-kuwazome",
       borderClass: "border-np-nadeshiko",
       iconColorClass: "text-np-nadeshiko",
     },
@@ -158,7 +162,7 @@ export const MATERIALS = [
     volatileOnly: true,
     visual: {
       icon: "i-material-symbols-hexagon",
-      bgClass: "bg-np-chitose/65",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-wakatake",
       iconColorClass: "text-np-byakuroku",
     },

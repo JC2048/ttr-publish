@@ -32,7 +32,7 @@ export const VOLATILES = [
     description: "{mult:×3 Mult} on score.",
     visual: {
       icon: "i-material-symbols-whatshot",
-      bgClass: "bg-np-kuwazome/75",
+      bgClass: "bg-np-kuwazome",
       borderClass: "border-np-imayoh border-dashed",
       iconColorClass: "text-np-imayoh",
     },
@@ -49,7 +49,7 @@ export const VOLATILES = [
       "On place, copies its Material to {count:1} adjacent piece with no Material.",
     visual: {
       icon: "i-material-symbols-open-with",
-      bgClass: "bg-np-kyara/70",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-usugaki border-dashed",
       iconColorClass: "text-np-yamabuki",
     },
@@ -90,7 +90,7 @@ export const VOLATILES = [
     description: "Retriggers itself {count:1} extra time per cycle.",
     visual: {
       icon: "i-material-symbols-replay",
-      bgClass: "bg-np-noshime/75",
+      bgClass: "bg-np-noshime",
       borderClass: "border-np-benimidori border-dashed",
       iconColorClass: "text-np-benimidori",
     },
@@ -107,7 +107,7 @@ export const VOLATILES = [
       "On place, adds {count:1} random Volatile piece to the Volatile Tray (cannot spawn Splintering).",
     visual: {
       icon: "i-material-symbols-auto-awesome",
-      bgClass: "bg-np-tetsukon/75",
+      bgClass: "bg-np-tetsukon",
       borderClass: "border-np-nadeshiko border-dashed",
       iconColorClass: "text-np-nadeshiko",
     },
@@ -137,7 +137,7 @@ export const VOLATILES = [
     skipsTurnConsumption: true,
     visual: {
       icon: "i-material-symbols-fast-forward",
-      bgClass: "bg-np-noshime/75",
+      bgClass: "bg-np-noshime",
       borderClass: "border-np-sora border-dashed",
       iconColorClass: "text-np-sora",
     },
@@ -151,7 +151,7 @@ export const VOLATILES = [
       "On place, destroy {count:1} adjacent Enemy piece (or {count:1} random Enemy piece if none are adjacent).",
     visual: {
       icon: "i-material-symbols-cleaning-services",
-      bgClass: "bg-np-chitose/75",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-rokusyoh border-dashed",
       iconColorClass: "text-np-wakatake",
     },
@@ -213,7 +213,7 @@ export const VOLATILES = [
       "On piece played: Gain {count:2} Aegis.",
     visual: {
       icon: "i-material-symbols-shield",
-      bgClass: "bg-np-chitose/80",
+      bgClass: "bg-np-chitose",
       borderClass: "border-np-wakatake border-dashed",
       iconColorClass: "text-np-wakatake",
     },
@@ -230,7 +230,7 @@ export const VOLATILES = [
       "When scored, gain {coins:$} scaling logarithmically with total score (max {coins:$8}).",
     visual: {
       icon: "i-material-symbols-monetization-on",
-      bgClass: "bg-np-kyara/80",
+      bgClass: "bg-np-kyara",
       borderClass: "border-np-yamabuki border-dashed",
       iconColorClass: "text-np-yamabuki",
     },
@@ -254,7 +254,7 @@ export const VOLATILES = [
     triggersBoardRewind: true,
     visual: {
       icon: "i-material-symbols-history",
-      bgClass: "bg-np-onando/80",
+      bgClass: "bg-np-onando",
       borderClass: "border-np-mizu border-dashed",
       iconColorClass: "text-np-mizu",
     },

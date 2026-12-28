@@ -181,6 +181,18 @@ export function canDestroyCharm(item: OwnedItemState): boolean {
   return item.charmTag !== 'everlasting'
 }
 
+export const UNREMOVABLE_EVERLASTING_CHARM_IDS: readonly string[] = [] as const
+
+export function isItemPurifiable(item: OwnedItemState, kind: 'charm' | 'beacon'): boolean {
+  if (kind === 'charm') {
+    return (
+      item.charmTag === 'rental'
+      || (item.charmTag === 'everlasting' && !UNREMOVABLE_EVERLASTING_CHARM_IDS.includes(item.defId))
+    )
+  }
+  return item.beaconTag === 'fragile' || item.beaconTag === 'anchoring'
+}
+
 export function canSellOrMoveBeacon(item: OwnedItemState): boolean {
   if (getDevCheats().unlockBeaconLockingInCombat) return true
   return item.beaconTag !== 'anchoring' && !item.locked
@@ -332,7 +344,7 @@ export function getSellValueForBeacon(item: OwnedItemState, config: GameConfig):
 // --- Global Charge Pool Helpers (V8) ---
 
 export function getBaseChargeCap(state: CombatState, config: GameConfig): number {
-  let cap = config.baseChargeCap
+  let cap = config.baseChargeCap + (state.forgeChargeCapBonus ?? 0)
   for (const c of state.charms) {
     if (!isCharmActive(state, c.uid)) continue
     const bonus = getCharmDef(c.defId)?.chargeCapBonus
@@ -448,6 +460,7 @@ export function gainCharge(
           if (blocked > 0) state.damageBlockedThisCombat = (state.damageBlockedThisCombat ?? 0) + blocked
           if (finalDmg > 0) {
             state.playerHp = Math.max(0, state.playerHp - finalDmg)
+            state.tookHpDamageThisCombat = true
             if (opts.run) opts.run.tookHpDamageThisRun = true
           }
           events.push({
@@ -459,6 +472,7 @@ export function gainCharge(
           })
         } else if (!getDevCheats().lockPlayerHp) {
           state.playerHp = Math.max(0, state.playerHp - 1)
+          state.tookHpDamageThisCombat = true
           if (opts.run) opts.run.tookHpDamageThisRun = true
           events.push({
             type: 'PLAYER_DAMAGED',

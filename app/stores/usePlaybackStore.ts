@@ -13,6 +13,7 @@ export interface FloatingPopup {
   charmIndex?: number
   text: string
   className: string
+  durationMs?: number
 }
 
 export interface ExitingPiece {
@@ -112,9 +113,26 @@ export const usePlaybackStore = defineStore('playback', () => {
   const wipeWaveSeq = ref(0)
   const placementPopCell = ref<{ cell: CellIndex; seq: number } | null>(null)
   const mutatedCellSeq = ref<{ cell: CellIndex; seq: number } | null>(null)
+  const boardPieceModifySeq = ref<{ cell: CellIndex; seq: number; onSwap: () => void } | null>(null)
   const transformedTileSeq = ref<{ cell: CellIndex; seq: number } | null>(null)
   const movedCellSeq = ref<{ cell: CellIndex; seq: number } | null>(null)
+  const slideMovesSeq = ref<{
+    moves: { from: CellIndex; to: CellIndex; pieceUid: string }[]
+    seq: number
+  } | null>(null)
   const mutatedHandPieceSeq = ref<{ uid: string; seq: number } | null>(null)
+  const handPieceOverrides = ref<Record<string, PieceInstance>>({})
+  const heldSelectedHandUids = ref<string[]>([])
+  const handPieceModifyBatch = ref<{
+    seq: number
+    items: { uid: string; before: PieceInstance; wasSelected?: boolean }[]
+    staggerMs: number
+  } | null>(null)
+  const shuffleOfFateSequence = ref<{
+    seq: number
+    items: { before: PieceInstance; after: PieceInstance }[]
+  } | null>(null)
+  const isShopAnimating = ref(false)
   const handDiscardSeq = ref(0)
 
   const nextQueuePreview = ref<ActionActor[]>(['player', 'player', 'enemy'])
@@ -136,6 +154,8 @@ export const usePlaybackStore = defineStore('playback', () => {
   let popSeqCounter = 1
   let scoreStepCounter = 0
   let currentTimeline: ReturnType<typeof createTimeline> | null = null
+  let enemyHpRollAnim: ReturnType<typeof animate> | null = null
+  let pendingTargetEnemyHp: number | null = null
   let currentResolve: (() => void) | null = null
   let isSkipping = false
   let playbackRunId = 0
@@ -181,12 +201,15 @@ export const usePlaybackStore = defineStore('playback', () => {
     cell: CellIndex | 'global',
     text: string,
     className: string,
-    extra?: { lineId?: LineId; charmIndex?: number },
+    extra?: { lineId?: LineId; charmIndex?: number; durationMs?: number },
     rateOverride?: number
   ) {
     const id = nextId++
-    floatingPopups.value.push({ id, cell, text, className, ...extra })
-    const ttl = Math.max(450, Math.round(1450 / (rateOverride ?? getActiveRate())))
+    const { durationMs, ...restExtra } = extra ?? {}
+    floatingPopups.value.push({ id, cell, text, className, ...restExtra, ...(durationMs ? { durationMs } : {}) })
+    const ttl = durationMs
+      ? durationMs + 150
+      : Math.max(450, Math.round(1450 / (rateOverride ?? getActiveRate())))
     setTimeout(() => {
       floatingPopups.value = floatingPopups.value.filter(p => p.id !== id)
     }, ttl)
@@ -200,20 +223,41 @@ export const usePlaybackStore = defineStore('playback', () => {
     }
   }
 
+  function cancelEnemyHpRoll() {
+    const anim = enemyHpRollAnim
+    enemyHpRollAnim = null
+    if (anim) {
+      try {
+        anim.pause()
+        ;(anim as { cancel?: () => void }).cancel?.()
+      } catch {
+        // Ignore cancellation errors.
+      }
+    }
+  }
+
   function rollEnemyHpTo(targetHp: number, instant = false) {
     const clamped = Math.max(0, Math.round(targetHp))
+    cancelEnemyHpRoll()
     if (instant) {
+      pendingTargetEnemyHp = null
       displayedEnemyHp.value = clamped
       return
     }
+    pendingTargetEnemyHp = clamped
     const proxy = { value: displayedEnemyHp.value }
-    animate(proxy, {
+    enemyHpRollAnim = animate(proxy, {
       value: clamped,
-      duration: Math.max(120, Math.round(480 / getScoringRate())),
+      duration: Math.max(200, Math.round(720 / getAnimationRate())),
       ease: 'outQuart',
       modifier: utils.round(0),
       onUpdate: () => {
         displayedEnemyHp.value = proxy.value
+      },
+      onComplete: () => {
+        enemyHpRollAnim = null
+        pendingTargetEnemyHp = null
+        displayedEnemyHp.value = clamped
       }
     })
   }
@@ -224,6 +268,63 @@ export const usePlaybackStore = defineStore('playback', () => {
 
   function triggerHandPieceTransform(uid: string) {
     mutatedHandPieceSeq.value = { uid, seq: popSeqCounter++ }
+  }
+
+  function triggerHandPieceModify(
+    items: { uid: string; before: PieceInstance; wasSelected?: boolean }[],
+    staggerMs = 180
+  ) {
+    if (items.length === 0) return
+    const nextOverrides = { ...handPieceOverrides.value }
+    const nextHeld = [...heldSelectedHandUids.value]
+    for (const item of items) {
+      nextOverrides[item.uid] = item.before
+      if (item.wasSelected && !nextHeld.includes(item.uid)) {
+        nextHeld.push(item.uid)
+      }
+    }
+    handPieceOverrides.value = nextOverrides
+    heldSelectedHandUids.value = nextHeld
+    if (items.length > 1) {
+      isShopAnimating.value = true
+    }
+    handPieceModifyBatch.value = {
+      seq: popSeqCounter++,
+      items,
+      staggerMs
+    }
+  }
+
+  function releaseHeldSelectedHandUid(uid: string) {
+    if (!heldSelectedHandUids.value.includes(uid)) return
+    heldSelectedHandUids.value = heldSelectedHandUids.value.filter(id => id !== uid)
+  }
+
+  function clearHandPieceOverride(uid: string) {
+    if (!(uid in handPieceOverrides.value)) return
+    const next = { ...handPieceOverrides.value }
+    delete next[uid]
+    handPieceOverrides.value = next
+  }
+
+  function finishHandPieceModifyBatch() {
+    isShopAnimating.value = false
+  }
+
+  function triggerShuffleOfFate(
+    items: { before: PieceInstance; after: PieceInstance }[]
+  ) {
+    if (items.length === 0) return
+    isShopAnimating.value = true
+    shuffleOfFateSequence.value = {
+      seq: popSeqCounter++,
+      items
+    }
+  }
+
+  function finishShuffleOfFate() {
+    shuffleOfFateSequence.value = null
+    isShopAnimating.value = false
   }
 
   function triggerHandDiscard() {
@@ -367,12 +468,19 @@ export const usePlaybackStore = defineStore('playback', () => {
       }
     }
     // Silently commit non-popup, non-SFX summary events so score log and HUD stay accurate.
+    cancelEnemyHpRoll()
+    if (pendingTargetEnemyHp !== null) {
+      displayedEnemyHp.value = pendingTargetEnemyHp
+      pendingTargetEnemyHp = null
+    }
     const remaining = pendingEventsForSkip.slice(nextEventIdxForSkip)
     pendingEventsForSkip = []
     nextEventIdxForSkip = 0
     for (const ev of remaining) {
       if (ev.type === 'COMBAT_STARTED') {
         displayedEnemyHp.value = ev.enemyMaxHp
+      } else if (ev.type === 'ENEMY_DAMAGED') {
+        displayedEnemyHp.value = Math.max(0, Math.round(ev.remainingHp))
       } else if (ev.type === 'SCORE_LOG_COMMITTED') {
         scoreLogSessions.value.unshift(ev.sessionNode)
         if (scoreLogSessions.value.length > 3) {
@@ -657,13 +765,21 @@ export const usePlaybackStore = defineStore('playback', () => {
         break
       }
 
-      case 'ENEMY_DAMAGED':
+      case 'ENEMY_DAMAGED': {
         if (!instant) sfx.playDamageSlam()
         enemyHpImpactSeq.value += 1
         rollEnemyHpTo(ev.remainingHp, instant)
-        pushPopup(ev.cell ?? 'global', `-${ev.amount}`, 'text-sky-300 font-extrabold text-lg')
+        const dmgPopupDurationMs = Math.max(500, Math.round(1650 / getAnimationRate()))
+        pushPopup(
+          ev.cell ?? 'global',
+          `-${ev.amount}`,
+          'text-sky-300 font-extrabold text-lg',
+          { durationMs: dmgPopupDurationMs },
+          getAnimationRate()
+        )
         pushLog(`${ev.source} dealt ${ev.amount} dmg`, 'text-sky-400')
         break
+      }
 
       case 'PLAYER_DAMAGED':
         if (!instant) sfx.playDamageSlam()
@@ -780,22 +896,31 @@ export const usePlaybackStore = defineStore('playback', () => {
         break
 
       case 'PIECE_MUTATED': {
-        if (displayGrid.value) {
+        const applyBoardMutation = () => {
+          if (!displayGrid.value) return
           const next = displayGrid.value.slice()
           const target = next[ev.cell] ?? activePieceLookup[ev.pieceUid] ?? null
-          if (target) {
-            const updated: PieceInstance = {
-              ...target,
-              ...(ev.material !== undefined ? { material: ev.material } : {}),
-              ...(ev.bonusBase !== undefined ? { bonusBase: ev.bonusBase } : {}),
-              ...(ev.bonusMult !== undefined ? { bonusMult: ev.bonusMult } : {})
-            }
-            next[ev.cell] = updated
-            activePieceLookup[updated.uid] = updated
-            displayGrid.value = next
+          if (!target) return
+          const updated: PieceInstance = {
+            ...target,
+            ...(ev.material !== undefined ? { material: ev.material } : {}),
+            ...(ev.engraving !== undefined ? { engraving: ev.engraving } : {}),
+            ...(ev.bonusBase !== undefined ? { bonusBase: ev.bonusBase } : {}),
+            ...(ev.bonusMult !== undefined ? { bonusMult: ev.bonusMult } : {})
+          }
+          next[ev.cell] = updated
+          activePieceLookup[updated.uid] = updated
+          displayGrid.value = next
+        }
+        if (instant) {
+          applyBoardMutation()
+        } else {
+          boardPieceModifySeq.value = {
+            cell: ev.cell,
+            seq: popSeqCounter++,
+            onSwap: applyBoardMutation
           }
         }
-        mutatedCellSeq.value = { cell: ev.cell, seq: popSeqCounter++ }
         pushPopup(ev.cell, ev.label, 'text-amber-300 font-bold')
         pushLog(ev.label, 'text-amber-300')
         break
@@ -944,12 +1069,64 @@ export const usePlaybackStore = defineStore('playback', () => {
           inScoringSession = false
         }
 
+        const nextEv = events[evIdx + 1]
+        const isSwapPair =
+          ev.type === 'PIECE_MOVED' &&
+          nextEv?.type === 'PIECE_MOVED' &&
+          nextEv.from === ev.to &&
+          nextEv.to === ev.from
+
         const stepUsesScoring =
-          inScoringSession
-          || ev.type === 'SCORE_STEP'
-          || ev.type === 'LINE_SCORED'
-          || ev.type === 'ENEMY_DAMAGED'
+          ev.type !== 'PIECE_MUTATED'
+          && ev.type !== 'ENEMY_DAMAGED'
+          && !isSwapPair
+          && (
+            inScoringSession
+            || ev.type === 'SCORE_STEP'
+            || ev.type === 'LINE_SCORED'
+          )
         const stepRate = stepUsesScoring ? getScoringRate() : getAnimationRate()
+
+        if (isSwapPair) {
+          const evA = ev
+          const evB = nextEv
+          const capturedNextIdx = evIdx + 1
+          tl.call(() => {
+            if (isSkipping || runId !== playbackRunId) return
+            nextEventIdxForSkip = Math.max(nextEventIdxForSkip, capturedNextIdx + 1)
+            try {
+              inScoringVisualContext = false
+              activeEventSpeedRate.value = getAnimationRate()
+              if (displayGrid.value) {
+                const next = displayGrid.value.slice()
+                const pieceA = activePieceLookup[evA.pieceUid] ?? next[evA.from] ?? null
+                const pieceB = activePieceLookup[evB.pieceUid] ?? next[evB.from] ?? null
+                if (pieceA) {
+                  next[evA.to] = pieceA
+                  activePieceLookup[pieceA.uid] = pieceA
+                }
+                if (pieceB) {
+                  next[evB.to] = pieceB
+                  activePieceLookup[pieceB.uid] = pieceB
+                }
+                displayGrid.value = next
+              }
+              slideMovesSeq.value = {
+                moves: [
+                  { from: evA.from, to: evA.to, pieceUid: evA.pieceUid },
+                  { from: evB.from, to: evB.to, pieceUid: evB.pieceUid }
+                ],
+                seq: popSeqCounter++
+              }
+              pushLog(`${evA.reason}: ${evA.from} ⇄ ${evA.to}`, 'text-teal-300')
+            } catch (err) {
+              console.error('Playback swap error:', err)
+            }
+          }, cursorMs)
+          cursorMs += scaleStep(520, false)
+          evIdx++
+          continue
+        }
 
         if (needsJumpBeat(ev)) {
           // Beat 1: Triggerer Jumps
@@ -966,7 +1143,7 @@ export const usePlaybackStore = defineStore('playback', () => {
               console.error('Jump beat error:', ev.type, err)
             }
           }, cursorMs)
-          cursorMs += scaleStep(jumpLeadMs, stepUsesScoring)
+          cursorMs += scaleStep(jumpLeadMs, ev.type === 'PIECE_MUTATED' ? false : stepUsesScoring)
         }
 
         // Beat 2: Corresponding Change Occurs
@@ -987,7 +1164,10 @@ export const usePlaybackStore = defineStore('playback', () => {
           cursorMs += scaleStep(1000, stepUsesScoring)
         } else if (ev.type === 'SCORE_STEP') {
           cursorMs += scaleStep(ev.source === 'Gleichgewicht' ? 900 : scoreHoldMs, stepUsesScoring)
-        } else if (ev.type === 'GAUGE_MODIFIED' || ev.type === 'COINS_CHANGED' || ev.type === 'PIECE_MUTATED' || ev.type === 'PIECE_MOVED') {
+        } else if (ev.type === 'PIECE_MUTATED') {
+          const nextEv = events[evIdx + 1]
+          cursorMs += scaleStep(nextEv?.type === 'PIECE_MUTATED' ? 180 : 749, false)
+        } else if (ev.type === 'GAUGE_MODIFIED' || ev.type === 'COINS_CHANGED' || ev.type === 'PIECE_MOVED') {
           cursorMs += scaleStep(520, stepUsesScoring)
         } else if (ev.type === 'TRIGGER_BADGE') {
           cursorMs += scaleStep(460, stepUsesScoring)
@@ -996,7 +1176,7 @@ export const usePlaybackStore = defineStore('playback', () => {
         } else if (ev.type === 'BOARD_WIPED') {
           cursorMs += scaleStep(900, false)
         } else if (ev.type === 'ENEMY_DAMAGED') {
-          cursorMs += scaleStep(760, true)
+          cursorMs += scaleStep(960, false)
         } else if (ev.type === 'COMBAT_STARTED') {
           cursorMs += scaleStep(100, false)
         } else if (ev.type === 'PIECE_PLACED') {
@@ -1057,9 +1237,16 @@ export const usePlaybackStore = defineStore('playback', () => {
     wipeWaveSeq,
     placementPopCell,
     mutatedCellSeq,
+    boardPieceModifySeq,
     transformedTileSeq,
     movedCellSeq,
+    slideMovesSeq,
     mutatedHandPieceSeq,
+    handPieceOverrides,
+    heldSelectedHandUids,
+    handPieceModifyBatch,
+    shuffleOfFateSequence,
+    isShopAnimating,
     handDiscardSeq,
     nextQueuePreview,
     lastScoreReceipt,
@@ -1070,6 +1257,12 @@ export const usePlaybackStore = defineStore('playback', () => {
     clearCombatFeed,
     triggerTileTransform,
     triggerHandPieceTransform,
+    triggerHandPieceModify,
+    releaseHeldSelectedHandUid,
+    clearHandPieceOverride,
+    finishHandPieceModifyBatch,
+    triggerShuffleOfFate,
+    finishShuffleOfFate,
     triggerHandDiscard,
     pushLog,
     rollEnemyHpTo
