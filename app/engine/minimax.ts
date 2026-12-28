@@ -19,7 +19,7 @@ export interface ConveyorLink {
 }
 
 export interface MinimaxTileContext {
-  /** Active lightning_rod_tile cells (not used, player charge >= 1). */
+  /** Active counterplay cells (deprecated/empty after Charge archival). */
   lightningRodCells?: readonly CellIndex[]
   /** Active conveyor_tile links (in-bounds destination). */
   conveyorLinks?: readonly ConveyorLink[]
@@ -27,7 +27,7 @@ export interface MinimaxTileContext {
   spikeCells?: readonly CellIndex[]
   /** Standard player-gain tiles: mint_tile, fabricator_tile, tempo_tile. */
   playerGainCells?: readonly CellIndex[]
-  /** High-priority player-gain tiles: aegis_tile, battery_tile. */
+  /** High-priority player-gain tiles: aegis_tile. */
   highPriorityPlayerGainCells?: readonly CellIndex[]
 }
 

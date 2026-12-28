@@ -7,11 +7,9 @@ export type AchievementStatKey =
   | "forksTriggered"
   | "radiantBeaconTriggers"
   | "vanguardBeaconTriggers"
-  | "chargeGained"
   | "friendlyRollsFailed"
   | "piecesDiscarded"
-  | "radiantFocalTriggers"
-  | "chargeSpent";
+  | "radiantFocalTriggers";
 
 export interface AchievementDef {
   id: string;
@@ -37,11 +35,9 @@ export const ACHIEVEMENT_STAT_KEYS: readonly AchievementStatKey[] = [
   "forksTriggered",
   "radiantBeaconTriggers",
   "vanguardBeaconTriggers",
-  "chargeGained",
   "friendlyRollsFailed",
   "piecesDiscarded",
   "radiantFocalTriggers",
-  "chargeSpent",
 ] as const;
 
 export const MYTHIC_PRESTIGE_REQUIREMENT = 8;
@@ -146,15 +142,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     unlocksCharmId: "phoenix_ash",
   },
   {
-    id: "surge_protector",
-    name: "Surge Protector",
-    description:
-      "Block 4+ damage in a single combat using Aegis or Smoke & Mirrors.",
-    icon: "i-material-symbols-shield",
-    category: "unlock_charm",
-    unlocksCharmId: "grounding_rod",
-  },
-  {
     id: "heavy_pouch",
     name: "Heavy Pouch",
     description: "Have 20+ pieces in your Permanent Bag.",
@@ -251,14 +238,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     target: 100,
   },
   {
-    id: "power_saver",
-    name: "Power Saver",
-    description: "End a round with 6+ unspent Charge.",
-    icon: "i-material-symbols-battery-charging-full",
-    category: "unlock_charm",
-    unlocksCharmId: "arc_welder",
-  },
-  {
     id: "cash_flow",
     name: "Cash Flow",
     description: "Earn $30+ in a single round (combat + clear rewards).",
@@ -267,17 +246,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     unlocksCharmId: "brass_piggybank",
   },
   {
-    id: "full_charge",
-    name: "Full Charge",
-    description: "Reach Full Charge 3+ times in a single combat.",
-    icon: "i-material-symbols-bolt",
-    category: "unlock_charm",
-    unlocksCharmId: "static_ward",
-  },
-  {
     id: "live_wire",
     name: "Live Wire",
-    description: "Reach 150+ Player Speed while at Full Charge.",
+    description: "Reach 150+ Player Speed.",
     icon: "i-material-symbols-speed",
     category: "unlock_charm",
     unlocksCharmId: "tachometer_dial",
@@ -352,14 +323,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
 
   // --- Uncommon Charm Unlocks (10) ---
   {
-    id: "overloaded",
-    name: "Overloaded",
-    description: "Hold 8+ Charge at once.",
-    icon: "i-material-symbols-electric-bolt",
-    category: "unlock_charm",
-    unlocksCharmId: "overload_fuse",
-  },
-  {
     id: "four_leaf_clover",
     name: "Four-Leaf Clover",
     description: "Pass 15 friendly chance rolls in a single run.",
@@ -382,16 +345,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     icon: "i-material-symbols-refresh",
     category: "unlock_charm",
     unlocksCharmId: "tally_chalk",
-  },
-  {
-    id: "blown_fuse",
-    name: "Blown Fuse",
-    description: "Discard 15+ pieces via Discard All.",
-    icon: "i-material-symbols-offline-bolt",
-    category: "unlock_charm",
-    unlocksCharmId: "fuse_box",
-    statKey: "piecesDiscarded",
-    target: 15,
   },
   {
     id: "ace_up_your_sleeve",
@@ -418,14 +371,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     unlocksCharmId: "abyssal_kiln",
   },
   {
-    id: "dead_weight",
-    name: "Dead Weight",
-    description: "Score a line containing a disabled piece.",
-    icon: "i-material-symbols-block",
-    category: "unlock_charm",
-    unlocksCharmId: "hecklers_mask",
-  },
-  {
     id: "solar_flare",
     name: "Solar Flare",
     description: "Trigger a Lv 2+ Radiant Focal Tile.",
@@ -435,32 +380,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   },
 
   // --- Beacon Unlocks (11) ---
-  {
-    id: "seven_figures",
-    name: "Seven Figures",
-    description: "Deal 1,000,000+ damage in 1 scoring session.",
-    icon: "i-material-symbols-explosion",
-    category: "unlock_beacon",
-    unlocksBeaconId: "supernova_spire",
-  },
-  {
-    id: "high_voltage",
-    name: "High Voltage",
-    description: "Spend 10+ Charge.",
-    icon: "i-material-symbols-flash-on",
-    category: "unlock_beacon",
-    unlocksBeaconId: "monolith_spire",
-    statKey: "chargeSpent",
-    target: 10,
-  },
-  {
-    id: "mach_grid",
-    name: "Mach Grid",
-    description: "Reach 200+ effective Player Speed.",
-    icon: "i-material-symbols-rocket-launch",
-    category: "unlock_beacon",
-    unlocksBeaconId: "chrono_lighthouse",
-  },
   {
     id: "lucky_streak",
     name: "Lucky Streak",
@@ -496,22 +415,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     unlocksBeaconId: "toll_lantern",
   },
   {
-    id: "live_circuit",
-    name: "Live Circuit",
-    description: "Trigger 3+ Tiles from a single Copper conductivity chain.",
-    icon: "i-material-symbols-cable",
-    category: "unlock_beacon",
-    unlocksBeaconId: "siphon_flare",
-  },
-  {
-    id: "time_bender",
-    name: "Time Bender",
-    description: "Take 3+ consecutive player turns without the Enemy acting.",
-    icon: "i-material-symbols-replay",
-    category: "unlock_beacon",
-    unlocksBeaconId: "strobe_flare",
-  },
-  {
     id: "full_ensemble",
     name: "Full Ensemble",
     description:
@@ -519,14 +422,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     icon: "i-material-symbols-layers",
     category: "unlock_beacon",
     unlocksBeaconId: "ember_sconce",
-  },
-  {
-    id: "charged_beam",
-    name: "Charged Beam",
-    description: "Score a line while holding 6+ Charge.",
-    icon: "i-material-symbols-power",
-    category: "unlock_beacon",
-    unlocksBeaconId: "anvil_beacon",
   },
 
   // --- Prestige Achievements (24) ---
@@ -536,14 +431,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     description: "Have all 8 Beacons at max level simultaneously.",
     hiddenDescription: "Illuminate every line.",
     icon: "i-material-symbols-auto-awesome",
-    category: "prestige",
-  },
-  {
-    id: "feedback_loop",
-    name: "Catch-22",
-    description: "Attempt to trigger an Amplifying Tile with a Resonant piece.",
-    hiddenDescription: "Retrigger retrigger with retrigger.",
-    icon: "i-material-symbols-double-arrow",
     category: "prestige",
   },
   {

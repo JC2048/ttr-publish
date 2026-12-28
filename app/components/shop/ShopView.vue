@@ -302,16 +302,6 @@ const FORGE_TILE_COLORS: Readonly<
     badge: "border-teal-400/55 bg-teal-950/85 text-teal-200",
     btn: "border-teal-400/70 bg-teal-600/85 text-slate-950 hover:bg-teal-500",
   },
-  overload_vault: {
-    border: "border-lime-400/55 hover:border-lime-300/90",
-    activeBorder:
-      "border-lime-300 bg-lime-950/35 shadow-[0_0_14px_rgba(163,230,53,0.25)]",
-    text: "text-lime-300",
-    subText: "text-lime-200/80",
-    icon: "text-lime-300",
-    badge: "border-lime-400/50 bg-lime-950/85 text-lime-200",
-    btn: "border-lime-400/70 bg-lime-600/85 text-slate-950 hover:bg-lime-500",
-  },
   blood_temper: {
     border: "border-rose-500/60 hover:border-rose-400/90",
     activeBorder:
@@ -368,8 +358,6 @@ function getForgeSimpleDesc(slot: ForgeSlotState): string {
       return "Copy selected piece";
     case "purifier":
       return "Strip charm/beacon negative tag";
-    case "overload_vault":
-      return "+1 Base Charge Cap";
     case "blood_temper": {
       const curMaxHp = runStore.run?.playerMaxHp ?? 0;
       const nextMaxHp = Math.ceil(curMaxHp / 2);

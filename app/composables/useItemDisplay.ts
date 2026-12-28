@@ -8,7 +8,6 @@ export const BEACON_TYPE_LABEL: Record<string, string> = {
   vanguard: 'Vanguard',
   kinetic: 'Kinetic',
   fortune: 'Fortune',
-  voltaic: 'Voltaic',
   typeless: 'Typeless'
 }
 

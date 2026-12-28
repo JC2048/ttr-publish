@@ -158,7 +158,6 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
     friendlyRollsPassedThisRun: 0,
     forgeSpeedBonus: 0,
     forgeSpeedPurchases: 0,
-    forgeChargeCapBonus: 0,
     bloodTemperStacks: 0,
     combat: null,
     shop: null,
@@ -278,7 +277,7 @@ export function completeRoundClear(run: RunState): { ok: boolean; error?: string
           Math.floor(Math.max(0, run.coins) / interestStep)
         )
     summary.interestReward = postUpkeepInterest
-    summary.totalReward = summary.baseReward + summary.interestReward + (summary.sessionBonusReward ?? 0) + summary.bonusReward + (summary.noDamageBonus ?? 0) + (summary.staticCoinReward ?? 0)
+    summary.totalReward = summary.baseReward + summary.interestReward + (summary.sessionBonusReward ?? 0) + summary.bonusReward + (summary.noDamageBonus ?? 0) + (summary.gildedChiselReward ?? 0)
     run.coins += summary.totalReward
     run.mostCoinsHeld = Math.max(run.mostCoinsHeld, run.coins)
   }

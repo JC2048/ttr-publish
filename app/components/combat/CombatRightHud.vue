@@ -5,7 +5,6 @@ import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getEffectiveSpeeds, predictNextActors } from '~/engine/actionGauge'
 import { formatHp } from '~/engine/config'
-import { getBaseChargeCap, getMaxChargeCap, hasChargeRelatedGear } from '~/engine/effects'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
 
@@ -37,12 +36,6 @@ const enemyGauge = computed(() => Math.round(playbackStore.displayEnemyGauge ?? 
 const speeds = computed(() =>
   combat.value ? getEffectiveSpeeds(combat.value, runStore.effectiveConfig.globalEnemySlowCap) : { playerSpeed: 100, enemySpeed: 50, enemySlowPct: 0 }
 )
-const showChargeGauge = computed(() => hasChargeRelatedGear(runStore.run))
-const chargeValue = computed(() => combat.value?.charge ?? 0)
-const chargeBaseCap = computed(() => combat.value ? getBaseChargeCap(combat.value, runStore.effectiveConfig) : runStore.effectiveConfig.baseChargeCap)
-const chargeMaxCap = computed(() => combat.value ? getMaxChargeCap(combat.value, runStore.effectiveConfig) : chargeBaseCap.value)
-const chargePercent = computed(() => Math.max(0, Math.min(100, (chargeValue.value / Math.max(1, chargeBaseCap.value)) * 100)))
-const isOvercharged = computed(() => chargeValue.value > chargeBaseCap.value)
 const next5 = computed(() =>
   combat.value ? predictNextActors(combat.value, 5) : (['player', 'player', 'enemy', 'player', 'player'] as const)
 )
@@ -146,14 +139,6 @@ const enemyStatuses = computed<StatusBadge[]>(() => {
   }
   return list
 })
-
-function inspectCharge() {
-  hoverInspector.inspectInfo(
-    isOvercharged.value ? 'Charge (Overcharged)' : 'Charge',
-    `Current global Charge: {charge:${chargeValue.value} / ${chargeBaseCap.value}}${chargeMaxCap.value > chargeBaseCap.value ? ` (overcharge max ${chargeMaxCap.value})` : ''}. Holds at cap and resets to {count:0} each combat.`,
-    'Global Resource'
-  )
-}
 
 function inspectWipe() {
   const w = runStore.wipePreview
@@ -284,47 +269,15 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Charge Gauge (conditional) + Board Wipe Badge on the same row -->
-    <div v-if="showChargeGauge || runStore.wipePreview" class="flex items-stretch gap-2">
+    <!-- Board Wipe Badge -->
+    <div v-if="runStore.wipePreview" class="flex items-stretch gap-2">
       <div
-        v-if="showChargeGauge"
-        class="flex-1 rounded-xl border px-3 py-1.5 cursor-help transition-colors"
-        :class="isOvercharged
-          ? 'border-fuchsia-400 bg-np-tetsukon/90 shadow-[0_0_12px_rgba(232,121,249,0.35)]'
-          : 'border-np-fuji/70 bg-np-tetsukon/60'"
-        @pointerenter="inspectCharge"
-        @pointerleave="hoverInspector.clearInspected()"
-      >
-        <div class="flex items-center justify-between mb-1">
-          <div class="flex items-center gap-1">
-            <UIcon name="i-material-symbols-bolt" class="text-xs text-np-fuji" />
-            <span class="text-[10px] font-bold uppercase text-np-fuji">
-              {{ isOvercharged ? 'Overcharge' : 'Charge' }}
-            </span>
-          </div>
-          <span class="text-xs font-black tabular-nums" :class="isOvercharged ? 'text-fuchsia-300' : 'text-purple-200'">
-            {{ chargeValue }} / {{ chargeBaseCap }}
-          </span>
-        </div>
-        <div class="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden border border-slate-700/70">
-          <div
-            class="h-full rounded-full transition-all duration-300"
-            :class="isOvercharged ? 'bg-gradient-to-r from-np-fuji to-fuchsia-400' : 'bg-np-fuji'"
-            :style="{ width: `${chargePercent}%` }"
-          />
-        </div>
-      </div>
-
-      <!-- Compact Wipe Badge (same row as Charge Gauge) -->
-      <div
-        v-if="runStore.wipePreview"
-        class="shrink-0 rounded-xl border border-orange-500/50 bg-orange-950/30 flex items-center justify-center gap-1 cursor-help hover:border-orange-400 transition-colors"
-        :class="showChargeGauge ? 'w-12 flex-col' : 'flex-1 py-1.5 px-3'"
+        class="flex-1 rounded-xl border border-orange-500/50 bg-orange-950/30 flex items-center justify-center gap-1 py-1.5 px-3 cursor-help hover:border-orange-400 transition-colors"
         @pointerenter="inspectWipe"
         @pointerleave="hoverInspector.clearInspected()"
       >
         <UIcon name="i-material-symbols-warning" class="text-xs text-orange-400" />
-        <span v-if="!showChargeGauge" class="text-[10px] font-bold uppercase text-orange-300/80">Wipe</span>
+        <span class="text-[10px] font-bold uppercase text-orange-300/80">Wipe</span>
         <span class="text-sm font-black text-orange-300 leading-none tabular-nums">
           {{ runStore.wipePreview.nextWipeNumber }}
         </span>

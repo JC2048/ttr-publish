@@ -45,7 +45,15 @@ const fallbackVisual: VisualToken = {
 
 function getCharmMeta(item: OwnedItemState) {
   const def = getCharmDef(item.defId)
-  const baseDesc = def?.description ?? ''
+  let baseDesc = def?.description ?? ''
+  if (item.defId === 'trident_crest') {
+    const lineId = typeof item.runtime.targetLineId === 'string'
+      ? item.runtime.targetLineId
+      : runStore.run?.combat?.tridentCrestLineId
+    if (lineId) {
+      baseDesc = baseDesc.replace('the target line', `line {count:${lineId}}`)
+    }
+  }
   const liveSuffix = getCharmDynamicValueSuffix(
     item,
     runStore.run,

@@ -162,13 +162,6 @@ export interface TileDef {
   onScorePiece?: (ctx: ScorePieceCtx, item: OwnedItemState) => void;
   onEnemyPlaced?: (ctx: EnemyPlacedCtx, item: OwnedItemState) => void;
   onLineCleared?: (ctx: LineClearedCtx, item: OwnedItemState) => void;
-  onFullChargeReached?: (ctx: {
-    state: CombatState;
-    config: GameConfig;
-    events: GameEvent[];
-    item: OwnedItemState;
-    cell: CellIndex;
-  }) => void;
   getLiveBadge?: (item: OwnedItemState) => string | undefined;
   isDormant?: (item: OwnedItemState, state: CombatState) => boolean;
 }
@@ -184,7 +177,6 @@ export interface BeaconDef {
   copyable: boolean;
   isMechanic?: boolean;
   grantsGuidingStar?: boolean;
-  usesCharge?: boolean;
   visual: VisualToken;
   initRuntime?: () => JsonRecord;
   getExternalRetriggerCount?: (
@@ -272,16 +264,12 @@ export interface CharmDef {
   forkBonusAdd?: number;
   damageCap?: number;
   interestStepOverride?: number;
-  disablesMinorBoss?: boolean;
   negatesBossSealCrackLock?: boolean;
   amberEngravingRetriggers?: number;
   firstEngravingRetrigger?: boolean;
   jadeGrowthMult?: number;
   clearJadeRoundMult?: number;
-  chargeCapBonus?: number;
-  allowsOverchargeMult?: number;
   signalRegistryBoost?: boolean;
-  usesCharge?: boolean;
   visual: VisualToken;
   initRuntime?: () => JsonRecord;
   getSellValue?: (item: OwnedItemState, config: GameConfig) => number;
@@ -331,19 +319,6 @@ export interface CharmDef {
     focal: FocalTileInfo,
     charmItem: OwnedItemState,
   ) => void;
-  onChargeSpent?: (
-    ctx: HookBaseCtx,
-    amount: number,
-    duringScoring: boolean,
-    charmItem: OwnedItemState,
-  ) => void;
-  onFullChargeReached?: (ctx: {
-    state: CombatState;
-    config: GameConfig;
-    events: GameEvent[];
-    item: OwnedItemState;
-    run?: RunState;
-  }) => void;
   onDiscardAll?: (
     ctx: HookBaseCtx & { discardedPieces: PieceInstance[] },
     item: OwnedItemState,
@@ -442,7 +417,6 @@ export interface BossRuleDef {
   enemySpeedPctBonus?: number;
   enemyStartGauge?: number;
   disablesTilesUntilWipe?: boolean;
-  halvesMaxChargeAndShocksOnFull?: boolean;
   overkillCapThresholdMult?: number;
   overkillCapDamagePct?: number;
   overkillCapPlayerDmg?: number;

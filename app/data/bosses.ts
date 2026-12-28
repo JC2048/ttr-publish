@@ -286,20 +286,6 @@ export const BOSS_RULES = [
       iconColorClass: "text-np-shironezumi",
     },
   }),
-  defineBossRule({
-    id: "static",
-    name: "The Static",
-    bossClass: "minor",
-    description:
-      "Max Charge cap is halved. On reaching Full Charge, reset Charge to {charge:0} and take {dmg:1 HP} damage.",
-    halvesMaxChargeAndShocksOnFull: true,
-    visual: {
-      icon: "i-material-symbols-bolt",
-      bgClass: "bg-np-kuwazome/85",
-      borderClass: "border-np-fuji",
-      iconColorClass: "text-np-fuji",
-    },
-  }),
 
   // =========================================================================
   // MAJOR BOSSES (7 — Multiples of 12: R12, R24, R36, ...)

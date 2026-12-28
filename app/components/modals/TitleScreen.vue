@@ -134,7 +134,7 @@ const SET_DESC_TERM_SPECS: ReadonlyArray<{
   resolve: () => HoverCardInfo | null;
 }> = [
   {
-    pattern: "Volatile Foundry",
+    pattern: "Alchemical Vat",
     colorClass: "text-np-usugaki",
     resolve: () => {
       const def = getCharmDef("volatile_foundry");
@@ -246,7 +246,7 @@ const SET_DESC_TERM_SPECS: ReadonlyArray<{
       title: "Volatile",
       category: "Keyword",
       description:
-        "Single-use piece from the Volatile Tray. Destroyed when cleared or Wiped.",
+        "Single-use piece from the Volatile Tray. Permanently destroyed when cleared or Wiped.",
     }),
   },
 ];
@@ -282,7 +282,7 @@ const DIFFICULTY_TERM_SPECS: ReadonlyArray<{
       title: "Volatile Tray",
       category: "Keyword",
       description:
-        "Holds single-use Volatile pieces. Destroyed when cleared or Wiped.",
+        "Holds single-use Volatile pieces. Permanently destroyed when cleared or Wiped.",
     }),
   },
   {
@@ -640,14 +640,19 @@ onBeforeUnmount(() => {
       @click="profileSwitcherOpen = true"
     >
       <UIcon name="i-material-symbols-person" class="text-base text-sky-300" />
-      <span class="max-w-[140px] truncate">{{ metaStore.activeProfile.name }}</span>
+      <span class="max-w-[140px] truncate">{{
+        metaStore.activeProfile.name
+      }}</span>
       <span
         v-if="metaStore.devModeEnabled"
         class="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-950"
       >
         DEV
       </span>
-      <UIcon name="i-material-symbols-swap-horiz" class="text-sm text-slate-400" />
+      <UIcon
+        name="i-material-symbols-swap-horiz"
+        class="text-sm text-slate-400"
+      />
     </button>
 
     <Transition :name="transitionName" mode="out-in">

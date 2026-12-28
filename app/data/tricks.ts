@@ -6,11 +6,9 @@ import {
   applyEngravingToPiece,
   applyMaterialToPiece,
   createVolatilePiece,
-  gainCharge,
   getEffectivePermanentBagSize,
   getVolatileTrayCap,
   notifyEnemyRemovedUnscored,
-  spendCharge,
 } from "../engine/effects";
 import { defineTrick } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
@@ -185,16 +183,6 @@ const ENGRAVING_IMBUE_SPECS: readonly {
     },
   },
   {
-    id: "empowering",
-    name: "Empowering",
-    visual: {
-      icon: "i-material-symbols-bolt",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-fuji",
-    },
-  },
-  {
     id: "crowning",
     name: "Crowning",
     visual: {
@@ -259,58 +247,6 @@ const UTILITY_TRICKS = [
         reason: "trick",
       });
       notifyEnemyRemovedUnscored(ctx.run, ctx.state, ctx.config, ctx.events);
-      return { ok: true };
-    },
-  }),
-  defineTrick({
-    id: "clean_slate",
-    name: "Clean Slate",
-    category: "Trick · Utility",
-    description:
-      "Remove the installed Tile from {count:1} chosen board cell. Usable in Shop and Combat.",
-    rarity: "common",
-    cost: 2,
-    trickGroup: "utility",
-    targetMode: "TILE_CELL",
-    usableInShop: true,
-    visual: {
-      icon: "i-material-symbols-cleaning-services",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-rokusyoh",
-      iconColorClass: "text-np-rokusyoh",
-    },
-    canUse(run, target) {
-      const tiles = run.combat ? run.combat.tiles : run.tiles;
-      if (target && typeof target.cell === "number") {
-        return tiles[target.cell]
-          ? { ok: true }
-          : { ok: false, reason: "Pick a cell with a Tile" };
-      }
-      return tiles.some((t) => t !== null)
-        ? { ok: true }
-        : { ok: false, reason: "No installed Tiles to remove" };
-    },
-    execute(ctx, target) {
-      if (target?.cell === undefined)
-        return { ok: false, error: "Select a cell with a Tile" };
-      if (!ctx.state.tiles[target.cell])
-        return { ok: false, error: "No Tile on that cell" };
-      ctx.state.tiles[target.cell] = null;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Clean Slate",
-        label: "Tile Removed",
-        cell: target.cell,
-        tone: "count",
-      });
-      return { ok: true };
-    },
-    executeInShop(run, target) {
-      if (target?.cell === undefined)
-        return { ok: false, error: "Select a cell with a Tile" };
-      if (!run.tiles[target.cell])
-        return { ok: false, error: "No Tile on that cell" };
-      run.tiles[target.cell] = null;
       return { ok: true };
     },
   }),
@@ -458,7 +394,7 @@ const UTILITY_TRICKS = [
     name: "Smoke & Mirrors",
     category: "Trick · Survival",
     description:
-      "Negate all HP damage you would take from the next Board Wipe.",
+      "Negate the next HP damage you will take.",
     rarity: "common",
     cost: 2,
     trickGroup: "utility",
@@ -807,55 +743,6 @@ const UTILITY_TRICKS = [
         "Paper Talisman",
       );
       if (gained <= 0) return { ok: false, error: "Already at max Aegis" };
-      return { ok: true };
-    },
-  }),
-  defineTrick({
-    id: "overclock",
-    name: "Overclock",
-    category: "Trick · Charge",
-    description:
-      "Spend all current Charge (up to cap) to advance action {count:25%} per Charge spent, then gain {charge:+2 Charge}.",
-    rarity: "rare",
-    cost: 5,
-    trickGroup: "utility",
-    targetMode: "NONE",
-    usableInShop: false,
-    visual: {
-      icon: "i-material-symbols-electric-bolt",
-      bgClass: "bg-np-tetsukon",
-      borderClass: "border-np-fuji",
-      iconColorClass: "text-np-yamabuki",
-    },
-    canUse(run) {
-      return run.combat ? { ok: true } : { ok: false, reason: "Combat only" };
-    },
-    execute(ctx) {
-      const spent = spendCharge(
-        ctx.run,
-        ctx.state,
-        ctx.config,
-        ctx.state.charge,
-        ctx.events,
-        "Overclock",
-        {
-          duringScoring: false,
-          spendAllUpToCap: true,
-        },
-      );
-      if (spent > 0) {
-        advancePlayerGauge(
-          ctx.state,
-          spent * 25,
-          ctx.config,
-          ctx.events,
-          "Overclock",
-          { run: ctx.run },
-        );
-      }
-      gainCharge(ctx.state, ctx.config, 2, ctx.events, "Overclock", {
-        run: ctx.run,
-      });
       return { ok: true };
     },
   }),

@@ -5,8 +5,7 @@ import { getEffectiveConfig } from './config'
 import {
   countPermanentBagPieces,
   getUniqueEngravingsInPermanentBag,
-  isBeaconMaxed,
-  isFullCharge
+  isBeaconMaxed
 } from './effects'
 import { getBeaconDef } from './factories'
 import { isMajorBossRound } from './stateMachine'
@@ -127,13 +126,6 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
           meta.incrementAchievementStat('piecesDiscarded', ev.discardedUids.length)
         }
         break
-      case 'CHARGE_CHANGED':
-        if (ev.delta > 0) {
-          meta.incrementAchievementStat('chargeGained', ev.delta)
-        } else if (ev.delta < 0) {
-          meta.incrementAchievementStat('chargeSpent', -ev.delta)
-        }
-        break
       case 'FOCAL_TRIGGERED': {
         const focalList = run.focalTypesTriggeredThisRun ?? (run.focalTypesTriggeredThisRun = [])
         if (!focalList.includes(ev.category)) focalList.push(ev.category)
@@ -209,13 +201,10 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
       if (checkSpectrum(snap)) meta.unlockAchievement('spectrum')
       if (checkMatchedSet(snap)) meta.unlockAchievement('matched_set')
       if (snap.allHaveMaterial && snap.allHaveEngraving) meta.unlockAchievement('full_ensemble')
-      if (snap.chargeAtStart >= 6 || snap.chargeAtEnd >= 6) meta.unlockAchievement('charged_beam')
       if (snap.upgradedInHandCount >= 3) meta.unlockAchievement('ace_up_your_sleeve')
       if (snap.engravingTriggersCount >= 4) meta.unlockAchievement('double_imprint')
       if (snap.goldOnMintWithFortuneFocal) meta.unlockAchievement('gold_standard')
-      if (snap.allResonantOnAmplifying) meta.unlockAchievement('feedback_loop')
       if (snap.allThreeTilesWatchedByVanguard) meta.unlockAchievement('foundation')
-      if (snap.hasDisabledPiece) meta.unlockAchievement('dead_weight')
     }
     combat.lineSnapshotsThisAction = []
 
@@ -228,13 +217,9 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
     if ((combat.obsidianSurvivesThisCombat ?? 0) >= 5) meta.unlockAchievement('obsidian_wall')
     if (combat.fossilizedNineAmberTriggered) meta.unlockAchievement('fossilized')
     if (combat.conveyorToConveyorTriggered) meta.unlockAchievement('assembly_line')
-    if ((combat.damageBlockedThisCombat ?? 0) >= 4) meta.unlockAchievement('surge_protector')
     if ((combat.goldCoinsEarnedThisCombat ?? 0) >= 10) meta.unlockAchievement('midas_touch')
-    if ((combat.fullChargeReachedThisCombat ?? 0) >= 3) meta.unlockAchievement('full_charge')
-    if ((combat.maxChargeHeldThisCombat ?? 0) >= 8 || combat.charge >= 8) meta.unlockAchievement('overloaded')
     if ((combat.friendlyRollsPassedThisCombat ?? 0) >= 5) meta.unlockAchievement('lucky_streak')
     if ((combat.discardsUsedThisRound ?? 0) >= 3) meta.unlockAchievement('fresh_draw')
-    if (combat.consecutivePlayerActions >= 3) meta.unlockAchievement('time_bender')
     if ((combat.volatilesPlayedThisTurn ?? 0) >= 3) meta.unlockAchievement('chain_ignition')
     if ((combat.tricksPlayedThisTurn ?? 0) >= 5) meta.unlockAchievement('trickster')
     if (combat.focalTriggersThisRound >= 3) meta.unlockAchievement('focal_convergence')
@@ -242,20 +227,15 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
     if ((combat.coinsEarnedThisRound ?? 0) >= 30) meta.unlockAchievement('cash_flow')
 
     const { playerSpeed } = getEffectiveSpeeds(combat, config.globalEnemySlowCap)
-    if (playerSpeed >= 150 && isFullCharge(combat, config)) {
+    if (playerSpeed >= 150) {
       combat.liveWireTriggered = true
     }
-    if (playerSpeed >= 200) {
-      combat.machGridTriggered = true
-    }
     if (combat.liveWireTriggered) meta.unlockAchievement('live_wire')
-    if (combat.machGridTriggered) meta.unlockAchievement('mach_grid')
 
     if (combat.paperLanternBurnedOut) meta.unlockAchievement('going_out_in_style')
 
     if (run.phase === 'ROUND_CLEAR') {
       const isBoss = Boolean(run.lastRoundClear?.isBossRound)
-      if (combat.charge >= 6) meta.unlockAchievement('power_saver')
       if (wonByBoardWipe) meta.unlockAchievement('scorched_earth')
       if (combat.defeatedDuringAiTurn) meta.unlockAchievement('self_destruct')
       if (isBoss) {

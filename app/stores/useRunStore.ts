@@ -242,12 +242,10 @@ export const useRunStore = defineStore('run', () => {
     if (typeof loaded.friendlyRollsPassedThisRun !== 'number') loaded.friendlyRollsPassedThisRun = 0
     if (typeof loaded.forgeSpeedBonus !== 'number') loaded.forgeSpeedBonus = 0
     if (typeof loaded.forgeSpeedPurchases !== 'number') loaded.forgeSpeedPurchases = 0
-    if (typeof loaded.forgeChargeCapBonus !== 'number') loaded.forgeChargeCapBonus = 0
     if (typeof loaded.bloodTemperStacks !== 'number') loaded.bloodTemperStacks = 0
     if (loaded.combat) {
       if (typeof loaded.combat.enemyStaggerRemaining !== 'number') loaded.combat.enemyStaggerRemaining = 0
       if (typeof loaded.combat.tookHpDamageThisCombat !== 'boolean') loaded.combat.tookHpDamageThisCombat = false
-      if (typeof loaded.combat.forgeChargeCapBonus !== 'number') loaded.combat.forgeChargeCapBonus = loaded.forgeChargeCapBonus ?? 0
       if (!loaded.combat.setId) loaded.combat.setId = loaded.setId
       const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
       while (loaded.combat.hand.length < cfg.handSize) loaded.combat.hand.push(null)
@@ -262,7 +260,6 @@ export const useRunStore = defineStore('run', () => {
       if (typeof loaded.combat.obsidianSurvivesThisCombat !== 'number') loaded.combat.obsidianSurvivesThisCombat = 0
       if (typeof loaded.combat.damageBlockedThisCombat !== 'number') loaded.combat.damageBlockedThisCombat = 0
       if (typeof loaded.combat.goldCoinsEarnedThisCombat !== 'number') loaded.combat.goldCoinsEarnedThisCombat = 0
-      if (typeof loaded.combat.fullChargeReachedThisCombat !== 'number') loaded.combat.fullChargeReachedThisCombat = 0
       if (typeof loaded.combat.friendlyRollsPassedThisCombat !== 'number') loaded.combat.friendlyRollsPassedThisCombat = 0
       if (typeof loaded.combat.friendlyRollsFailedThisCombat !== 'number') loaded.combat.friendlyRollsFailedThisCombat = 0
       if (typeof loaded.combat.friendlyRollsPassedAccounted !== 'number') loaded.combat.friendlyRollsPassedAccounted = 0
@@ -279,7 +276,6 @@ export const useRunStore = defineStore('run', () => {
       if (typeof loaded.combat.fossilizedNineAmberTriggered !== 'boolean') loaded.combat.fossilizedNineAmberTriggered = false
       if (typeof loaded.combat.liveWireTriggered !== 'boolean') loaded.combat.liveWireTriggered = false
       if (typeof loaded.combat.machGridTriggered !== 'boolean') loaded.combat.machGridTriggered = false
-      if (typeof loaded.combat.maxChargeHeldThisCombat !== 'number') loaded.combat.maxChargeHeldThisCombat = loaded.combat.charge ?? 0
       if (typeof loaded.combat.maxRadiantLv3TriggersInSession !== 'number') loaded.combat.maxRadiantLv3TriggersInSession = 0
       if (typeof loaded.combat.defeatedDuringAiTurn !== 'boolean') loaded.combat.defeatedDuringAiTurn = false
       if (typeof loaded.combat.misdirectionStacks !== 'number') {
@@ -1354,16 +1350,6 @@ export const useRunStore = defineStore('run', () => {
     return { ok: true, message: `Aegis set to ${val}` }
   }
 
-  function devSetCharge(charge: number): DevActionResult {
-    const check = requireDevRun()
-    if (!check.ok) return check
-    const combat = check.run.combat
-    if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
-    const val = Math.max(0, Math.round(charge))
-    combat.charge = val
-    return { ok: true, message: `Charge set to ${val}` }
-  }
-
   function devSkipToRoundClear(): DevActionResult {
     const check = requireDevRun()
     if (!check.ok) return check
@@ -1897,12 +1883,6 @@ export const useRunStore = defineStore('run', () => {
       const key = `tempo_${item.uid}_t${combat.turn}`
       if (dormant) combat.capUsage[key] = 1
       else delete combat.capUsage[key]
-    } else if (item.defId === 'capacitor_tile') {
-      const key = `cap_tile_${item.uid}_s${combat.scoringSessions}`
-      if (dormant) combat.capUsage[key] = 1
-      else delete combat.capUsage[key]
-    } else if (item.defId === 'lightning_rod_tile') {
-      item.runtime.used = dormant
     }
   }
 
@@ -1933,7 +1913,6 @@ export const useRunStore = defineStore('run', () => {
       applyTileCapDormant(combat, combatItem, cfg.capDormant)
     } else if (!combat && cfg.capDormant !== undefined) {
       if (def.id === 'mint_tile') combatItem.runtime.usedThisRound = cfg.capDormant
-      if (def.id === 'lightning_rod_tile') combatItem.runtime.used = cfg.capDormant
     }
 
     check.run.tiles[cell] = {
@@ -2069,7 +2048,6 @@ export const useRunStore = defineStore('run', () => {
     devSetPlayerHp,
     devSetAegis,
     devGrantAegis,
-    devSetCharge,
     devSetPlayerStatus,
     devSetEnemyDebuff,
     devSetBossRule,

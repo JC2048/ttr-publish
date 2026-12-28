@@ -95,7 +95,6 @@ export interface GameConfig {
   enemyBaseSpeed: number;
   actionGaugeGoal: number;
   maxGaugeAdvancePerScore: number;
-  baseChargeCap: number;
   globalEnemySlowCap: number;
   actionAdvanceSurgeMult: number;
   maxActionAdvanceBank: number;
@@ -228,7 +227,6 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   enemyBaseSpeed: 50,
   actionGaugeGoal: 100,
   maxGaugeAdvancePerScore: 300,
-  baseChargeCap: 4,
   globalEnemySlowCap: 0.8,
   actionAdvanceSurgeMult: 2,
   maxActionAdvanceBank: 100,

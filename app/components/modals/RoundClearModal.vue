@@ -50,9 +50,9 @@ const summary = computed(() => runStore.run?.lastRoundClear ?? null)
           <span class="text-slate-400">Boss Bonus</span>
           <span class="font-bold text-amber-400">+${{ summary.bonusReward }}</span>
         </div>
-        <div v-if="(summary.staticCoinReward ?? 0) > 0" class="flex justify-between">
-          <span class="text-slate-400">Static Coin</span>
-          <span class="font-bold text-amber-400">+${{ summary.staticCoinReward }}</span>
+        <div v-if="(summary.gildedChiselReward ?? 0) > 0" class="flex justify-between">
+          <span class="text-slate-400">Gilded Chisel</span>
+          <span class="font-bold text-amber-400">+${{ summary.gildedChiselReward }}</span>
         </div>
         <div class="border-t border-slate-800 pt-2 flex justify-between text-base">
           <span class="font-bold text-slate-100">Total Earned</span>

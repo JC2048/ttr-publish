@@ -73,10 +73,10 @@ const searchInputRef = ref<HTMLInputElement | null>(null)
 const SEARCHABLE_KEYWORDS: readonly string[] = [
   'piece', 'material', 'engraving', 'volatile', 'tile', 'beacon', 'charm', 'trick', 'boss',
   'common', 'uncommon', 'rare', 'cursed',
-  'radiant', 'vanguard', 'kinetic', 'fortune', 'voltaic', 'typeless',
+  'radiant', 'vanguard', 'kinetic', 'fortune', 'typeless',
   'line', 'fork', 'place', 'enhancement', 'currency', 'tempo', 'combat', 'passive',
-  'base', 'mult', 'retrigger', 'action', 'survival', 'charge', 'utility',
-  'aegis', 'focal', 'wipe', 'fatigue', 'overcharge', 'fragile', 'anchoring', 'everlasting', 'rental',
+  'base', 'mult', 'retrigger', 'action', 'survival', 'utility',
+  'aegis', 'focal', 'wipe', 'fatigue', 'fragile', 'anchoring', 'everlasting', 'rental',
   'guiding star', 'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
 ]
 
@@ -596,7 +596,6 @@ const BEACON_CATEGORY_CHIP: Record<string, string> = {
   vanguard: 'border-np-sora/70 bg-np-noshime/70 text-np-sora',
   kinetic: 'border-np-rokusyoh/70 bg-np-onando/70 text-np-rokusyoh',
   fortune: 'border-np-yamabuki/70 bg-np-kyara/70 text-np-yamabuki',
-  voltaic: 'border-np-fuji/70 bg-np-tetsukon/70 text-np-fuji',
   typeless: 'border-np-shironezumi/70 bg-np-sumi/80 text-np-shironezumi'
 }
 
@@ -604,7 +603,6 @@ const TONE_CHIP: Record<string, string> = {
   base: 'border-sky-400/70 bg-sky-500/15 text-sky-400',
   mult: 'border-rose-400/70 bg-rose-500/15 text-rose-400',
   currency: 'border-amber-400/70 bg-amber-500/15 text-amber-400',
-  charge: 'border-purple-400/70 bg-purple-500/15 text-purple-400',
   action: 'border-np-mizu/70 bg-np-mizu/15 text-np-mizu',
   survival: 'border-np-byakuroku/70 bg-np-byakuroku/15 text-np-byakuroku',
   retrigger: 'border-np-usugaki/70 bg-np-usugaki/15 text-np-usugaki'
@@ -617,7 +615,6 @@ const KEYWORD_CHIP: Record<string, string> = {
   focal: 'border-np-yamabuki/70 bg-np-kyara/50 text-np-yamabuki',
   wipe: 'border-orange-400/70 bg-orange-950/60 text-orange-300',
   fatigue: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
-  overcharge: 'border-fuchsia-400/70 bg-np-tetsukon/70 text-fuchsia-300',
   fragile: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
   anchoring: 'border-slate-400/70 bg-slate-800/80 text-slate-200',
   everlasting: 'border-cyan-400/70 bg-cyan-950/60 text-cyan-300',

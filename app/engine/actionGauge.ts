@@ -22,7 +22,7 @@ export interface GaugeStepResult {
   nextEnemyStaggerRemaining: number
 }
 
-export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { playerSpeed: number; enemySpeed: number; enemySlowPct: number } {
+export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { playerSpeed: number; enemySpeed: number; enemySlowPct: number; brokenHourglassSpeedReduced: number } {
   let playerSpeed = state.playerBaseSpeed + (state.playerBonusSpeedThisRound ?? 0)
   let enemySpeed = state.enemyBaseSpeed
   const isJammer = getEffectiveBossRuleId(state) === 'jammer'
@@ -77,10 +77,37 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
     enemySpeed = Math.round(enemySpeed * (1 + 0.15 * state.chronophageStacks))
   }
 
+  // Sandglass Pendant: multiplicative 0.9x Enemy Speed per active copy (respects Jammer immunity).
+  if (!isJammer) {
+    let sandglassCount = 0
+    for (let i = 0; i < state.charms.length; i++) {
+      const charm = state.charms[i]!
+      if (!isCharmActive(state, charm.uid)) continue
+      if (charm.defId === 'sandglass_pendant') sandglassCount += 1
+      const copied = snapshots.charmCopies.get(i)
+      if (copied?.defId === 'sandglass_pendant') sandglassCount += 1
+    }
+    if (sandglassCount > 0) {
+      enemySpeed = Math.max(1, Math.round(enemySpeed * Math.pow(0.9, sandglassCount)))
+    }
+  }
+
+  // Broken Hourglass: subtract 10% of final Player Speed per active owned copy (Blueprint Prism does not double-penalize).
+  const hourglassCount = state.charms.filter(
+    c => c.defId === 'broken_hourglass' && isCharmActive(state, c.uid)
+  ).length
+  let brokenHourglassSpeedReduced = 0
+  if (hourglassCount > 0) {
+    const perCopyReduction = Math.round(Math.max(10, playerSpeed) * 0.1)
+    brokenHourglassSpeedReduced = perCopyReduction * hourglassCount
+    playerSpeed = Math.max(10, playerSpeed - brokenHourglassSpeedReduced)
+  }
+
   return {
     playerSpeed: Math.max(10, playerSpeed),
     enemySpeed: Math.max(1, enemySpeed),
-    enemySlowPct
+    enemySlowPct,
+    brokenHourglassSpeedReduced
   }
 }
 

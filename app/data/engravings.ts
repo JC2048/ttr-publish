@@ -1,5 +1,5 @@
 import { advancePlayerGauge } from '../engine/actionGauge'
-import { addCoins, gainCharge, getSeasonedBaseValue, isCharmActive } from '../engine/effects'
+import { addCoins, getSeasonedBaseValue, isCharmActive } from '../engine/effects'
 import { definePieceUpgrade } from '../engine/factories'
 import { rollChance } from '../engine/rng'
 
@@ -38,7 +38,7 @@ export const ENGRAVINGS = [
         const compassCount = ctx.state.charms.filter(
           c => c.defId === 'drafting_compass' && isCharmActive(ctx.state, c.uid)
         ).length
-        const gain = 2 * (1 + compassCount)
+        const gain = 2 + 4 * compassCount
         ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + gain
         ctx.events.push({
           type: 'TRIGGER_BADGE',
@@ -200,22 +200,6 @@ export const ENGRAVINGS = [
       bgClass: 'bg-np-sumi',
       borderClass: 'border-np-ainezumi',
       iconColorClass: 'text-np-sora'
-    }
-  }),
-  definePieceUpgrade({
-    id: 'empowering',
-    slot: 'engraving',
-    name: 'Empowering',
-    category: 'Engraving · Charge',
-    description: 'On score (before Beacons): {charge:+1 Charge}.',
-    visual: {
-      icon: 'i-material-symbols-bolt',
-      bgClass: 'bg-np-sumi',
-      borderClass: 'border-np-ainezumi',
-      iconColorClass: 'text-np-fuji'
-    },
-    onScore(ctx) {
-      gainCharge(ctx.state, ctx.config, 1, ctx.events, 'Empowering', { cell: ctx.cell, run: ctx.run })
     }
   }),
   definePieceUpgrade({

@@ -122,7 +122,7 @@ export function getMaterialMatches(piece: PieceInstance, targets: readonly Mater
   return false
 }
 
-export function areTilesDisabledByShroud(state: Pick<CombatState, 'bossRule' | 'minorBossDisabledByMask' | 'shroudClearedThisFight'>): boolean {
+export function areTilesDisabledByShroud(state: Pick<CombatState, 'bossRule' | 'shroudClearedThisFight'>): boolean {
   const effectiveBoss = getEffectiveBossRuleId(state as CombatState)
   if (!effectiveBoss) return false
   const def = getBossRuleDef(effectiveBoss)
@@ -130,11 +130,11 @@ export function areTilesDisabledByShroud(state: Pick<CombatState, 'bossRule' | '
 }
 
 export function getMirroredMaterialForCell(
-  state: Pick<CombatState, 'grid' | 'tiles'> & Partial<Pick<CombatState, 'bossRule' | 'minorBossDisabledByMask' | 'shroudClearedThisFight'>>,
+  state: Pick<CombatState, 'grid' | 'tiles'> & Partial<Pick<CombatState, 'bossRule' | 'shroudClearedThisFight'>>,
   cell: CellIndex
 ): MaterialId | null {
   if (cell === 4) return null
-  if (state.bossRule !== undefined && areTilesDisabledByShroud(state as Pick<CombatState, 'bossRule' | 'minorBossDisabledByMask' | 'shroudClearedThisFight'>)) {
+  if (state.bossRule !== undefined && areTilesDisabledByShroud(state as Pick<CombatState, 'bossRule' | 'shroudClearedThisFight'>)) {
     return null
   }
   if (state.tiles[cell]?.defId !== 'mirror_tile') return null
@@ -217,22 +217,18 @@ export function getBeaconLevel(item: OwnedItemState): number {
   return Math.max(1, Math.floor(lvl))
 }
 
-export function getBeaconMaxUpgradeLevel(def: BeaconDef): number {
-  return def.beaconCategory === 'voltaic' ? 2 : 3
+export function getBeaconMaxUpgradeLevel(_def: BeaconDef): number {
+  return 3
 }
 
-export function getBeaconMaxEffectLevel(def: BeaconDef): number {
-  return def.beaconCategory === 'voltaic' ? 3 : 4
+export function getBeaconMaxEffectLevel(_def: BeaconDef): number {
+  return 4
 }
 
 export function getBeaconStepsToNextLevel(def: BeaconDef, level: number): number {
   const maxLvl = getBeaconMaxUpgradeLevel(def)
   if (level >= maxLvl) return 0
-  if (def.beaconCategory === 'voltaic') {
-    // Voltaic: Lv 1 -> Lv 2 requires +2 copies (total 3)
-    return 2
-  }
-  // Non-Voltaic: Lv 1 -> Lv 2 requires 1 copy; Lv 2 -> Lv 3 requires 2 copies
+  // Standard: Lv 1 -> Lv 2 requires 1 copy; Lv 2 -> Lv 3 requires 2 copies
   return level === 1 ? 1 : 2
 }
 
@@ -339,233 +335,6 @@ export function getSellValueForBeacon(item: OwnedItemState, config: GameConfig):
   const base = typeof item.paidCost === 'number' ? item.paidCost : (def?.cost ?? 2)
   const baseSell = Math.max(config.economy.minSellValue, Math.floor(base * config.economy.sellRatio))
   return baseSell * getBeaconLevel(item)
-}
-
-// --- Global Charge Pool Helpers (V8) ---
-
-export function getBaseChargeCap(state: CombatState, config: GameConfig): number {
-  let cap = config.baseChargeCap + (state.forgeChargeCapBonus ?? 0)
-  for (const c of state.charms) {
-    if (!isCharmActive(state, c.uid)) continue
-    const bonus = getCharmDef(c.defId)?.chargeCapBonus
-    if (bonus) cap += bonus
-  }
-  const bossDef = getBossRuleDef(getEffectiveBossRuleId(state))
-  if (bossDef?.halvesMaxChargeAndShocksOnFull) {
-    return Math.max(1, Math.floor(cap / 2))
-  }
-  return Math.max(1, cap)
-}
-
-export function getMaxChargeCap(state: CombatState, config: GameConfig): number {
-  const baseCap = getBaseChargeCap(state, config)
-  let mult = 1
-  for (const c of state.charms) {
-    if (!isCharmActive(state, c.uid)) continue
-    const m = getCharmDef(c.defId)?.allowsOverchargeMult
-    if (m && m > mult) mult = m
-  }
-  return baseCap * mult
-}
-
-export function isFullCharge(state: CombatState, config: GameConfig): boolean {
-  return state.charge >= getBaseChargeCap(state, config)
-}
-
-export function gainCharge(
-  state: CombatState,
-  config: GameConfig,
-  amount: number,
-  events: GameEvent[],
-  source: string,
-  opts: { cell?: CellIndex; overchargeBonus?: number; fillToCap?: boolean; run?: RunState } = {}
-): number {
-  const baseCap = getBaseChargeCap(state, config)
-  const maxCap = getMaxChargeCap(state, config)
-  const before = state.charge
-
-  if (opts.fillToCap) {
-    const target = baseCap + Math.max(0, opts.overchargeBonus ?? 0)
-    // Never reduce existing higher overcharge
-    state.charge = Math.max(before, target)
-  } else {
-    const gain = Math.max(0, Math.floor(amount))
-    if (gain <= 0) return 0
-    // Hold at maxCap without draining existing overcharge (e.g. from Surge Conduit)
-    if (before >= maxCap) return 0
-    state.charge = Math.min(maxCap, before + gain)
-  }
-
-  const delta = state.charge - before
-  if (delta > 0) {
-    state.maxChargeHeldThisCombat = Math.max(state.maxChargeHeldThisCombat ?? 0, state.charge)
-    events.push({
-      type: 'CHARGE_CHANGED',
-      delta,
-      total: state.charge,
-      baseCap,
-      maxCap,
-      source,
-      cell: opts.cell
-    })
-    events.push({
-      type: 'TRIGGER_BADGE',
-      source,
-      label: `+${delta} Charge`,
-      cell: opts.cell,
-      value: delta,
-      tone: 'chance'
-    })
-    if (before < baseCap && state.charge >= baseCap) {
-      state.fullChargeReachedThisCombat = (state.fullChargeReachedThisCombat ?? 0) + 1
-      for (const charm of state.charms) {
-        if (!isCharmActive(state, charm.uid)) continue
-        getCharmDef(charm.defId)?.onFullChargeReached?.({ state, config, events, item: charm, run: opts.run })
-      }
-      for (let i = 0; i < state.tiles.length; i++) {
-        const tile = state.tiles[i]
-        if (!tile) continue
-        if (areTilesDisabledByShroud(state)) continue
-        getTileDef(tile.defId)?.onFullChargeReached?.({
-          state,
-          config,
-          events,
-          item: tile,
-          cell: i as CellIndex
-        })
-      }
-      const effectiveBoss = getEffectiveBossRuleId(state)
-      const bossDef = getBossRuleDef(effectiveBoss)
-      if (bossDef?.halvesMaxChargeAndShocksOnFull) {
-        state.charge = 0
-        events.push({
-          type: 'CHARGE_CHANGED',
-          delta: -baseCap,
-          total: 0,
-          baseCap,
-          maxCap,
-          source: bossDef.name,
-          cell: opts.cell
-        })
-        events.push({
-          type: 'BOSS_EVENT',
-          bossRule: bossDef.id,
-          message: 'Charge discharged! (-1 HP)',
-          cell: opts.cell
-        })
-        if (state.aegisStacks > 0 && !getDevCheats().lockPlayerHp) {
-          state.aegisStacks -= 1
-          const finalDmg = Math.min(config.aegisCap, Math.max(0, 1 - config.aegisAbsorb))
-          const blocked = Math.max(0, 1 - finalDmg)
-          if (blocked > 0) state.damageBlockedThisCombat = (state.damageBlockedThisCombat ?? 0) + blocked
-          if (finalDmg > 0) {
-            state.playerHp = Math.max(0, state.playerHp - finalDmg)
-            state.tookHpDamageThisCombat = true
-            if (opts.run) opts.run.tookHpDamageThisRun = true
-          }
-          events.push({
-            type: 'PLAYER_DAMAGED',
-            amount: finalDmg,
-            remainingHp: state.playerHp,
-            source: `${bossDef.name} (Aegis)`,
-            blockedByAegis: true
-          })
-        } else if (!getDevCheats().lockPlayerHp) {
-          state.playerHp = Math.max(0, state.playerHp - 1)
-          state.tookHpDamageThisCombat = true
-          if (opts.run) opts.run.tookHpDamageThisRun = true
-          events.push({
-            type: 'PLAYER_DAMAGED',
-            amount: 1,
-            remainingHp: state.playerHp,
-            source: bossDef.name
-          })
-        }
-      }
-    }
-  }
-  return delta
-}
-
-export function spendCharge(
-  run: RunState,
-  state: CombatState,
-  config: GameConfig,
-  amount: number,
-  events: GameEvent[],
-  source: string,
-  opts: { duringScoring?: boolean; spendAllUpToCap?: boolean; cell?: CellIndex } = {}
-): number {
-  const baseCap = getBaseChargeCap(state, config)
-  const maxCap = getMaxChargeCap(state, config)
-  const maxSpend = Math.min(state.charge, baseCap)
-  const toSpend = opts.spendAllUpToCap
-    ? maxSpend
-    : Math.min(maxSpend, Math.max(0, Math.floor(amount)))
-  if (toSpend <= 0) return 0
-
-  state.charge -= toSpend
-  events.push({
-    type: 'CHARGE_CHANGED',
-    delta: -toSpend,
-    total: state.charge,
-    baseCap,
-    maxCap,
-    source,
-    cell: opts.cell
-  })
-  events.push({
-    type: 'TRIGGER_BADGE',
-    source,
-    label: `-${toSpend} Charge`,
-    cell: opts.cell,
-    value: toSpend,
-    tone: 'chance'
-  })
-
-  const ctx = { run, state, config, rngState: run.rngState, events }
-  for (const charm of state.charms) {
-    if (!isCharmActive(state, charm.uid)) continue
-    getCharmDef(charm.defId)?.onChargeSpent?.(ctx, toSpend, Boolean(opts.duringScoring), charm)
-  }
-  return toSpend
-}
-
-export function isChargeGainingBeacon(item: OwnedItemState | null | undefined): boolean {
-  if (!item) return false
-  const def = getBeaconDef(item.defId)
-  return def?.beaconCategory === 'voltaic'
-}
-
-export function hasChargeRelatedGear(run: RunState | null | undefined): boolean {
-  if (!run) return false
-  const beacons = run.combat ? run.combat.beacons : run.beacons
-  for (const lineId of LINE_ORDER) {
-    const b = beacons[lineId]
-    if (!b) continue
-    const def = getBeaconDef(b.defId)
-    if (def && (def.beaconCategory === 'voltaic' || def.usesCharge)) return true
-  }
-  const charms = run.combat ? run.combat.charms : run.charms
-  for (const c of charms) {
-    const def = getCharmDef(c.defId)
-    if (def && (def.usesCharge || def.chargeCapBonus || def.allowsOverchargeMult)) return true
-  }
-  const tiles = run.combat ? run.combat.tiles : run.tiles
-  if (tiles.some(t => t && (t.defId === 'battery_tile' || t.defId === 'capacitor_tile' || t.defId === 'lightning_rod_tile'))) return true
-  const tricks = run.combat ? run.combat.tricks : run.tricks
-  if (tricks.some(t => t.defId === 'overclock')) return true
-  const pieces = run.combat
-    ? [
-        ...run.combat.drawPile,
-        ...run.combat.discardPile,
-        ...run.combat.hand.filter((p): p is PieceInstance => p !== null),
-        ...run.combat.volatileTray,
-        ...run.combat.grid.filter((p): p is PieceInstance => p !== null && p.owner === 'player')
-      ]
-    : [...run.permanentBag, ...run.volatileTray]
-  if (pieces.some(p => p.engraving === 'empowering')) return true
-  return false
 }
 
 // --- Focal Tile Computation (V8) ---
@@ -731,7 +500,7 @@ export function isPlainPiece(piece: PieceInstance): boolean {
   return !piece.isAnchor && !getEffectiveMaterial(piece) && !piece.engraving && !piece.volatileTrait
 }
 
-function getPermanentPlayerPieces(run: RunState, state?: CombatState | null): PieceInstance[] {
+export function getPermanentPlayerPieces(run: RunState, state?: CombatState | null): PieceInstance[] {
   if (state) {
     const onBoard = state.grid.filter(
       (p): p is PieceInstance => Boolean(p && p.owner === 'player' && !p.isAnchor && !p.isVolatile)
@@ -764,7 +533,11 @@ export function getClearJadeMultValue(run: RunState, state?: CombatState | null)
 
 export function getSeasonedBaseValue(run: RunState, state?: CombatState | null): number {
   const round = state?.round ?? run.round
-  const roundValue = 50 + 4 * round
+  const charms = state?.charms ?? run.charms
+  const hasCompass = charms.some(
+    c => c.defId === 'drafting_compass' && (!state || isCharmActive(state, c.uid))
+  )
+  const roundValue = 50 + (hasCompass ? 8 : 4) * round
   let maxWanderingBase = 0
   for (const p of getPermanentPlayerPieces(run, state)) {
     if (p.engraving === 'wandering') {
@@ -786,10 +559,6 @@ export function isCharmActive(state: CombatState, charmUid: string): boolean {
 
 export function getEffectiveBossRuleId(state: CombatState): string | null {
   if (!state.bossRule) return null
-  if (state.minorBossDisabledByMask) {
-    const def = getBossRuleDef(state.bossRule)
-    if (def?.bossClass === 'minor') return null
-  }
   return state.bossRule
 }
 
@@ -1041,14 +810,15 @@ export function calculateWipePreview(state: CombatState, config: GameConfig): Wi
   const negatedBySmoke = state.smokeActive
   if (negatedBySmoke) {
     rawPlayerDmg = 0
-  } else if (hasActiveCharm(state, 'hardened_shell')) {
-    rawPlayerDmg = Math.min(2, rawPlayerDmg)
   }
 
   const blockedByAegis = !negatedBySmoke && rawPlayerDmg > 0 && state.aegisStacks > 0
-  const playerDamage = blockedByAegis
+  let playerDamage = blockedByAegis
     ? Math.min(config.aegisCap, Math.max(0, rawPlayerDmg - config.aegisAbsorb))
     : rawPlayerDmg
+  if (!negatedBySmoke && hasActiveCharm(state, 'hardened_shell')) {
+    playerDamage = Math.min(2, playerDamage)
+  }
 
   return {
     bossDamage: rawBossDmg,

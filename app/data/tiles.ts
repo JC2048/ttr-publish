@@ -3,13 +3,10 @@ import {
   addCoins,
   addVolatileToTray,
   createVolatilePiece,
-  gainCharge,
-  getBaseChargeCap,
   getCellCoords,
   getEffectiveMaterial,
   getMaterialMatchesAt,
   notifyEnemyRemovedUnscored,
-  spendCharge,
   withPerRoundCap,
 } from "../engine/effects";
 import { defineTile } from "../engine/factories";
@@ -19,25 +16,6 @@ import { VOLATILE_IDS, type CellIndex } from "../engine/types";
 
 // TODO: Confirm provisional Tile prices and Material Symbols icons.
 export const TILES = [
-  defineTile({
-    id: "battery_tile",
-    name: "Battery Tile",
-    category: "Tile · Charge",
-    description: "On piece scored here: {charge:+1 Charge}.",
-    cost: 4,
-    visual: {
-      icon: "i-material-symbols-battery-charging-full",
-      bgClass: "bg-np-tetsukon/45",
-      borderClass: "border-np-fuji/70",
-      iconColorClass: "text-np-fuji",
-    },
-    onScorePiece(ctx) {
-      gainCharge(ctx.state, ctx.config, 1, ctx.events, "Battery Tile", {
-        cell: ctx.cell,
-        run: ctx.run,
-      });
-    },
-  }),
   defineTile({
     id: "forge_tile",
     name: "Forge-Tile",
@@ -155,23 +133,6 @@ export const TILES = [
     },
   }),
   defineTile({
-    id: "amplifying_tile",
-    name: "Amplifying Tile",
-    category: "Tile · Retrigger",
-    description:
-      "On piece scored here: Retrigger its material & engraving. Consume 1 charge for every extra trigger after the first. \nCannot trigger resonant.",
-    cost: 7,
-    visual: {
-      icon: "i-material-symbols-double-arrow",
-      bgClass: "bg-np-tetsukon/45",
-      borderClass: "border-np-benimidori/70",
-      iconColorClass: "text-np-benimidori",
-    },
-    onScorePiece(ctx) {
-      ctx.triggerInternalPieceRetrigger("amplifying_tile", "Amplifying Tile");
-    },
-  }),
-  defineTile({
     id: "conveyor_tile",
     name: "Conveyor Tile",
     category: "Tile · Spatial",
@@ -272,7 +233,7 @@ export const TILES = [
     name: "Roulette Tile",
     category: "Tile · Probability",
     description:
-      "On piece scored here: {chance:1 / 5} chance for {mult:×2 Mult}, {chance:1 / 5} chance for {mult:×0.5 Mult}.",
+      "On piece scored here: {chance:1 / 5} chance for {mult:×2 Mult}, {chance:1 / 5} chance to lose {coins:$2}.",
     cost: 5,
     visual: {
       icon: "i-material-symbols-casino",
@@ -290,15 +251,15 @@ export const TILES = [
         Math.max(0, 1 - pGood),
         Math.min(1, (1 / 5) * probMult),
       );
-      const mapOutcome = (r: number): 2 | 1 | 0.5 =>
-        r < pGood ? 2 : r < pGood + pBad ? 0.5 : 1;
+      const mapOutcome = (r: number): 2 | 1 | 0 =>
+        r < pGood ? 2 : r < pGood + pBad ? 0 : 1;
       const rolls = Math.max(1, ctx.guidingStarRolls);
-      let outcome: 2 | 1 | 0.5 = 0.5;
+      let outcome: 2 | 1 | 0 = 0;
       for (let i = 0; i < rolls; i++) {
         const candidate = mapOutcome(nextFloat(ctx.rngState));
         if (i === 0 || candidate > outcome) outcome = candidate;
       }
-      if (outcome === 0.5 && hasActiveCharm(ctx.state, "rabbits_foot")) {
+      if (outcome === 0 && hasActiveCharm(ctx.state, "rabbits_foot")) {
         const footCount = ctx.state.charms.filter(
           (c) => c.defId === "rabbits_foot" && isCharmActive(ctx.state, c.uid),
         ).length;
@@ -306,14 +267,14 @@ export const TILES = [
           if (nextFloat(ctx.rngState) < 0.25) {
             const rerolled = mapOutcome(nextFloat(ctx.rngState));
             outcome = rerolled;
-            if (outcome > 0.5) break;
+            if (outcome > 0) break;
           }
         }
       }
       if (outcome === 2) {
         ctx.mulMult(2, "Roulette Win");
-      } else if (outcome === 0.5) {
-        ctx.mulMult(0.5, "Roulette Miss");
+      } else if (outcome === 0) {
+        addCoins(ctx.state, -2, ctx.events, "Roulette Miss", true);
       }
     },
   }),
@@ -494,131 +455,6 @@ export const TILES = [
       bgClass: "bg-np-noshime/45",
       borderClass: "border-np-mizu/70",
       iconColorClass: "text-np-mizu",
-    },
-  }),
-  defineTile({
-    id: "capacitor_tile",
-    name: "Capacitor Tile",
-    category: "Tile · Charge",
-    description:
-      "Once: On piece scored here: Spend {count:1} Charge to gain {base:+30 Base} for the rest of the round (doubles if Overcharged). (Reset: Scoring)",
-    cost: 4,
-    initRuntime: () => ({ roundBase: 0 }),
-    visual: {
-      icon: "i-material-symbols-bolt",
-      bgClass: "bg-np-tetsukon/45",
-      borderClass: "border-np-fuji/70",
-      iconColorClass: "text-np-sora",
-    },
-    onScorePiece(ctx, item) {
-      const key = `cap_tile_${item.uid}_s${ctx.state.scoringSessions}`;
-      withPerRoundCap(ctx.state, key, 1, () => {
-        if (ctx.state.charge < 1) return;
-        const wasOvercharged =
-          ctx.state.charge > getBaseChargeCap(ctx.state, ctx.config);
-        const spent = spendCharge(
-          ctx.run,
-          ctx.state,
-          ctx.config,
-          1,
-          ctx.events,
-          "Capacitor Tile",
-          {
-            duringScoring: true,
-            cell: ctx.cell,
-          },
-        );
-        if (spent >= 1) {
-          const gain = wasOvercharged ? 60 : 30;
-          const cur =
-            typeof item.runtime.roundBase === "number"
-              ? item.runtime.roundBase
-              : 0;
-          item.runtime.roundBase = cur + gain;
-          ctx.events.push({
-            type: "TRIGGER_BADGE",
-            source: "Capacitor Tile",
-            label: `+${gain} Base (Round)`,
-            cell: ctx.cell,
-            value: gain,
-            tone: "base",
-          });
-        }
-      });
-      const rb =
-        typeof item.runtime.roundBase === "number" ? item.runtime.roundBase : 0;
-      if (rb > 0) ctx.addBase(rb, "Capacitor Tile");
-    },
-    isDormant(item, state) {
-      const rb =
-        typeof item.runtime.roundBase === "number" ? item.runtime.roundBase : 0;
-      if (rb > 0) return false;
-      return (
-        (state.capUsage[`cap_tile_${item.uid}_s${state.scoringSessions}`] ??
-          0) >= 1 || state.charge < 1
-      );
-    },
-  }),
-  defineTile({
-    id: "lightning_rod_tile",
-    name: "Lightning Rod Tile",
-    category: "Tile · Counterplay",
-    description:
-      "Once: On Enemy piece played here: Spend {count:1} Charge to destroy it. (Reset: Full Charge)",
-    cost: 5,
-    initRuntime: () => ({ used: false }),
-    visual: {
-      icon: "i-material-symbols-flash-on",
-      bgClass: "bg-np-kuwazome/45",
-      borderClass: "border-np-fuji/70",
-      iconColorClass: "text-np-yamabuki",
-    },
-    onEnemyPlaced(ctx, item) {
-      if (item.runtime.used || ctx.state.charge < 1) return;
-      const spent = spendCharge(
-        ctx.run,
-        ctx.state,
-        ctx.config,
-        1,
-        ctx.events,
-        "Lightning Rod Tile",
-        {
-          duringScoring: false,
-          cell: ctx.cell,
-        },
-      );
-      if (spent >= 1) {
-        item.runtime.used = true;
-        ctx.state.grid[ctx.cell] = null;
-        ctx.events.push({
-          type: "ENEMY_PIECE_DESTROYED",
-          cell: ctx.cell,
-          pieceUid: ctx.piece.uid,
-          source: "Lightning Rod Tile",
-        });
-        ctx.events.push({
-          type: "PIECE_CLEARED",
-          cell: ctx.cell,
-          pieceUid: ctx.piece.uid,
-          reason: "score",
-        });
-        notifyEnemyRemovedUnscored(ctx.run, ctx.state, ctx.config, ctx.events);
-      }
-    },
-    onFullChargeReached(ctx) {
-      if (ctx.item.runtime.used) {
-        ctx.item.runtime.used = false;
-        ctx.events.push({
-          type: "TRIGGER_BADGE",
-          source: "Lightning Rod Tile",
-          label: "Recharged!",
-          cell: ctx.cell,
-          tone: "chance",
-        });
-      }
-    },
-    isDormant(item, state) {
-      return Boolean(item.runtime.used) || state.charge < 1;
     },
   }),
 ];

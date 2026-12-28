@@ -20,7 +20,7 @@ export const CORNER_CELLS: readonly CellIndex[] = [0, 2, 6, 8] as const
 export const EDGE_CELLS: readonly CellIndex[] = [1, 3, 5, 7] as const
 
 export type MaterialId = 'steel' | 'gold' | 'glass' | 'jade' | 'obsidian' | 'neon' | 'amber' | 'copper' | 'clear_jade' | 'fiberglass'
-export type BeaconCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune' | 'voltaic' | 'typeless'
+export type BeaconCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune' | 'typeless'
 export type FocalCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune'
 
 export interface FocalTileInfo {
@@ -42,7 +42,6 @@ export type EngravingId =
   | 'homing'
   | 'crowning'
   | 'focusing'
-  | 'empowering'
   | 'fated'
   | 'swift'
   | 'chilling'
@@ -132,7 +131,6 @@ export type CharmEffect =
   | 'currency'
   | 'action'
   | 'survival'
-  | 'charge'
   | 'utility'
 
 export const CHARM_TRIGGER_ORDER: readonly CharmTrigger[] = [
@@ -154,7 +152,6 @@ export const CHARM_EFFECT_ORDER: readonly CharmEffect[] = [
   'currency',
   'action',
   'survival',
-  'charge',
   'utility'
 ] as const
 
@@ -177,7 +174,6 @@ export const CHARM_EFFECT_META: Readonly<Record<CharmEffect, { label: string; ic
   currency:  { label: 'Currency',  iconColorClass: 'text-np-yamabuki' },
   action:    { label: 'Action',    iconColorClass: 'text-np-mizu' },
   survival:  { label: 'Survival',  iconColorClass: 'text-np-byakuroku' },
-  charge:    { label: 'Charge',    iconColorClass: 'text-np-fuji' },
   utility:   { label: 'Utility',   iconColorClass: 'text-np-shironezumi' }
 } as const
 
@@ -268,12 +264,9 @@ export interface ScoredLineSnapshot {
   allVolatile: boolean
   allPlain: boolean
   engravedAmberCount: number
-  allResonantOnAmplifying: boolean
   goldOnMintWithFortuneFocal: boolean
   allThreeTilesWatchedByVanguard: boolean
   engravingTriggersCount: number
-  chargeAtStart: number
-  chargeAtEnd: number
   upgradedInHandCount: number
   finishingMaterial: MaterialId | null
   handMaterials: (MaterialId | null)[]
@@ -319,9 +312,7 @@ export interface CombatState {
   enemyChillStacks: number
   enemySlowPctUntilNextMove: number
   spikeTileSlowActive?: boolean
-  charge: number
   focalTriggeredCellsThisSession: CellIndex[]
-  focalBatteryUsedThisSession: boolean
   crowningActiveThisSession: boolean
   sessionFocalCache?: Partial<Record<CellIndex, FocalTileInfo | null>>
   momentumFlareDoubledThisSession?: boolean
@@ -333,7 +324,6 @@ export interface CombatState {
   sovereignNegatedThisFight?: boolean
   shroudClearedThisFight?: boolean
   titheDisabledCharmUid?: string | null
-  minorBossDisabledByMask?: boolean
   tridentCrestLineId?: LineId | null
   tridentCrestScoredThisRound?: boolean
   spurredHeelActiveThisRound?: boolean
@@ -375,13 +365,13 @@ export interface CombatState {
   obsidianSurvivesThisCombat?: number
   damageBlockedThisCombat?: number
   goldCoinsEarnedThisCombat?: number
-  fullChargeReachedThisCombat?: number
   friendlyRollsPassedThisCombat?: number
   friendlyRollsFailedThisCombat?: number
   friendlyRollsPassedAccounted?: number
   friendlyRollsFailedAccounted?: number
   discardsUsedThisRound?: number
   volatilesPlayedThisTurn?: number
+  volatilesPlacedThisRound?: number
   tricksPlayedThisTurn?: number
   retriggersThisSession?: number
   coinsEarnedThisRound?: number
@@ -392,11 +382,9 @@ export interface CombatState {
   fossilizedNineAmberTriggered?: boolean
   liveWireTriggered?: boolean
   machGridTriggered?: boolean
-  maxChargeHeldThisCombat?: number
   maxRadiantLv3TriggersInSession?: number
   defeatedDuringAiTurn?: boolean
   tookHpDamageThisCombat?: boolean
-  forgeChargeCapBonus?: number
   lineSnapshotsThisAction?: ScoredLineSnapshot[]
 }
 
@@ -461,7 +449,6 @@ export type ForgeSectionKind =
   | 'permanent_speed'
   | 'duplicator'
   | 'purifier'
-  | 'overload_vault'
   | 'blood_temper'
   | 'great_magician'
 
@@ -525,7 +512,7 @@ export interface RoundClearSummary {
   sessionBonusReward: number
   bonusReward: number
   noDamageBonus?: number
-  staticCoinReward?: number
+  gildedChiselReward?: number
   totalReward: number
   overkillBanked: number
   isBossRound: boolean
@@ -584,7 +571,6 @@ export interface RunState {
   friendlyRollsPassedThisRun?: number
   forgeSpeedBonus?: number
   forgeSpeedPurchases?: number
-  forgeChargeCapBonus?: number
   bloodTemperStacks?: number
   combat: CombatState | null
   shop: ShopState | null
@@ -637,7 +623,6 @@ export type GameEvent =
   | { type: 'ITEM_SOLD'; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; name: string; payout: number }
   | { type: 'BEACON_BROKEN'; lineId: LineId; defId: string; reason: string }
   | { type: 'BEACON_UPGRADED'; lineId: LineId; defId: string; level: number; progress: number; required: number }
-  | { type: 'CHARGE_CHANGED'; delta: number; total: number; baseCap: number; maxCap: number; source: string; cell?: CellIndex }
   | { type: 'FOCAL_TRIGGERED'; cell: CellIndex; category: FocalCategory; level: 1 | 2 | 3 }
   | { type: 'BOARD_REWIND'; source: string }
   | { type: 'ENEMY_CHILLED'; stacks: number; source: string; cell?: CellIndex }

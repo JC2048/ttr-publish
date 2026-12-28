@@ -75,16 +75,14 @@ export function getCharmDynamicValueSuffix(
           ]
         : (run?.permanentBag ?? [])
       const count = permPieces.filter(p => Boolean(p.engraving)).length
-      return `(Current: {mult:+${formatScoreNumber(count * 3)} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(count * 2)} Mult})`
     }
     case 'vulture_claw':
       return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'pumice_block':
       return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'multBonus'))} Mult})`
-    case 'kaleidoscope': {
-      const cat = typeof charm.runtime.targetCategory === 'string' ? charm.runtime.targetCategory : 'radiant'
-      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult} · Target: ${cat})`
-    }
+    case 'kaleidoscope':
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'scarlet_core': {
       const astrolabeBonus = combat && hasActiveCharm(combat, 'astrolabe') ? 1 : 0
       const crowned = Boolean(combat?.crowningActiveThisSession)
@@ -111,8 +109,6 @@ export function getCharmDynamicValueSuffix(
     }
     case 'assay_mark':
       return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
-    case 'arc_relay':
-      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'brass_piggybank': {
       const banked = numRuntime(charm, 'bankedCoins')
       const sellVal = getSellValueForCharm(charm, config)
@@ -194,12 +190,8 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {mult:×${formatScoreNumber(1 + 0.2 * count)} Mult})`
     }
     case 'empty_holster': {
-      const active = volatileTray.length === 0
-      return active ? '(Active: {mult:×2.5 Mult})' : '(Inactive: Tray not empty)'
-    }
-    case 'hecklers_mask': {
-      const rem = typeof charm.runtime.chargesRemaining === 'number' ? charm.runtime.chargesRemaining : 3
-      return `(Remaining: {count:${Math.max(0, rem)} / 3})`
+      const active = (combat?.volatilesPlacedThisRound ?? 0) === 0
+      return active ? '(Active: {mult:×2.5 Mult})' : '(Inactive: Volatile placed this round)'
     }
     case 'paper_lantern': {
       const cur = typeof charm.runtime.currentMult === 'number' ? charm.runtime.currentMult : 2.0
@@ -229,8 +221,20 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {base:+${formatScoreNumber(sum)} Base})`
     }
     case 'minimalist_box': {
-      const empty = Math.max(0, config.charmCap - charms.length)
-      return `(Current: {mult:+${formatScoreNumber(8 * empty)} Mult})`
+      const empty = Math.max(0, config.charmCap - charms.length) + 1
+      return `(Current: {mult:+${formatScoreNumber(4 * empty)} Mult})`
+    }
+    case 'gilded_chisel': {
+      const payout = typeof charm.runtime.roundPayout === 'number' ? charm.runtime.roundPayout : 1
+      return `(Payout: {coins:$${payout}}/rd)`
+    }
+    case 'plain_canvas': {
+      const speed = numRuntime(charm, 'bonusSpeed')
+      return `(Current: {count:+${formatScoreNumber(speed)}} Speed)`
+    }
+    case 'broken_hourglass': {
+      const reduced = combat ? getEffectiveSpeeds(combat, config.globalEnemySlowCap).brokenHourglassSpeedReduced : 0
+      return `(Current: {mult:+${formatScoreNumber(reduced)} Mult})`
     }
     case 'granite_lens': {
       const count = beacons
@@ -267,46 +271,12 @@ export function getCharmDynamicValueSuffix(
     case 'bloodstone_ring':
       if (!combat) return null
       return `(${(combat.capUsage[`bloodstone_ring_${charm.uid}`] ?? 0) >= 1 ? 'Spent' : 'Ready'})`
-    case 'static_ward':
-      if (!combat) return null
-      return `(${(combat.capUsage[`static_ward_${charm.uid}`] ?? 0) >= 1 ? 'Spent' : 'Ready'})`
     case 'pillar_pin':
       if (!combat) return null
       return `(${(combat.pillarPinUsedByUid?.includes(charm.uid) || combat.pillarPinUsedThisSession) ? 'Spent' : 'Ready'})`
-    case 'focal_battery':
-      if (!combat) return null
-      return `(${combat.focalBatteryUsedThisSession ? 'Spent' : 'Ready'})`
-    case 'fuse_box':
-      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
-    case 'arc_welder':
-      return `(Current: {base:+${formatScoreNumber((combat?.charge ?? 0) * 3)} Base})`
-    case 'overclock_relay':
-      return `(Current: {count:+${(combat?.charge ?? 0) * 6} Speed})`
-    case 'static_coin':
-      return `(Current: {coins:+$${combat?.charge ?? 0}})`
-    case 'inductor_coil': {
-      if (!combat) return null
-      const used = combat.capUsage[`inductor_coil_${charm.uid}`] ?? 0
-      return `(Remaining: {count:${Math.max(0, 4 - used)} / 4 left})`
-    }
-    case 'volatile_fuse': {
-      if (!combat) return null
-      const used = combat.capUsage[`volatile_fuse_${charm.uid}`] ?? 0
-      return `(Remaining: {count:${Math.max(0, 2 - used)} / 2 left})`
-    }
-    case 'grounding_rod': {
-      if (!combat) return null
-      const used = combat.capUsage[`grounding_rod_${charm.uid}`] ?? 0
-      return `(Remaining: {count:${Math.max(0, 2 - used)} / 2 left})`
-    }
     case 'recycle_bin': {
       const used = numRuntime(charm, 'usedThisRound')
       return `(Remaining: {count:${Math.max(0, 2 - used)} / 2 left})`
-    }
-    case 'magnetic_rail': {
-      if (!combat) return null
-      const cd = numRuntime(charm, 'cooldownScorings')
-      return cd > 0 ? `(Cooldown: {count:${cd} scoring(s)})` : '(Ready)'
     }
     case 'reserve_weight': {
       const hand = combat ? combat.hand : (run?.shop?.previewHand ?? [])
@@ -327,8 +297,6 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
     case 'ice_cube':
       return `(Remaining: {base:+${formatScoreNumber(numRuntime(charm, 'remainingBase'))} Base})`
-    case 'wax_candle':
-      return `(Starting: {charge:+${numRuntime(charm, 'remainingCharge')} Charge})`
     case 'counterweight': {
       const count = combat
         ? combat.grid.filter(p => p?.owner === 'enemy').length
@@ -363,8 +331,6 @@ export function isCharmGlowing(
   if (!item || !isCharmActive(combat, item.uid)) return false
 
   switch (item.defId) {
-    case 'hecklers_mask':
-      return Boolean(combat.minorBossDisabledByMask)
     case 'abyssal_kiln':
       return !item.runtime.usedThisRound || Boolean(item.runtime.activeThisRound)
     case 'corner_mirror':
@@ -376,7 +342,7 @@ export function isCharmGlowing(
     case 'slipstream_boot':
       return combat.consecutivePlayerActions >= 2
     case 'sandglass_pendant':
-      return combat.enemyChillStacks > 0
+      return (combat.enemyStaggerRemaining ?? 0) > 0
     case 'aegis_generator':
       return item.runtime.linesCount === 1
     case 'coin_purse':
@@ -389,8 +355,6 @@ export function isCharmGlowing(
         && !combat.fatigueActive
     case 'apothecarys_cauldron':
       return (combat.capUsage[`apothecarys_cauldron_${item.uid}`] ?? 0) < 1
-    case 'static_ward':
-      return (combat.capUsage[`static_ward_${item.uid}`] ?? 0) < 1
     case 'blueprint_prism': {
       const snaps = resolveCopySnapshots(combat)
       const target = snaps.charmCopies.get(charmIndex)

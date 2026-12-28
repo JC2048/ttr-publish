@@ -46,7 +46,6 @@ export const SET_ORDER: readonly SetId[] = [
 ] as const;
 
 export const MOSAIC_TILE_POOL: readonly string[] = [
-  "battery_tile",
   "forge_tile",
   "alloy_tile",
   "mint_tile",
@@ -142,7 +141,7 @@ export const SETS: Readonly<Record<SetId, SetDefinition>> = {
     id: "alchemist",
     name: "Alchemist Set",
     description:
-      "Increased volatile tray size and decreased trick hand & discard. Start with Volatile Foundry and 1 Volatile piece.",
+      "Increased volatile tray size and decreased trick hand & discard. Start with Alchemical Vat and 1 Volatile piece.",
     pieceShape: "reuleaux_triangle",
     borderStyle: "solid",
     starterBagCount: 10,

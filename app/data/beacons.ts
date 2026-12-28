@@ -4,15 +4,11 @@ import {
 } from "../engine/actionGauge";
 import {
   addCoins,
-  gainCharge,
-  getBaseChargeCap,
   getEffectiveMaterial,
   getMaterialMatches,
   getMaterialMatchesAt,
   getMirroredMaterialForCell,
-  isFullCharge,
   notifyFortuneBeaconCoins,
-  spendCharge,
   withPerRoundCap,
 } from "../engine/effects";
 import { defineBeacon } from "../engine/factories";
@@ -47,11 +43,6 @@ const FORTUNE_STYLE = {
   iconColorClass: "text-np-yamabuki",
 } as const;
 
-const VOLTAIC_STYLE = {
-  bgClass: "bg-np-tetsukon",
-  borderClass: "border-np-fuji",
-  iconColorClass: "text-np-fuji",
-} as const;
 
 const TYPELESS_STYLE = {
   bgClass: "bg-np-sumi",
@@ -129,31 +120,6 @@ export const BEACONS = [
     },
   }),
   defineBeacon({
-    id: "capacitor_beam",
-    name: "Capacitor Beam",
-    beaconCategory: "radiant",
-    category: "Radiant · Mult",
-    description:
-      "On piece in a scored line: {mult:+0.5 / +0.75 / +1 / +1.25 Mult} per {count:2} Charge held (floored).",
-    rarity: "uncommon",
-    cost: 3,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-electric-bolt",
-      bgClass: RADIANT_STYLE.bgClass,
-      borderClass: RADIANT_STYLE.borderClass,
-      iconColorClass: "text-np-fuji",
-    },
-    onPieceScoredOnLine(ctx, _lineId, _item, level) {
-      const perCharge = pickLevelValue([0.5, 0.75, 1, 1.25], level);
-      const total = Number(
-        (perCharge * Math.floor(ctx.state.charge / 2)).toFixed(2),
-      );
-      if (total > 0) ctx.addMult(total, "Capacitor Beam");
-    },
-  }),
-  defineBeacon({
     id: "harmonic_lantern",
     name: "Harmonic Lantern",
     beaconCategory: "radiant",
@@ -201,43 +167,6 @@ export const BEACONS = [
       return m > 0 ? `+${m}` : undefined;
     },
   }),
-  defineBeacon({
-    id: "supernova_spire",
-    name: "Supernova Spire",
-    beaconCategory: "radiant",
-    category: "Radiant · Mult",
-    description:
-      "On line scored: Spend all Charge (up to cap) to apply {mult:×0.2 / ×0.3 / ×0.4 / ×0.5} Mult per Charge spent (up to {count:5} Charge counted).",
-    rarity: "rare",
-    cost: 6,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-brightness-7",
-      bgClass: RADIANT_STYLE.bgClass,
-      borderClass: RADIANT_STYLE.borderClass,
-      iconColorClass: "text-np-imayoh",
-    },
-    onScoreLine(ctx, _item, level) {
-      const spent = spendCharge(
-        ctx.run,
-        ctx.state,
-        ctx.config,
-        ctx.state.charge,
-        ctx.events,
-        "Supernova Spire",
-        {
-          duringScoring: true,
-          spendAllUpToCap: true,
-        },
-      );
-      if (spent <= 0) return;
-      const step = pickLevelValue([0.2, 0.3, 0.4, 0.5], level);
-      const effectiveSpent = Math.min(5, spent);
-      const mult = Number((1 + step * effectiveSpent).toFixed(2));
-      ctx.mulMult(mult, "Supernova Spire");
-    },
-  }),
 
   // --- Vanguard (6 — Base; Vesper Beacon listed at end) ---
   defineBeacon({
@@ -260,44 +189,6 @@ export const BEACONS = [
       const base = pickLevelValue([8, 12, 16, 20], level);
       const amount = cell === ctx.state.lastPlacedCell ? base * 2 : base;
       ctx.addBase(amount, "Power Beam");
-    },
-  }),
-  defineBeacon({
-    id: "anvil_beacon",
-    name: "Anvil Beacon",
-    beaconCategory: "vanguard",
-    category: "Vanguard · Base",
-    description:
-      "On piece in a scored line: Spend {count:1} Charge (once per piece per line) to grant {base:+10 / +15 / +20 / +25 Base}.",
-    rarity: "common",
-    cost: 2,
-    copyable: false,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-hardware",
-      bgClass: VANGUARD_STYLE.bgClass,
-      borderClass: VANGUARD_STYLE.borderClass,
-      iconColorClass: "text-np-usugaki",
-    },
-    onPieceScoredOnLine(ctx, lineId, item, level, cell) {
-      const paidKey = `anvil_paid_${item.uid}_${lineId}_c${cell}_s${ctx.state.scoringSessions}`;
-      if (ctx.state.capUsage[paidKey]) return;
-      if (ctx.state.charge < 1) return;
-      const spent = spendCharge(
-        ctx.run,
-        ctx.state,
-        ctx.config,
-        1,
-        ctx.events,
-        "Anvil Beacon",
-        {
-          duringScoring: true,
-          cell,
-        },
-      );
-      if (spent < 1) return;
-      ctx.state.capUsage[paidKey] = 1;
-      ctx.addBase(pickLevelValue([10, 15, 20, 25], level), "Anvil Beacon");
     },
   }),
   defineBeacon({
@@ -392,41 +283,6 @@ export const BEACONS = [
       return b > 0 ? `+${b}` : undefined;
     },
   }),
-  defineBeacon({
-    id: "monolith_spire",
-    name: "Monolith Spire",
-    beaconCategory: "vanguard",
-    category: "Vanguard · Base",
-    description:
-      "On line scored: Spend all Charge (up to cap): {base:+20 / +40 / +60 / +80 Base} per Charge spent.",
-    rarity: "rare",
-    cost: 6,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-account-balance",
-      bgClass: VANGUARD_STYLE.bgClass,
-      borderClass: VANGUARD_STYLE.borderClass,
-      iconColorClass: "text-np-sora",
-    },
-    onScoreLine(ctx, _item, level) {
-      const spent = spendCharge(
-        ctx.run,
-        ctx.state,
-        ctx.config,
-        ctx.state.charge,
-        ctx.events,
-        "Monolith Spire",
-        {
-          duringScoring: true,
-          spendAllUpToCap: true,
-        },
-      );
-      if (spent <= 0) return;
-      const perCharge = pickLevelValue([20, 40, 60, 80], level);
-      ctx.addBase(perCharge * spent, "Monolith Spire");
-    },
-  }),
 
   // --- Kinetic (5 — Action) ---
   defineBeacon({
@@ -435,7 +291,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "While ≥ {count:1} player piece sits on this line: increase Player Speed by {count:10 / 15 / 20 / 25}.",
+      "While ≥ {count:1} player piece sits on this line: increase Player Speed by {count:5 / 10 / 15 / 20}.",
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -449,33 +305,8 @@ export const BEACONS = [
       const cells = STANDARD_LINES[lineId];
       const hasX = cells.some((c) => state.grid[c]?.owner === "player");
       return hasX
-        ? { playerSpeed: pickLevelValue([10, 15, 20, 25], level) }
+        ? { playerSpeed: pickLevelValue([5, 10, 15, 20], level) }
         : {};
-    },
-  }),
-  defineBeacon({
-    id: "strobe_flare",
-    name: "Strobe Flare",
-    beaconCategory: "kinetic",
-    category: "Kinetic · Action",
-    description:
-      "On piece in a scored line: Slow Enemy Speed by {dmg:1% / 2% / 3% / 4%} per Charge held until Enemy's next move.",
-    rarity: "common",
-    cost: 2,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-flash-on",
-      bgClass: KINETIC_STYLE.bgClass,
-      borderClass: KINETIC_STYLE.borderClass,
-      iconColorClass: "text-np-yamabuki",
-    },
-    onPieceScoredOnLine(ctx, _lineId, _item, level) {
-      const perCharge = pickLevelValue([0.01, 0.02, 0.03, 0.04], level);
-      const totalPct = perCharge * ctx.state.charge;
-      if (totalPct > 0) {
-        addEnemySpeedSlowPct(ctx.state, totalPct, ctx.events, "Strobe Flare");
-      }
     },
   }),
   defineBeacon({
@@ -507,113 +338,6 @@ export const BEACONS = [
           run: ctx.run,
         },
       );
-    },
-  }),
-  defineBeacon({
-    id: "pulse_spire",
-    name: "Pulse Spire",
-    beaconCategory: "kinetic",
-    category: "Kinetic · Action",
-    description:
-      "On line scored: Advance action {count:20% / 40% / 60% / 60%}. If Charge ≥ {count:3}, spend {count:3 / 3 / 3 / 2} Charge to double.",
-    rarity: "uncommon",
-    cost: 3,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-replay",
-      bgClass: KINETIC_STYLE.bgClass,
-      borderClass: KINETIC_STYLE.borderClass,
-      iconColorClass: "text-np-mizu",
-    },
-    onScoreLine(ctx, _item, level) {
-      let pct = pickLevelValue([20, 40, 60, 60], level);
-      if (ctx.state.charge >= 3) {
-        const spendCost = pickLevelValue([3, 3, 3, 2], level);
-        const spent = spendCharge(
-          ctx.run,
-          ctx.state,
-          ctx.config,
-          spendCost,
-          ctx.events,
-          "Pulse Spire",
-          { duringScoring: true },
-        );
-        if (spent >= spendCost) {
-          pct *= 2;
-        }
-      }
-      advancePlayerGauge(
-        ctx.state,
-        pct,
-        ctx.config,
-        ctx.events,
-        "Pulse Spire",
-        {
-          fromLineScore: true,
-          run: ctx.run,
-        },
-      );
-    },
-  }),
-  defineBeacon({
-    id: "chrono_lighthouse",
-    name: "Chrono Lighthouse",
-    beaconCategory: "kinetic",
-    category: "Kinetic · Action",
-    description:
-      "Once: On piece played at Full Charge: Spend Full Charge to advance action {count:40% / 80% / 120% / 160%} and {count:+10 / +20 / +30 / +40} Player Speed this round. (Reset: Round)",
-    rarity: "rare",
-    cost: 6,
-    copyable: false,
-    usesCharge: true,
-    initRuntime: () => ({ usedThisRound: false }),
-    visual: {
-      icon: "i-material-symbols-hourglass-top",
-      bgClass: KINETIC_STYLE.bgClass,
-      borderClass: KINETIC_STYLE.borderClass,
-      iconColorClass: "text-np-rokusyoh",
-    },
-    onPiecePlaced(ctx, _lineId, item, level) {
-      if (item.runtime.usedThisRound) return;
-      if (!isFullCharge(ctx.state, ctx.config)) return;
-      const spent = spendCharge(
-        ctx.run,
-        ctx.state,
-        ctx.config,
-        ctx.state.charge,
-        ctx.events,
-        "Chrono Lighthouse",
-        {
-          duringScoring: false,
-          spendAllUpToCap: true,
-          cell: ctx.cell,
-        },
-      );
-      if (spent <= 0) return;
-      item.runtime.usedThisRound = true;
-      const pct = pickLevelValue([40, 80, 120, 160], level);
-      const spd = pickLevelValue([10, 20, 30, 40], level);
-      ctx.state.playerBonusSpeedThisRound =
-        (ctx.state.playerBonusSpeedThisRound ?? 0) + spd;
-      advancePlayerGauge(
-        ctx.state,
-        pct,
-        ctx.config,
-        ctx.events,
-        "Chrono Lighthouse",
-        {
-          cell: ctx.cell,
-          run: ctx.run,
-        },
-      );
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Chrono Lighthouse",
-        label: `+${spd} Speed`,
-        cell: ctx.cell,
-        tone: "count",
-      });
     },
   }),
 
@@ -692,177 +416,7 @@ export const BEACONS = [
       );
     },
   }),
-  defineBeacon({
-    id: "gilded_lantern",
-    name: "Gilded Lantern",
-    beaconCategory: "fortune",
-    category: "Fortune · Currency",
-    description:
-      "Once: On piece in a scored line: Gain {coins:$1 / $2 / $3 / $4}. If Charge is Full, spend half your Max Charge (rounded up) to double. (Reset: Round)",
-    rarity: "uncommon",
-    cost: 3,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-paid",
-      bgClass: FORTUNE_STYLE.bgClass,
-      borderClass: FORTUNE_STYLE.borderClass,
-      iconColorClass: "text-np-yamabuki",
-    },
-    onPieceScoredOnLine(ctx, _lineId, item, level) {
-      withPerRoundCap(
-        ctx.state,
-        `gilded_lantern_${item.uid}`,
-        1,
-        () => {
-          let payout = pickLevelValue([1, 2, 3, 4], level);
-          if (isFullCharge(ctx.state, ctx.config)) {
-            const cost = Math.ceil(getBaseChargeCap(ctx.state, ctx.config) / 2);
-            const spent = spendCharge(
-              ctx.run,
-              ctx.state,
-              ctx.config,
-              cost,
-              ctx.events,
-              "Gilded Lantern",
-              { duringScoring: true },
-            );
-            if (spent >= cost) payout *= 2;
-          }
-          const gained = addCoins(
-            ctx.state,
-            payout,
-            ctx.events,
-            "Gilded Lantern",
-          );
-          notifyFortuneBeaconCoins(
-            ctx.run,
-            ctx.state,
-            ctx.config,
-            gained,
-            ctx.events,
-          );
-        },
-        { respectFatigue: true },
-      );
-    },
-  }),
 
-  // --- Voltaic (4 — Charge; Lv 1 / Lv 2, Lv 3 via Crowning) ---
-  defineBeacon({
-    id: "dynamo_beam",
-    name: "Dynamo Beam",
-    beaconCategory: "voltaic",
-    category: "Voltaic · Charge",
-    description:
-      "Limit: {count:1 / 2 / 3}: On piece in a scored line: {charge:+1 Charge}. (Reset: Scoring)",
-    rarity: "common",
-    cost: 2,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-battery-charging-full",
-      bgClass: VOLTAIC_STYLE.bgClass,
-      borderClass: VOLTAIC_STYLE.borderClass,
-      iconColorClass: "text-np-wakatake",
-    },
-    onPieceScoredOnLine(ctx, _lineId, item, level) {
-      const cap = pickLevelValue([1, 2, 3], level);
-      const key = `dynamo_beam_${item.uid}_s${ctx.state.scoringSessions}`;
-      withPerRoundCap(ctx.state, key, cap, () => {
-        gainCharge(ctx.state, ctx.config, 1, ctx.events, "Dynamo Beam", {
-          run: ctx.run,
-        });
-      });
-    },
-  }),
-  defineBeacon({
-    id: "static_lantern",
-    name: "Static Lantern",
-    beaconCategory: "voltaic",
-    category: "Voltaic · Charge",
-    description:
-      "Limit: {count:2 / 3 / 4}: On piece played: {charge:+1 Charge}. (Reset: Round)",
-    rarity: "common",
-    cost: 2,
-    copyable: false,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-offline-bolt",
-      bgClass: VOLTAIC_STYLE.bgClass,
-      borderClass: VOLTAIC_STYLE.borderClass,
-      iconColorClass: "text-np-yamabuki",
-    },
-    onPiecePlaced(ctx, _lineId, item, level) {
-      const cap = pickLevelValue([2, 3, 4], level);
-      withPerRoundCap(ctx.state, `static_lantern_${item.uid}`, cap, () => {
-        gainCharge(ctx.state, ctx.config, 1, ctx.events, "Static Lantern", {
-          cell: ctx.cell,
-          run: ctx.run,
-        });
-      });
-    },
-  }),
-  defineBeacon({
-    id: "siphon_flare",
-    name: "Siphon Flare",
-    beaconCategory: "voltaic",
-    category: "Voltaic · Charge",
-    description:
-      "Once: On Enemy piece played: {charge:+1 / +1 / +2 Charge}. (Reset: Scoring; Lv 2+ uncapped)",
-    rarity: "common",
-    cost: 2,
-    copyable: false,
-    usesCharge: true,
-    initRuntime: () => ({ usedSinceScore: false }),
-    visual: {
-      icon: "i-material-symbols-bolt",
-      bgClass: VOLTAIC_STYLE.bgClass,
-      borderClass: VOLTAIC_STYLE.borderClass,
-      iconColorClass: "text-np-imayoh",
-    },
-    onEnemyPlaced(ctx, _lineId, item, level) {
-      if (level <= 1 && item.runtime.usedSinceScore) return;
-      const amount = level >= 3 ? 2 : 1;
-      gainCharge(ctx.state, ctx.config, amount, ctx.events, "Siphon Flare", {
-        cell: ctx.cell,
-        run: ctx.run,
-      });
-      if (level <= 1) {
-        item.runtime.usedSinceScore = true;
-      }
-    },
-  }),
-  defineBeacon({
-    id: "arc_spire",
-    name: "Arc Spire",
-    beaconCategory: "voltaic",
-    category: "Voltaic · Charge",
-    description:
-      "Limit: {count:2 / 3 / 4}: On Copper piece in a scored line: {charge:+1 Charge}. (Reset: Line score)",
-    rarity: "uncommon",
-    cost: 3,
-    copyable: true,
-    usesCharge: true,
-    visual: {
-      icon: "i-material-symbols-cable",
-      bgClass: VOLTAIC_STYLE.bgClass,
-      borderClass: VOLTAIC_STYLE.borderClass,
-      iconColorClass: "text-np-usugaki",
-    },
-    onPieceScoredOnLine(ctx, lineId, item, level, cell, piece) {
-      if (!getMaterialMatchesAt(ctx.state, cell, piece, ["copper"]))
-        return;
-      const cap = pickLevelValue([2, 3, 4], level);
-      const key = `arc_spire_${item.uid}_${lineId}_s${ctx.state.scoringSessions}`;
-      withPerRoundCap(ctx.state, key, cap, () => {
-        gainCharge(ctx.state, ctx.config, 1, ctx.events, "Arc Spire", {
-          cell,
-          run: ctx.run,
-        });
-      });
-    },
-  }),
   defineBeacon({
     id: "vesper_beacon",
     name: "Vesper Beacon",

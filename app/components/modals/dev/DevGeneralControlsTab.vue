@@ -30,7 +30,6 @@ const majorBossRules = computed(() => BOSS_RULES.filter(b => b.bossClass === 'ma
 const playerSpeedInput = ref(100)
 const actionAdvanceInput = ref(50)
 const playerDamageInput = ref(1)
-const chargeInput = ref('0')
 
 // Boss inputs
 const bossSpeedInput = ref(100)
@@ -88,7 +87,6 @@ watch(
     bossHpInput.value = c.enemyHp
     bossRuleInput.value = c.bossRule ?? ''
     coinsInput.value = c.coins
-    chargeInput.value = String(c.charge)
   },
   { immediate: true }
 )
@@ -113,31 +111,6 @@ watch(
     if (typeof hp === 'number') bossHpInput.value = hp
   }
 )
-
-watch(
-  () => combat.value?.charge,
-  (charge) => {
-    if (typeof charge === 'number') chargeInput.value = String(charge)
-  }
-)
-
-function onChargeBlur() {
-  const c = combat.value
-  if (!c) return
-  const raw = String(chargeInput.value).trim()
-  const parsed = Number(raw)
-  if (raw === '' || !Number.isFinite(parsed) || parsed < 0) {
-    chargeInput.value = String(c.charge)
-    return
-  }
-  const rounded = Math.round(parsed)
-  if (rounded === c.charge) {
-    chargeInput.value = String(c.charge)
-    return
-  }
-  notify(runStore.devSetCharge(rounded))
-  chargeInput.value = String(combat.value?.charge ?? c.charge)
-}
 
 function notify(res: { ok: boolean; message: string }) {
   emit('feedback', res)
@@ -535,47 +508,6 @@ async function onTriggerWipe() {
             class="w-7 justify-center px-0 font-bold"
             :disabled="!inCombat || (combat?.aegisStacks ?? 0) <= 0"
             @click="notify(runStore.devGrantAegis(-1))"
-          >
-            -
-          </UButton>
-        </div>
-      </div>
-
-      <!-- Set Charge -->
-      <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
-        <div class="flex items-center gap-1 min-w-0">
-          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Charge</span>
-          <span class="text-[10px] text-purple-300 font-bold tabular-nums">
-            ({{ combat?.charge ?? 0 }})
-          </span>
-        </div>
-        <div class="flex items-center gap-1 shrink-0">
-          <input
-            v-model="chargeInput"
-            type="text"
-            inputmode="numeric"
-            :disabled="!inCombat"
-            class="w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-slate-100 tabular-nums disabled:opacity-50"
-            @blur="onChargeBlur"
-            @keydown.enter="($event.target as HTMLInputElement)?.blur()"
-          >
-          <UButton
-            size="xs"
-            color="success"
-            variant="soft"
-            class="w-7 justify-center px-0 font-bold"
-            :disabled="!inCombat"
-            @click="notify(runStore.devSetCharge((combat?.charge ?? 0) + 1))"
-          >
-            +
-          </UButton>
-          <UButton
-            size="xs"
-            color="error"
-            variant="soft"
-            class="w-7 justify-center px-0 font-bold"
-            :disabled="!inCombat || (combat?.charge ?? 0) <= 0"
-            @click="notify(runStore.devSetCharge(Math.max(0, (combat?.charge ?? 0) - 1)))"
           >
             -
           </UButton>

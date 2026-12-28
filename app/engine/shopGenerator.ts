@@ -464,8 +464,6 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
     if (!tile) continue;
     tile.runtime.usedThisRound = false;
     if (tile.defId === "kiln_tile") tile.runtime.placeGrows = 0;
-    if (tile.defId === "capacitor_tile") tile.runtime.roundBase = 0;
-    if (tile.defId === "lightning_rod_tile") tile.runtime.used = false;
   }
   for (const lineId of LINE_ORDER) {
     const b = run.beacons[lineId];
@@ -1472,7 +1470,7 @@ export const FORGE_SECTION_META: Readonly<
     shortLabel: "Enhance",
     icon: "i-material-symbols-auto-fix-high",
     description:
-      "Push a max-level Beacon beyond cap (Lv 4 standard / Lv 3 Voltaic).",
+      "Push a max-level Beacon beyond cap (Lv 4).",
     targetMode: "beacon",
   },
   piece_tempering: {
@@ -1503,14 +1501,6 @@ export const FORGE_SECTION_META: Readonly<
     icon: "i-material-symbols-cleaning-services",
     description: "Strip a modifier tag from a Charm or Beacon.",
     targetMode: "purify",
-  },
-  overload_vault: {
-    name: "Overload Vault",
-    shortLabel: "+1 Charge Cap",
-    icon: "i-material-symbols-battery-charging-full",
-    description:
-      "Permanently increase your Base Charge Cap by +1 (max +2 / 6 total).",
-    targetMode: "instant",
   },
   blood_temper: {
     name: "Blood Temper",
@@ -1735,8 +1725,6 @@ export function getForgeSlotBaseCost(
       return 5;
     case "purifier":
       return 5;
-    case "overload_vault":
-      return 4;
     case "blood_temper":
       return 0;
     case "great_magician":
@@ -1754,7 +1742,6 @@ export const FORGE_SECTION_WEIGHTS: Readonly<Record<ForgeSectionKind, number>> =
     beacon_calibration: 15,
     beacon_enhancement: 10,
     purifier: 10,
-    overload_vault: 10,
     blood_temper: 5,
     great_magician: 40,
   };
@@ -1859,11 +1846,6 @@ export function rollForgeSlot(
   addIfEligible(
     "purifier",
     run.difficultyTier >= 4 && hasAnyPurifiableItem(run),
-  );
-  addIfEligible(
-    "overload_vault",
-    (run.forgeChargeCapBonus ?? 0) < 2 &&
-      config.baseChargeCap + (run.forgeChargeCapBonus ?? 0) < 6,
   );
   addIfEligible(
     "blood_temper",
@@ -2446,20 +2428,6 @@ export function useForgeSlot(
       delete targetBeacon.beaconTag;
       markUsed();
       return { ok: true, message: "Purified Beacon tag" };
-    }
-    case "overload_vault": {
-      const cost = 4;
-      if (
-        (run.forgeChargeCapBonus ?? 0) >= 2 ||
-        config.baseChargeCap + (run.forgeChargeCapBonus ?? 0) >= 6
-      ) {
-        return { ok: false, error: "Charge Cap already maxed" };
-      }
-      if (run.coins < cost) return { ok: false, error: "Not enough $" };
-      charge(cost);
-      run.forgeChargeCapBonus = Math.min(2, (run.forgeChargeCapBonus ?? 0) + 1);
-      markUsed();
-      return { ok: true, message: "+1 permanent Base Charge Cap" };
     }
     case "blood_temper": {
       if ((run.bloodTemperStacks ?? 0) >= 2)

@@ -38,10 +38,10 @@ export interface TierListItem {
 const SEARCHABLE_KEYWORDS: readonly string[] = [
   'piece', 'material', 'engraving', 'volatile', 'tile', 'beacon', 'charm', 'trick',
   'common', 'uncommon', 'rare', 'mythic', 'cursed',
-  'radiant', 'vanguard', 'kinetic', 'fortune', 'voltaic', 'typeless',
+  'radiant', 'vanguard', 'kinetic', 'fortune', 'typeless',
   'line', 'fork', 'place', 'enhancement', 'currency', 'tempo', 'combat', 'passive',
-  'base', 'mult', 'retrigger', 'action', 'survival', 'charge', 'utility',
-  'aegis', 'focal', 'wipe', 'fatigue', 'overcharge', 'fragile', 'anchoring', 'everlasting', 'rental',
+  'base', 'mult', 'retrigger', 'action', 'survival', 'utility',
+  'aegis', 'focal', 'wipe', 'fatigue', 'fragile', 'anchoring', 'everlasting', 'rental',
   'guiding star', 'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
 ]
 

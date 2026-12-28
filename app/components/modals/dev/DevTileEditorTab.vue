@@ -12,16 +12,13 @@ const CAP_BASED_TILES = new Set([
   'mint_tile',
   'aegis_tile',
   'fabricator_tile',
-  'tempo_tile',
-  'capacitor_tile'
+  'tempo_tile'
 ])
 
 const STATELESS_TILES = new Set([
-  'battery_tile',
   'forge_tile',
   'alloy_tile',
   'spike_tile',
-  'amplifying_tile',
   'roulette_tile',
   'quarry_tile',
   'annealing_tile',
@@ -91,7 +88,7 @@ function isCellDormant(cell: CellIndex): boolean {
 }
 
 function getCellHasActivationToggle(defId: string): boolean {
-  return CAP_BASED_TILES.has(defId) || defId === 'lightning_rod_tile'
+  return CAP_BASED_TILES.has(defId)
 }
 
 function buildRuntimeFromTyped(defId: string, base: JsonRecord = {}): JsonRecord {
@@ -101,12 +98,8 @@ function buildRuntimeFromTyped(defId: string, base: JsonRecord = {}): JsonRecord
   } else if (defId === 'kiln_tile') {
     next.bonusMult = Math.max(0, Number((Number(bonusMult.value) || 0).toFixed(2)))
     next.placeGrows = Math.max(0, Math.min(2, Math.round(Number(placeGrows.value) || 0)))
-  } else if (defId === 'capacitor_tile') {
-    next.roundBase = Math.max(0, Math.round(Number(roundBase.value) || 0))
   } else if (defId === 'conveyor_tile') {
     next.direction = direction.value
-  } else if (defId === 'lightning_rod_tile') {
-    next.used = isDormantState.value
   } else if (defId === 'mint_tile') {
     next.usedThisRound = isDormantState.value
   }
@@ -154,9 +147,7 @@ function loadCell(cell: CellIndex) {
   roundBase.value = typeof rt.roundBase === 'number' ? rt.roundBase : 0
   direction.value = rt.direction === 'up' || rt.direction === 'down' || rt.direction === 'left' ? rt.direction : 'right'
 
-  if (item.defId === 'lightning_rod_tile') {
-    isDormantState.value = Boolean(rt.used)
-  } else if (CAP_BASED_TILES.has(item.defId)) {
+  if (CAP_BASED_TILES.has(item.defId)) {
     const combat = inCombat.value ? runStore.run?.combat : null
     if (combat) {
       if (item.defId === 'mint_tile') {
@@ -167,8 +158,6 @@ function loadCell(cell: CellIndex) {
         isDormantState.value = (combat.capUsage[`fab_${item.uid}`] ?? 0) >= 1
       } else if (item.defId === 'tempo_tile') {
         isDormantState.value = (combat.capUsage[`tempo_${item.uid}_t${combat.turn}`] ?? 0) >= 1
-      } else if (item.defId === 'capacitor_tile') {
-        isDormantState.value = (combat.capUsage[`cap_tile_${item.uid}_s${combat.scoringSessions}`] ?? 0) >= 1
       }
     } else {
       isDormantState.value = item.defId === 'mint_tile' ? Boolean(rt.usedThisRound) : false
@@ -246,11 +235,9 @@ function onApply() {
   }
 
   const capDormant = getCellHasActivationToggle(selectedDefId.value)
-    ? (rawJsonDirty.value && selectedDefId.value === 'lightning_rod_tile'
-        ? Boolean(runtimeToApply.used)
-        : rawJsonDirty.value && selectedDefId.value === 'mint_tile' && typeof runtimeToApply.usedThisRound === 'boolean'
-          ? runtimeToApply.usedThisRound
-          : isDormantState.value)
+    ? (rawJsonDirty.value && selectedDefId.value === 'mint_tile' && typeof runtimeToApply.usedThisRound === 'boolean'
+        ? runtimeToApply.usedThisRound
+        : isDormantState.value)
     : undefined
 
   const res = runStore.devSetTile(selectedCell.value, {
@@ -491,61 +478,6 @@ function onClearAllTiles() {
           </div>
         </div>
 
-        <!-- Capacitor Tile -->
-        <div v-else-if="selectedDefId === 'capacitor_tile'" class="flex flex-col gap-2.5">
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-bold text-sky-300">Round Bonus (roundBase)</span>
-              <span class="text-[10px] text-slate-400 tabular-nums">+{{ roundBase }} Base</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <input
-                v-model.number="roundBase"
-                type="number"
-                min="0"
-                step="30"
-                class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-              >
-              <button
-                v-for="preset in [0, 30, 60, 120]"
-                :key="preset"
-                type="button"
-                class="rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-sky-300 cursor-pointer"
-                @click="roundBase = preset"
-              >
-                +{{ preset }}
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-bold text-slate-200">Scoring Activation State</div>
-              <div v-if="!inCombat" class="text-[10px] text-slate-500">Combat only (capUsage)</div>
-            </div>
-            <div class="flex items-center gap-1">
-              <UButton
-                size="xs"
-                :color="!isDormantState ? 'success' : 'neutral'"
-                :variant="!isDormantState ? 'solid' : 'soft'"
-                :disabled="!inCombat"
-                @click="isDormantState = false"
-              >
-                Ready
-              </UButton>
-              <UButton
-                size="xs"
-                :color="isDormantState ? 'warning' : 'neutral'"
-                :variant="isDormantState ? 'solid' : 'soft'"
-                :disabled="!inCombat"
-                @click="isDormantState = true"
-              >
-                Used
-              </UButton>
-            </div>
-          </div>
-        </div>
-
         <!-- Conveyor Tile -->
         <div v-else-if="selectedDefId === 'conveyor_tile'" class="flex items-center justify-between gap-2">
           <span class="text-xs font-bold text-slate-200">Push Direction</span>
@@ -565,29 +497,6 @@ function onClearAllTiles() {
               :title="dir.label"
               @click="direction = dir.id"
             />
-          </div>
-        </div>
-
-        <!-- Lightning Rod Tile -->
-        <div v-else-if="selectedDefId === 'lightning_rod_tile'" class="flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-slate-200">Charge State (runtime.used)</span>
-          <div class="flex items-center gap-1">
-            <UButton
-              size="xs"
-              :color="!isDormantState ? 'success' : 'neutral'"
-              :variant="!isDormantState ? 'solid' : 'soft'"
-              @click="isDormantState = false"
-            >
-              Ready
-            </UButton>
-            <UButton
-              size="xs"
-              :color="isDormantState ? 'warning' : 'neutral'"
-              :variant="isDormantState ? 'solid' : 'soft'"
-              @click="isDormantState = true"
-            >
-              Discharged
-            </UButton>
           </div>
         </div>
 
