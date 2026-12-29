@@ -117,12 +117,20 @@ export interface ItemRarityWeights {
 
 export function getEffectiveRarityWeights(
   run: RunState,
-  opts?: { isRareCharmPack?: boolean },
+  opts?: { isRareCharmPack?: boolean; kind?: "charm" | "beacon" | "trick" },
 ): ItemRarityWeights {
   const shop = getEffectiveConfig(run.difficultyTier, run.setId).shop;
   const hasRabbitsFoot = run.charms.some(
     (c) => c.defId === "rabbits_foot" && !c.locked,
   );
+  if (opts?.kind === "beacon") {
+    return shop.beaconItemRarityWeights;
+  }
+  if (opts?.kind === "trick") {
+    return hasRabbitsFoot
+      ? shop.trickRabbitsFootItemRarityWeights
+      : shop.trickItemRarityWeights;
+  }
   if (opts?.isRareCharmPack) {
     return hasRabbitsFoot
       ? shop.rareCharmPackRabbitsFootWeights
@@ -232,7 +240,7 @@ function pickOfferForKind(
 ): ShopItemOffer | null {
   const config = getEffectiveConfig(run.difficultyTier, run.setId);
   const unlocks = getUnlockStatus();
-  const weights = getEffectiveRarityWeights(run);
+  const weights = getEffectiveRarityWeights(run, { kind });
 
   if (kind === "charm") {
     const ownedIds = new Set(run.charms.map((c) => c.defId));
@@ -769,6 +777,7 @@ function openPackOffer(
       unlockedBeacons,
       config.shop.packOfferCount,
       boostIds,
+      getEffectiveRarityWeights(run, { kind: "beacon" }),
     );
     for (const b of distinctBeacons) {
       const beaconTag = rollBeaconTag(run, config);
@@ -842,7 +851,13 @@ function openPackOffer(
   ) {
     const allTricks = Array.from(trickRegistry.values());
     const count = packKind === "general_tricks" ? 2 : 4;
-    const distinctTricks = pickDistinctByRarity(run, allTricks, count);
+    const distinctTricks = pickDistinctByRarity(
+      run,
+      allTricks,
+      count,
+      undefined,
+      getEffectiveRarityWeights(run, { kind: "trick" }),
+    );
     for (const t of distinctTricks) {
       options.push({
         uid: createUid(run, "popt"),

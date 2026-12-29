@@ -61,6 +61,21 @@ export interface ShopTuningConfig {
     uncommon: number;
     rare: number;
   };
+  beaconItemRarityWeights: {
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
+  trickItemRarityWeights: {
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
+  trickRabbitsFootItemRarityWeights: {
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
 }
 
 export type HpCurveTier = 1 | 2 | 5 | 10;
@@ -270,24 +285,39 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
       large_blueprint: 6,
     },
     itemRarityWeights: {
+      common: 6,
+      uncommon: 3,
+      rare: 1,
+    },
+    rabbitsFootItemRarityWeights: {
+      common: 5,
+      uncommon: 3,
+      rare: 1,
+    },
+    rareCharmPackItemRarityWeights: {
+      common: 3,
+      uncommon: 4,
+      rare: 1,
+    },
+    rareCharmPackRabbitsFootWeights: {
+      common: 2,
+      uncommon: 4,
+      rare: 1,
+    },
+    beaconItemRarityWeights: {
+      common: 4,
+      uncommon: 2,
+      rare: 1,
+    },
+    trickItemRarityWeights: {
       common: 4,
       uncommon: 3,
       rare: 2,
     },
-    rabbitsFootItemRarityWeights: {
+    trickRabbitsFootItemRarityWeights: {
       common: 5,
       uncommon: 4,
       rare: 3,
-    },
-    rareCharmPackItemRarityWeights: {
-      common: 2,
-      uncommon: 3,
-      rare: 4,
-    },
-    rareCharmPackRabbitsFootWeights: {
-      common: 2,
-      uncommon: 3,
-      rare: 5,
     },
   },
 };
@@ -343,6 +373,15 @@ export function getEffectiveConfig(
       },
       rareCharmPackRabbitsFootWeights: {
         ...baseConfig.shop.rareCharmPackRabbitsFootWeights,
+      },
+      beaconItemRarityWeights: {
+        ...baseConfig.shop.beaconItemRarityWeights,
+      },
+      trickItemRarityWeights: {
+        ...baseConfig.shop.trickItemRarityWeights,
+      },
+      trickRabbitsFootItemRarityWeights: {
+        ...baseConfig.shop.trickRabbitsFootItemRarityWeights,
       },
     },
   };
@@ -418,6 +457,15 @@ export function getEffectiveConfig(
       },
       rareCharmPackRabbitsFootWeights: {
         ...base.shop.rareCharmPackRabbitsFootWeights,
+      },
+      beaconItemRarityWeights: {
+        ...base.shop.beaconItemRarityWeights,
+      },
+      trickItemRarityWeights: {
+        ...base.shop.trickItemRarityWeights,
+      },
+      trickRabbitsFootItemRarityWeights: {
+        ...base.shop.trickRabbitsFootItemRarityWeights,
       },
     },
   };

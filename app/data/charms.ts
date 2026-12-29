@@ -534,9 +534,9 @@ export const CHARMS = [
     description:
       "{trigger:Acting} {count:2+} {trigger:times in a row:} {mult:×1.5 mult}.",
     keywords: [],
-    tags: ["charm", "common", "mult", "speed", "tempo", "xmult"],
-    rarity: "common",
-    cost: 4,
+    tags: ["charm", "mult", "speed", "tempo", "uncommon", "xmult"],
+    rarity: "uncommon",
+    cost: 6,
     copyable: true,
     visual: {
       icon: "i-material-symbols-directions-run",
@@ -978,9 +978,9 @@ export const CHARMS = [
     description:
       "{trigger:On line scored with under} {coins:$10}{trigger::} {coins:+$2}.",
     keywords: [],
-    tags: ["charm", "coins", "common", "currency"],
-    rarity: "common",
-    cost: 3,
+    tags: ["charm", "coins", "currency", "uncommon"],
+    rarity: "uncommon",
+    cost: 5,
     copyable: true,
     visual: {
       icon: "i-material-symbols-wallet",
@@ -1022,11 +1022,11 @@ export const CHARMS = [
     trigger: "passive",
     effect: "action",
     description:
-      "{trigger:After first line scored each round:} {count:+30} speed this round.",
+      "{trigger:After first line scored each round:} {count:+20} speed this round.",
     keywords: [],
-    tags: ["action", "charm", "common", "passive", "speed"],
-    rarity: "common",
-    cost: 3,
+    tags: ["action", "charm", "passive", "speed", "uncommon"],
+    rarity: "uncommon",
+    cost: 5,
     copyable: false,
     blacklistedForCopy: true,
     visual: {
@@ -1034,7 +1034,7 @@ export const CHARMS = [
     },
     getSpeedModifiers(state) {
       return state.scoringSessions >= 1 || state.spurredHeelActiveThisRound
-        ? { playerSpeed: 30 }
+        ? { playerSpeed: 20 }
         : {};
     },
   }),
@@ -1931,9 +1931,9 @@ export const CHARMS = [
     description:
       "{mult:+4 mult} per empty charm slot (counts itself as empty).",
     keywords: [],
-    tags: ["charm", "common", "mult", "passive"],
-    rarity: "common",
-    cost: 4,
+    tags: ["charm", "mult", "passive", "uncommon"],
+    rarity: "uncommon",
+    cost: 6,
     copyable: true,
     visual: {
       icon: "i-material-symbols-crop-square",
@@ -3005,9 +3005,9 @@ export const CHARMS = [
     description:
       "{trigger:On} {discard:discard} {trigger:used:} permanently {base:+6 base}.",
     keywords: ["discard"],
-    tags: ["base", "charm", "combat", "common", "discard", "growth"],
-    rarity: "common",
-    cost: 4,
+    tags: ["base", "charm", "combat", "discard", "growth", "uncommon"],
+    rarity: "uncommon",
+    cost: 6,
     copyable: true,
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
