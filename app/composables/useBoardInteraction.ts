@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import type { PlacementPreviewResult } from '~/engine/placementPreview'
 import type { CellIndex, LineId, TrickTargetMode } from '~/engine/types'
 import { STANDARD_LINES } from '~/engine/types'
 
@@ -59,6 +60,8 @@ const shopHoveredKind = ref<'tile' | 'beacon' | null>(null)
 const shiftHeld = ref(false)
 const hoveredSellZone = ref<'volatile' | 'trick' | 'charm' | null>(null)
 const activeForgeSlotIndex = ref<number | null>(null)
+const placementPreview = ref<PlacementPreviewResult | null>(null)
+const activePreviewLineIndex = ref(0)
 
 export function unwrapComponentEl(target: unknown): HTMLElement | null {
   if (!target) return null
@@ -291,6 +294,8 @@ export function useBoardInteraction() {
     shiftHeld,
     hoveredSellZone,
     activeForgeSlotIndex,
+    placementPreview,
+    activePreviewLineIndex,
     selectPiece,
     selectCharm,
     selectTrick,

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { animate, createScope, spring } from 'animejs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { getEffectiveSpeeds, predictNextActors } from '~/engine/actionGauge'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
 
 const runStore = useRunStore()
 const playbackStore = usePlaybackStore()
+const interaction = useBoardInteraction()
 const rootRef = ref<HTMLElement | null>(null)
 const playerRowRef = ref<HTMLElement | null>(null)
 const enemyRowRef = ref<HTMLElement | null>(null)
@@ -27,6 +29,15 @@ const speeds = computed(() =>
 const next5 = computed(() =>
   combat.value ? predictNextActors(combat.value, 5) : (['player', 'player', 'enemy', 'player', 'player'] as const)
 )
+
+const orderShiftPreview = computed(() => {
+  if (playbackStore.isPlaying) return null
+  const pr = interaction.placementPreview.value
+  if (!pr?.actionOrderChanged) return null
+  return pr.nextQueueAfter
+})
+
+const displayedQueue = computed(() => orderShiftPreview.value ?? next5.value)
 
 function animateBars() {
   const rate = playbackStore.activeEventSpeedRate
@@ -94,7 +105,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="shrink-0 w-full bg-slate-950 border-b border-slate-800/70 pl-36 pr-14 py-1.5 flex items-center gap-4">
+  <div
+    ref="rootRef"
+    class="shrink-0 w-full bg-slate-950 border-b pl-36 pr-14 py-1.5 flex items-center gap-4 transition-all duration-200"
+    :class="orderShiftPreview
+      ? 'border-amber-300/80 shadow-[0_2px_18px_rgba(251,191,36,0.35)]'
+      : 'border-slate-800/70'"
+  >
     <!-- Two thin progress bars -->
     <div class="flex-1 flex flex-col gap-1 min-w-0">
       <div ref="playerRowRef" class="flex items-center gap-2 origin-left">
@@ -154,16 +171,27 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Compact NEXT 5 Queue Pill -->
-    <div class="shrink-0 flex items-center gap-1.5 rounded-full bg-slate-900 border border-slate-800 px-3 py-1 text-[10px] font-bold">
-      <span class="text-slate-500 tracking-wider mr-0.5">NEXT</span>
+    <div
+      class="shrink-0 flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold transition-all duration-200"
+      :class="orderShiftPreview
+        ? 'bg-amber-950/50 border-amber-300/85 ring-1 ring-amber-300/70 shadow-[0_0_14px_rgba(251,191,36,0.55)] animate-pulse'
+        : 'bg-slate-900 border-slate-800'"
+    >
       <span
-        v-for="(actor, idx) in next5"
+        class="tracking-wider mr-0.5"
+        :class="orderShiftPreview ? 'text-amber-300' : 'text-slate-500'"
+      >NEXT</span>
+      <span
+        v-for="(actor, idx) in displayedQueue"
         :key="idx"
         :ref="(el) => { if (idx === 0) firstBadgeRef = (el as HTMLElement | null) }"
-        class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black"
-        :class="actor === 'player'
-          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-          : 'bg-red-500/20 border-red-500 text-red-300'"
+        class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black transition-all"
+        :class="[
+          actor === 'player'
+            ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+            : 'bg-red-500/20 border-red-500 text-red-300',
+          orderShiftPreview && next5[idx] !== actor ? 'ring-1 ring-amber-300 scale-105' : '',
+        ]"
       >
         {{ actor === 'player' ? 'P' : 'E' }}
       </span>

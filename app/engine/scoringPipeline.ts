@@ -1,3 +1,9 @@
+import {
+  FORMATIONS,
+  ensureRunFormations,
+  getEffectiveFormationsForLine,
+  getFormationStats,
+} from '../data/formations'
 import type { GameConfig } from './config'
 import {
   addCoins,
@@ -12,7 +18,8 @@ import {
   hasActiveCharm,
   isCharmActive,
   isPieceDisabled,
-  isPlainPiece
+  isPlainPiece,
+  isTileDisabled
 } from './effects'
 import {
   getBeaconDef,
@@ -30,6 +37,7 @@ import {
   type CellIndex,
   type CombatState,
   type CompletedLine,
+  type FormationId,
   type GameEvent,
   type LineId,
   type OwnedItemState,
@@ -96,6 +104,7 @@ export interface LineScoreResult {
   scoredCells: CellIndex[]
   triggeredBeaconLines: LineId[]
   triggeredMountedBeacons: Array<{ uid: string; category: TypedBeaconCategory }>
+  triggeredFormations: FormationId[]
   logNode: ScoreLogNode
 }
 
@@ -117,9 +126,11 @@ export function scoreCompletedLine(opts: {
   events: GameEvent[]
   line: CompletedLine
   lineCount: number
+  isPhysicalFork?: boolean
+  allLines?: readonly CompletedLine[]
   snapshots: ResolvedCopySnapshots
 }): LineScoreResult {
-  const { run, state, config, rngState, events, line, lineCount, snapshots } = opts
+  const { run, state, config, rngState, events, line, lineCount, isPhysicalFork, allLines, snapshots } = opts
   const sortedCells = [...line.cells].sort((a, b) => a - b) as CellIndex[]
   const linePieces = sortedCells
     .map(cell => ({ cell, piece: state.grid[cell] }))
@@ -128,7 +139,7 @@ export function scoreCompletedLine(opts: {
     )
 
   let lineBase = 0
-  const initialBaseMult = config.baseLineMult ?? 2
+  const initialBaseMult = config.baseLineMult ?? 0
   let lineMult = initialBaseMult
   let followUp = 0
   let engravingTriggersCount = 0
@@ -142,6 +153,30 @@ export function scoreCompletedLine(opts: {
     beacon_line: [],
     charms: [],
     boss: []
+  }
+
+  // Starting Formation Base & Mult (replaces old fixed baseLineMult).
+  const formationsState = ensureRunFormations(run)
+  const resolvedPhysicalFork = isPhysicalFork ?? lineCount > 1
+  const activeFormations = getEffectiveFormationsForLine(
+    line,
+    resolvedPhysicalFork,
+    hasActiveCharm(state, 'rotunda')
+  )
+  const formationLogNodes: ScoreLogNode[] = []
+  for (const fId of activeFormations) {
+    const fDef = FORMATIONS[fId]
+    const lvl = formationsState[fId]?.level ?? 1
+    const stats = getFormationStats(fId, lvl)
+    lineBase += stats.base
+    lineMult = Number((lineMult + stats.mult).toFixed(2))
+    formationLogNodes.push({
+      id: nextLogId(`formation-${fId}`),
+      category: 'group',
+      label: `Formation: ${fDef.name} Lv${lvl}`,
+      deltaBase: stats.base,
+      deltaMult: stats.mult
+    })
   }
 
   let activeLogGroup: LogGroupKey = 'pieces_tiles'
@@ -290,15 +325,17 @@ export function scoreCompletedLine(opts: {
   const watchedBeacon = line.beaconLineId ? state.beacons[line.beaconLineId] : null
   const watchedBeaconDef = watchedBeacon ? getBeaconDef(watchedBeacon.defId) : undefined
 
-  // Crowning check (non-stacking): if finishing piece has Crowning engraving, all Beacons in this scoring instance act as +1 Level.
-  if (
+  // Crowning check (non-stacking): if finishing piece has Crowning engraving (or Royal Decree + any Crowning piece in line), all Beacons in this scoring instance act as +1 Level.
+  const hasRoyalDecree = hasActiveCharm(state, 'royal_decree')
+  const crowningPiece = (
     state.lastPlacedCell !== null
-    && linePieces.some(lp => lp.cell === state.lastPlacedCell && lp.piece.engraving === 'crowning')
-  ) {
+    && linePieces.find(lp => lp.cell === state.lastPlacedCell && lp.piece.engraving === 'crowning')
+  ) || (hasRoyalDecree ? linePieces.find(lp => lp.piece.engraving === 'crowning') : undefined)
+  if (crowningPiece) {
     if (!state.crowningActiveThisSession) {
       state.crowningActiveThisSession = true
-      events.push({ type: 'TRIGGER_BADGE', source: 'Crowning', label: '[Crowning!]', cell: state.lastPlacedCell, tone: 'count' })
-      emitStep('[Crowning!]', 'Crowning', 'count', undefined, { targetKind: 'piece', cell: state.lastPlacedCell })
+      events.push({ type: 'TRIGGER_BADGE', source: 'Crowning', label: '[Crowning!]', cell: crowningPiece.cell, tone: 'count' })
+      emitStep('[Crowning!]', 'Crowning', 'count', undefined, { targetKind: 'piece', cell: crowningPiece.cell })
     }
   }
 
@@ -385,7 +422,7 @@ export function scoreCompletedLine(opts: {
     const pinPiece = state.grid[pinCell]
     const tileItem = state.tiles[pinCell]
     const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
-    if (!pinPiece || !tileItem || !tileDef?.onScorePiece) return
+    if (!pinPiece || !tileItem || isTileDisabled(tileItem) || !tileDef?.onScorePiece) return
 
     if (!state.pillarPinUsedByUid) state.pillarPinUsedByUid = []
 
@@ -519,9 +556,15 @@ export function scoreCompletedLine(opts: {
         }
       }
     }
-    // Crossroad Sign: shared pivot piece in a Fork retriggers 1 extra time per copy.
-    if (lineCount > 1 && crossroadSignCount > 0 && state.lastPlacedCell === cell) {
-      externalRetriggers += crossroadSignCount
+    // Crossroad Sign: when the finishing piece triggers a physical fork (participates in 2+ completed lines),
+    // it retriggers +1 time per copy in each line it participates in.
+    if (crossroadSignCount > 0 && state.lastPlacedCell === cell) {
+      const participatingLineCount = allLines
+        ? allLines.filter(l => l.cells.includes(cell)).length
+        : (resolvedPhysicalFork ? 2 : 1)
+      if (participatingLineCount >= 2) {
+        externalRetriggers += crossroadSignCount
+      }
     }
 
     const totalCycles = Math.max(1, 1 + externalRetriggers)
@@ -585,8 +628,59 @@ export function scoreCompletedLine(opts: {
       const runTileBeneathCore = (): void => {
         if (tilesDisabledByShroud) return
         const tileItem = state.tiles[cell]
-        const tileDef = tileItem ? getTileDef(tileItem.defId) : undefined
-        if (!tileItem || !tileDef?.onScorePiece) return
+        if (tileItem && isTileDisabled(tileItem)) return
+        if (!tileItem) {
+          // Tuning Crystal: Resonant piece on empty cell copies 1 random non-disabled installed tile.
+          if (piece.engraving === 'resonant') {
+            const installedTiles: Array<{ cell: CellIndex; item: OwnedItemState; def: NonNullable<ReturnType<typeof getTileDef>> }> = []
+            for (let ti = 0; ti < 9; ti++) {
+              const tItem = state.tiles[ti]
+              if (!tItem || isTileDisabled(tItem)) continue
+              const tDef = getTileDef(tItem.defId)
+              if (tDef?.onScorePiece) {
+                installedTiles.push({ cell: ti as CellIndex, item: tItem, def: tDef })
+              }
+            }
+            if (installedTiles.length > 0) {
+              for (let cIdx = 0; cIdx < state.charms.length; cIdx++) {
+                const charm = state.charms[cIdx]!
+                if (!isCharmActive(state, charm.uid)) continue
+                const copied = snapshots.charmCopies.get(cIdx)
+                const triggers: Array<{ isPrism: boolean }> = []
+                if (charm.defId === 'tuning_crystal') triggers.push({ isPrism: false })
+                if (copied?.defId === 'tuning_crystal') triggers.push({ isPrism: true })
+                for (const trig of triggers) {
+                  const picked = pickRandom(installedTiles, rngState)
+                  if (!picked) continue
+                  let allowed = true
+                  if (effectiveBossRule === 'tollbooth') {
+                    if (state.coins >= 1) {
+                      addCoins(state, -1, events, 'Tollbooth', true)
+                    } else {
+                      events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need $1)', cell })
+                      allowed = false
+                    }
+                  }
+                  if (!allowed) continue
+                  const tcLog = makeLogNode(
+                    'tile',
+                    `Tuning Crystal${trig.isPrism ? ' (Prism)' : ''} → ${picked.def.name} @ Cell ${cell}`,
+                    picked.item.defId
+                  )
+                  activeLogGroup = 'charms'
+                  activeLogNode = tcLog
+                  pushLogNode('charms', tcLog)
+                  events.push({ type: 'TRIGGER_BADGE', source: 'Tuning Crystal', label: picked.def.name, cell, tone: 'count' })
+                  picked.def.onScorePiece?.(makePieceCtx('tile'), picked.item)
+                  activeLogNode = null
+                }
+              }
+            }
+          }
+          return
+        }
+        const tileDef = getTileDef(tileItem.defId)
+        if (!tileDef?.onScorePiece) return
         let tileAllowed = false
         if (effectiveBossRule === 'tollbooth') {
           if (state.coins >= 1) {
@@ -622,7 +716,7 @@ export function scoreCompletedLine(opts: {
         let firedCopperCount = 0
         for (const cCell of connectedCells) {
           const cTile = state.tiles[cCell]
-          const cTileDef = cTile ? getTileDef(cTile.defId) : undefined
+          const cTileDef = cTile && !isTileDisabled(cTile) ? getTileDef(cTile.defId) : undefined
           if (!cTile || !cTileDef?.onScorePiece) continue
           let cAllowed = true
           if (effectiveBossRule === 'tollbooth') {
@@ -814,7 +908,7 @@ export function scoreCompletedLine(opts: {
           echoAvailable.push('engraving')
         }
         const echoTile = state.tiles[cell]
-        if (!tilesDisabledByShroud && echoTile && getTileDef(echoTile.defId)?.onScorePiece) echoAvailable.push('tile')
+        if (!tilesDisabledByShroud && echoTile && !isTileDisabled(echoTile) && getTileDef(echoTile.defId)?.onScorePiece) echoAvailable.push('tile')
 
         if (echoAvailable.length > 0) {
           for (let ec = 0; ec < echoChamberCount; ec++) {
@@ -1176,12 +1270,15 @@ export function scoreCompletedLine(opts: {
       : (line.isTorus ? 'Torus Line' : line.isRefracted ? 'Refracted Line' : `Line ${line.id}`))
 
   const lineChildren: ScoreLogNode[] = [
-    {
-      id: nextLogId('base-mult'),
-      category: 'group',
-      label: 'Base Mult',
-      snapshotMult: initialBaseMult
-    },
+    ...formationLogNodes,
+    ...(initialBaseMult !== 0
+      ? [{
+          id: nextLogId('base-mult'),
+          category: 'group' as const,
+          label: 'Base Mult',
+          snapshotMult: initialBaseMult
+        }]
+      : []),
     ...groupNodes
   ]
 
@@ -1226,7 +1323,9 @@ export function scoreCompletedLine(opts: {
     handMaterials: nonEmptyHand.map(h => getEffectiveMaterial(h) ?? null),
     nonEmptyHandCount: nonEmptyHand.length,
     radiantLv3BeaconTriggers,
-    hasDisabledPiece: linePieces.some(lp => isPieceDisabled(lp.piece))
+    hasDisabledPiece: linePieces.some(lp => isPieceDisabled(lp.piece)),
+    allBlazing: linePieces.length === 3 && linePieces.every(lp => lp.piece.engraving === 'blazing'),
+    blazingInHandCount: nonEmptyHand.filter(h => h.engraving === 'blazing').length
   }
   if (!state.lineSnapshotsThisAction) state.lineSnapshotsThisAction = []
   state.lineSnapshotsThisAction.push(snapshot)
@@ -1244,6 +1343,7 @@ export function scoreCompletedLine(opts: {
     scoredCells: linePieces.map(lp => lp.cell),
     triggeredBeaconLines: Array.from(triggeredBeaconLines),
     triggeredMountedBeacons: Array.from(triggeredMountedBeacons.entries()).map(([uid, category]) => ({ uid, category })),
+    triggeredFormations: activeFormations,
     logNode
   }
 }

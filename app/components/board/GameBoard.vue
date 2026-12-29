@@ -36,9 +36,10 @@ import {
   getSellValueForBeacon,
   isBeaconMaxed,
   isPieceDisabled,
+  isTileDisabled,
 } from "~/engine/effects";
 import { getBeaconDef, getTileDef } from "~/engine/factories";
-import { previewPlacementLines } from "~/engine/lineDetector";
+import { previewPiecePlacement, type PlacementPreviewResult } from "~/engine/placementPreview";
 import { usePlaybackStore } from "~/stores/usePlaybackStore";
 import { useRunStore } from "~/stores/useRunStore";
 import type {
@@ -245,33 +246,96 @@ const activeSelectedPieceObj = computed<PieceInstance | null>(() => {
   return pool.find((p) => p?.uid === sel.uid) ?? null;
 });
 
-const previewResult = computed(() => {
-  const combat = runStore.run?.combat;
-  const hovered = interaction.hoveredCell.value;
-  const piece = activeSelectedPieceObj.value;
-  if (props.mode !== "combat" || !combat || hovered === null || !piece) {
-    return { lines: [], forkMult: 1 };
+const activePreviewSel = computed<{ source: "hand" | "volatile"; uid: string } | null>(() => {
+  if (interaction.draggingPiece.value) {
+    return {
+      source: interaction.draggingPiece.value.source,
+      uid: interaction.draggingPiece.value.uid,
+    };
   }
-  return previewPlacementLines(
-    combat,
-    piece,
-    hovered,
-    runStore.effectiveConfig,
-  );
+  return interaction.selectedPiece.value;
+});
+
+const previewResult = computed<PlacementPreviewResult | null>(() => {
+  const run = runStore.run;
+  const combat = run?.combat;
+  const hovered = interaction.hoveredCell.value;
+  const sel = activePreviewSel.value;
+  if (props.mode !== "combat" || !run || !combat || hovered === null || !sel) {
+    return null;
+  }
+  return previewPiecePlacement(run, sel.source, sel.uid, hovered);
 });
 
 const previewCells = computed<Set<number>>(
-  () => new Set(previewResult.value.lines.flatMap((l) => l.cells)),
+  () => new Set(previewResult.value?.allScoredCells ?? []),
 );
+
+const activeCyclePreviewCells = computed<Set<number>>(() => {
+  const pr = previewResult.value;
+  if (!pr || pr.lines.length < 2) return new Set();
+  const idx = interaction.activePreviewLineIndex.value % pr.lines.length;
+  return new Set(pr.lines[idx]?.cells ?? []);
+});
+
+const activePreviewLineInfo = computed(() => {
+  const pr = previewResult.value;
+  if (!pr || pr.lines.length === 0) return null;
+  const idx = interaction.activePreviewLineIndex.value % pr.lines.length;
+  const line = pr.lines[idx];
+  if (!line) return null;
+  return {
+    label: line.label,
+    index: idx,
+    totalLines: pr.lines.length,
+    forkMult: pr.forkMult,
+  };
+});
 
 const previewBeaconLines = computed<Set<LineId>>(
   () =>
     new Set(
-      previewResult.value.lines
-        .map((l) => l.beaconLineId)
+      (previewResult.value?.lines ?? [])
+        .map((l) => l.line.beaconLineId)
         .filter((id): id is LineId => id !== null),
     ),
 );
+
+let previewCycleTimer: ReturnType<typeof setInterval> | null = null;
+function stopPreviewCycleTimer() {
+  if (previewCycleTimer !== null) {
+    clearInterval(previewCycleTimer);
+    previewCycleTimer = null;
+  }
+}
+
+watch(
+  [previewResult, () => interaction.hoveredCell.value],
+  ([pr]) => {
+    interaction.placementPreview.value = pr;
+    interaction.activePreviewLineIndex.value = 0;
+    stopPreviewCycleTimer();
+    if (pr && pr.lines.length >= 2) {
+      // UI speed only (0.5x): intentionally not scaled by playbackStore speed multipliers.
+      previewCycleTimer = setInterval(() => {
+        const cur = interaction.placementPreview.value;
+        if (!cur || cur.lines.length < 2) {
+          stopPreviewCycleTimer();
+          return;
+        }
+        interaction.activePreviewLineIndex.value =
+          (interaction.activePreviewLineIndex.value + 1) % cur.lines.length;
+      }, 2200);
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  stopPreviewCycleTimer();
+  interaction.placementPreview.value = null;
+  interaction.activePreviewLineIndex.value = 0;
+});
 
 const innerTileClipStyle = {
   clipPath:
@@ -399,7 +463,9 @@ function isTileDormant(cell: CellIndex): boolean {
   const combat = runStore.run?.combat;
   if (!combat) return false;
   const meta = getTileMeta(cell);
-  if (!meta?.def.isDormant) return false;
+  if (!meta) return false;
+  if (isTileDisabled(meta.item)) return true;
+  if (!meta.def.isDormant) return false;
   return meta.def.isDormant(meta.item, combat);
 }
 
@@ -916,12 +982,33 @@ onBeforeUnmount(() => {
     class="relative flex flex-col items-center select-none"
     :class="playbackStore.boardShaking ? 'ttr-shake' : ''"
   >
-    <!-- Fork Preview Pill when hovering/dragging completing a multi-line fork -->
+    <!-- Stacked Formation & Fork Preview Pills above Boss HP bar -->
     <div
-      v-if="previewResult.forkMult > 1"
-      class="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-40 rounded-full border border-rose-400 bg-rose-950/95 px-3 py-0.5 text-xs font-extrabold text-rose-300 shadow-lg"
+      v-if="activePreviewLineInfo && !playbackStore.isPlaying"
+      class="pointer-events-none absolute bottom-full mb-11 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1 whitespace-nowrap"
     >
-      FORK ×{{ previewResult.forkMult }}
+      <div
+        v-if="activePreviewLineInfo.forkMult > 1"
+        class="rounded-full border border-rose-400 bg-rose-950/95 px-3 py-0.5 text-xs font-extrabold text-rose-300 shadow-lg"
+      >
+        FORK ×{{ activePreviewLineInfo.forkMult }}
+      </div>
+      <div class="grid place-items-center">
+        <Transition name="ttr-preview-crossfade">
+          <div
+            :key="`${activePreviewLineInfo.index}-${activePreviewLineInfo.label}`"
+            class="col-start-1 row-start-1 inline-flex items-center gap-1.5 rounded-full border border-indigo-400/80 bg-slate-950/95 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-200 shadow-lg"
+          >
+            <span>{{ activePreviewLineInfo.label }}</span>
+            <span
+              v-if="activePreviewLineInfo.totalLines > 1"
+              class="rounded bg-amber-500/20 border border-amber-300/60 px-1 py-0 text-[9px] font-black text-amber-200 tabular-nums"
+            >
+              {{ activePreviewLineInfo.index + 1 }}/{{ activePreviewLineInfo.totalLines }}
+            </span>
+          </div>
+        </Transition>
+      </div>
     </div>
 
     <!-- Click-to-Sell / Drag-to-Sell Beacon Zone (Combat, Shop, Prep, Pack Open) -->
@@ -1259,6 +1346,36 @@ onBeforeUnmount(() => {
             />
           </svg>
 
+          <!-- Fork Cycle Smooth Glowing Border Overlay (UI speed 0.5x, never accelerated) -->
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            class="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible transition-[opacity,filter] duration-[800ms] ease-in-out"
+            :class="
+              activeCyclePreviewCells.has(rIdx * 3 + cIdx - 1)
+                ? 'opacity-100'
+                : 'opacity-0'
+            "
+            :style="
+              activeCyclePreviewCells.has(rIdx * 3 + cIdx - 1)
+                ? {
+                    filter:
+                      'drop-shadow(0 0 8px rgba(251, 191, 36, 0.9)) drop-shadow(0 0 3px rgba(253, 224, 71, 0.75))',
+                  }
+                : { filter: 'drop-shadow(0 0 0px rgba(251, 191, 36, 0))' }
+            "
+            aria-hidden="true"
+          >
+            <polygon
+              :points="BOARD_CELL_POLYGON_POINTS"
+              fill="none"
+              stroke="var(--color-amber-300)"
+              stroke-width="3.2"
+              stroke-linejoin="round"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+
           <!-- Transform Fade Shimmer Overlay -->
           <div
             v-if="transformFlashCells[rIdx * 3 + cIdx - 1]"
@@ -1401,15 +1518,9 @@ onBeforeUnmount(() => {
               :suppress-floating-tooltip="true"
             >
               <template #overlay>
-                <!-- V6 Obsidian Hourglass Charge Indicator (hidden once spent) -->
+                <!-- Protected Status Indicator (hidden once spent) -->
                 <span
-                  v-if="
-                    ((grid[rIdx * 3 + cIdx - 1]!.tempMaterial ??
-                      grid[rIdx * 3 + cIdx - 1]!.material) === 'obsidian' ||
-                      getMirroredMat((rIdx * 3 + cIdx - 1) as CellIndex) ===
-                        'obsidian') &&
-                    !grid[rIdx * 3 + cIdx - 1]!.obsidianSurviveUsed
-                  "
+                  v-if="grid[rIdx * 3 + cIdx - 1]!.protected"
                   class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
                   title="Protected: stays on board through 1 clear or wipe"
                 >
@@ -1448,10 +1559,7 @@ onBeforeUnmount(() => {
             >
               <template #overlay>
                 <span
-                  v-if="
-                    (ex.piece.tempMaterial ?? ex.piece.material) ===
-                      'obsidian' && !ex.piece.obsidianSurviveUsed
-                  "
+                  v-if="ex.piece.protected"
                   class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
                 >
                   <UIcon

@@ -139,7 +139,7 @@ export function getItemGrowthBadges(
     case 'appraisers_scale': {
       if (!activeBeacons) return badges
       const total = getCombinedOwnedSellValue({ charms: activeCharms, beacons: activeBeacons }, cfg)
-      if (total > 0) badges.push({ kind: 'base', label: formatGrowthNumber(total) })
+      if (total > 0) badges.push({ kind: 'base', label: formatGrowthNumber(total * 4) })
       return badges
     }
     case 'minimalist_box': {

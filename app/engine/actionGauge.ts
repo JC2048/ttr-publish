@@ -218,7 +218,7 @@ export function advancePlayerGauge(
   config: GameConfig,
   events: GameEvent[],
   source: string,
-  opts: { cell?: CellIndex; fromLineScore?: boolean; run?: RunState } = {}
+  opts: { cell?: CellIndex; fromLineScore?: boolean; run?: RunState; fromSwift?: boolean } = {}
 ): number {
   const hasTachyon = hasActiveCharm(state, 'tachyon')
   let allowed = Math.max(0, rawAmount)
@@ -242,8 +242,14 @@ export function advancePlayerGauge(
   const beforeGauge = state.playerGauge
   let remainingRaw = allowed
 
+  // Momentum Vault: Advance from Swift pieces bypasses Step B decay (100% efficient).
+  if (opts.fromSwift && hasActiveCharm(state, 'momentum_vault')) {
+    state.playerGauge = Number((state.playerGauge + remainingRaw).toFixed(2))
+    remainingRaw = 0
+  }
+
   // Step A — Fill current turn (playerGauge < 100) at 100% efficiency
-  if (state.playerGauge < 100) {
+  if (remainingRaw > 1e-9 && state.playerGauge < 100) {
     const toFill = 100 - state.playerGauge
     if (remainingRaw < toFill) {
       state.playerGauge += remainingRaw
@@ -309,6 +315,9 @@ export function staggerEnemyGauge(
   if (allowed <= 0) return 0
   const applied = Number(allowed.toFixed(2))
   state.enemyStaggerRemaining = Number(((state.enemyStaggerRemaining ?? 0) + applied).toFixed(2))
+  if (state.enemyStaggerRemaining >= 100) {
+    state.frozenInTimeTriggered = true
+  }
   events.push({
     type: 'GAUGE_MODIFIED',
     target: 'enemy',

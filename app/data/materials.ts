@@ -102,9 +102,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Obsidian",
     category: "Material · Survival",
-    description: "{protected:Protected} when placed on board.",
+    description: "Gains {protected:protected} when placed.",
     keywords: ["material", "protected"],
-    tags: ["material", "obsidian", "protected", "survival", "wipe"],
+    tags: ["material", "obsidian", "protected", "survival"],
     survivesFirstClearOrWipe: true,
     visual: {
       icon: "i-material-symbols-security",

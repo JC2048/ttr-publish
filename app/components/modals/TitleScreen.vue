@@ -476,36 +476,29 @@ const otherStatRows = computed(() => {
         modified: a.basePieceValue !== b.basePieceValue,
       },
       {
-        label: "Base Mult",
-        value: String(a.baseLineMult),
-        modified: a.baseLineMult !== b.baseLineMult,
-      },
-    ],
-    [
-      {
         label: "Hand Size",
         value: String(a.handSize),
         modified: a.handSize !== b.handSize,
       },
+    ],
+    [
       {
         label: "Volatile Tray",
         value: String(a.volatileTrayCap),
         modified: a.volatileTrayCap !== b.volatileTrayCap,
       },
-    ],
-    [
       {
         label: "Trick Hand",
         value: String(a.trickCap),
         modified: a.trickCap !== b.trickCap,
       },
+    ],
+    [
       {
         label: "Max HP",
         value: String(a.playerStartMaxHp),
         modified: a.playerStartMaxHp !== b.playerStartMaxHp,
       },
-    ],
-    [
       {
         label: "Base Speed",
         value: String(a.playerBaseSpeed),

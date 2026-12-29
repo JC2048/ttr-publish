@@ -2,6 +2,12 @@ import type { CharmShapeId } from '../composables/usePolygonShape'
 
 export type CellIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 export type LineId = 'R0' | 'R1' | 'R2' | 'C0' | 'C1' | 'C2' | 'D0' | 'D1'
+export type FormationId = 'vertical' | 'horizontal' | 'cross' | 'diagonal' | 'fork' | 'bent' | 'torus'
+
+export interface FormationProgress {
+  level: number
+  playCount: number
+}
 
 export const LINE_ORDER: readonly LineId[] = ['R0', 'R1', 'R2', 'C0', 'C1', 'C2', 'D0', 'D1'] as const
 
@@ -111,6 +117,8 @@ export interface PieceInstance {
   placedThisTurn?: boolean
   movedThisTurn?: boolean
   placedTurn?: number
+  protected?: boolean
+  /** @deprecated Replaced by general `protected` status in v20 Plan B. */
   obsidianSurviveUsed?: boolean
   disabledThisRound?: boolean
   temperCount?: number
@@ -280,6 +288,8 @@ export interface ScoredLineSnapshot {
   nonEmptyHandCount: number
   radiantLv3BeaconTriggers: number
   hasDisabledPiece?: boolean
+  allBlazing?: boolean
+  blazingInHandCount?: number
 }
 
 export interface CombatState {
@@ -381,6 +391,9 @@ export interface CombatState {
   fossilizedNineAmberTriggered?: boolean
   liveWireTriggered?: boolean
   machGridTriggered?: boolean
+  frozenInTimeTriggered?: boolean
+  fatedBothSucceededThisCombat?: boolean
+  endedAtMaxShieldNoDamage?: boolean
   maxRadiantLv3TriggersInSession?: number
   defeatedDuringAiTurn?: boolean
   tookHpDamageThisCombat?: boolean
@@ -417,6 +430,8 @@ export type PackKind =
   | 'mega_coating'
   | 'chisel'
   | 'mega_chisel'
+  | 'blueprint'
+  | 'large_blueprint'
 
 export interface ShopPackOffer {
   uid: string
@@ -427,12 +442,13 @@ export interface ShopPackOffer {
 
 export interface PackOption {
   uid: string
-  kind: 'new_permanent_piece' | 'volatile_piece' | 'tile' | 'beacon' | 'charm' | 'trick' | 'material_imbue' | 'engraving_imbue'
+  kind: 'new_permanent_piece' | 'volatile_piece' | 'tile' | 'beacon' | 'charm' | 'trick' | 'material_imbue' | 'engraving_imbue' | 'formation_upgrade'
   defId: string
   label: string
   piece?: PieceInstance
   charmTag?: CharmTag
   beaconTag?: BeaconTag
+  picked?: boolean
 }
 
 export interface PackOpenState {
@@ -454,6 +470,7 @@ export type ForgeSectionKind =
   | 'purifier'
   | 'blood_temper'
   | 'great_magician'
+  | 'drafting_table'
 
 export type GreatMagicianSpellId =
   | 'convert_hand_engraving'
@@ -467,6 +484,7 @@ export type GreatMagicianSpellId =
   | 'mosaic_surge'
   | 'constellation_rite'
   | 'phantasm'
+  | 'master_plan'
 
 export interface ForgeSlotState {
   uid: string
@@ -477,6 +495,8 @@ export interface ForgeSlotState {
   packKind?: PackKind
   packPrice?: number
   spellId?: GreatMagicianSpellId
+  formationId?: FormationId
+  freeRerollsLeft?: number
 }
 
 export interface ForgeUsePayload {
@@ -574,6 +594,7 @@ export interface RunState {
   forgeSpeedBonus?: number
   forgeSpeedPurchases?: number
   bloodTemperStacks?: number
+  formations: Record<FormationId, FormationProgress>
   combat: CombatState | null
   shop: ShopState | null
   lastRoundClear: RoundClearSummary | null

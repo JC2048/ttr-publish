@@ -1,3 +1,12 @@
+import {
+  FORMATIONS,
+  ensureRunFormations,
+  getEffectiveFormationsForLine,
+  getMostPlayedFormations,
+  getUnlockedFormations,
+  triggerDraftingMastery,
+  upgradeFormation,
+} from "../data/formations";
 import { getSetDef } from "../data/sets";
 import { getEffectiveConfig, type GameConfig } from "./config";
 import { getDevCheats, getUnlockStatus } from "./devCheats";
@@ -301,6 +310,8 @@ export const ALL_PACK_KINDS: readonly PackKind[] = [
   "mega_coating",
   "chisel",
   "mega_chisel",
+  "blueprint",
+  "large_blueprint",
 ] as const;
 
 function getShopShelfCharmIds(shop: ShopState | null | undefined): Set<string> {
@@ -430,6 +441,7 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
   for (const tile of run.tiles) {
     if (!tile) continue;
     tile.runtime.usedThisRound = false;
+    tile.runtime.disabledThisRound = false;
     if (tile.defId === "kiln_tile") tile.runtime.placeGrows = 0;
   }
   for (const lineId of LINE_ORDER) {
@@ -449,7 +461,8 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
     } else if (
       charm.defId === "corner_mirror" ||
       charm.defId === "tribute_chute" ||
-      charm.defId === "scribes_nib"
+      charm.defId === "scribes_nib" ||
+      charm.defId === "wax_seal"
     ) {
       charm.runtime.usedThisRound = false;
     } else if (charm.defId === "pendulum_weight") {
@@ -876,6 +889,39 @@ function openPackOffer(
       0,
       5,
     );
+  } else if (packKind === "blueprint" || packKind === "large_blueprint") {
+    const unlocked = getUnlockedFormations(run);
+    if (unlocked.length === 0) {
+      return { ok: false, error: "No Formations available" };
+    }
+    const count = Math.min(
+      packKind === "large_blueprint" ? 5 : 3,
+      unlocked.length,
+    );
+    const chosen: import("./types").FormationId[] = [];
+    const hasMasterKey = run.charms.some(
+      (c) => c.defId === "master_key" && !c.locked,
+    );
+    if (hasMasterKey) {
+      const mostPlayed = getMostPlayedFormations(run);
+      const guaranteed = pickRandom(mostPlayed, run.rngState);
+      if (guaranteed && unlocked.includes(guaranteed)) {
+        chosen.push(guaranteed);
+      }
+    }
+    const rest = unlocked.filter((id) => !chosen.includes(id));
+    shuffleInPlace(rest, run.rngState);
+    while (chosen.length < count && rest.length > 0) {
+      chosen.push(rest.shift()!);
+    }
+    for (const fId of chosen) {
+      options.push({
+        uid: createUid(run, "popt"),
+        kind: "formation_upgrade",
+        defId: fId,
+        label: FORMATIONS[fId].name,
+      });
+    }
   }
 
   run.coins -= price;
@@ -889,7 +935,7 @@ function openPackOffer(
     packUid,
     packKind,
     options,
-    picksRemaining: 1,
+    picksRemaining: packKind === "large_blueprint" ? 2 : 1,
     ...(targetPieces ? { targetPieces } : {}),
   };
   const seen = new Set(run.shop.seenPackCharmIds ?? []);
@@ -928,6 +974,7 @@ export function pickPackOption(
   const pack = run.shop.openPack;
   const opt = pack.options.find((o) => o.uid === optionUid);
   if (!opt) return { ok: false, error: "Option not found" };
+  if (opt.picked) return { ok: false, error: "Option already picked" };
 
   const config = getEffectiveConfig(run.difficultyTier, run.setId);
 
@@ -1081,6 +1128,16 @@ export function pickPackOption(
         state: null,
         item: charm,
       });
+    }
+  } else if (opt.kind === "formation_upgrade") {
+    const fId = opt.defId as import("./types").FormationId;
+    if (!FORMATIONS[fId]) {
+      return { ok: false, error: "Unknown formation" };
+    }
+    upgradeFormation(run, fId);
+    if (pack.picksRemaining > 1) {
+      // Keep the option slot in place (marked picked) so remaining choices don't shift.
+      opt.picked = true;
     }
   }
 
@@ -1543,6 +1600,14 @@ export const FORGE_SECTION_META: Readonly<
     description: "Pay $8 to cast the rolled arcane rite immediately.",
     targetMode: "instant",
   },
+  drafting_table: {
+    name: "Drafting Table",
+    shortLabel: "Draft",
+    icon: "i-material-symbols-architecture",
+    description:
+      "Upgrade the displayed Formation by +1 Level. Includes 2 free rerolls ($0).",
+    targetMode: "instant",
+  },
 };
 
 export const GREAT_MAGICIAN_SPELL_META: Readonly<
@@ -1612,6 +1677,11 @@ export const GREAT_MAGICIAN_SPELL_META: Readonly<
     description:
       "If 2+ Charms, destroy 1 random non-Everlasting Charm; copy 1 remaining Charm with no tag.",
     icon: "i-material-symbols-compare-arrows",
+  },
+  master_plan: {
+    name: "Master Plan",
+    description: "Upgrade all unlocked Formations by +1 Level.",
+    icon: "i-material-symbols-map",
   },
 };
 
@@ -1755,6 +1825,8 @@ export function getForgeSlotBaseCost(
       return 0;
     case "great_magician":
       return 8;
+    case "drafting_table":
+      return 3;
   }
 }
 
@@ -1770,6 +1842,7 @@ export const FORGE_SECTION_WEIGHTS: Readonly<Record<ForgeSectionKind, number>> =
     purifier: 10,
     blood_temper: 5,
     great_magician: 40,
+    drafting_table: 15,
   };
 
 export function getEligibleGreatMagicianSpells(
@@ -1807,6 +1880,7 @@ export function getEligibleGreatMagicianSpells(
         getVolatileTrayCap({ charms: run.charms }, config),
   );
   add("grand_duplication", 15, previewLen > 0);
+  add("master_plan", 15, getUnlockedFormations(run).length > 0);
   add(
     "phantasm",
     14,
@@ -1881,6 +1955,7 @@ export function rollForgeSlot(
     "great_magician",
     getEligibleGreatMagicianSpells(run, excludeSpellIds).length >= 1,
   );
+  addIfEligible("drafting_table", getUnlockedFormations(run).length >= 1);
 
   if (eligible.length === 0) return null;
   const total = eligible.reduce((sum, entry) => sum + entry.weight, 0);
@@ -1909,9 +1984,49 @@ export function rollForgeSlot(
   } else if (kind === "great_magician") {
     slot.spellId =
       rollGreatMagicianSpell(run, excludeSpellIds) ?? "convert_hand_material";
+  } else if (kind === "drafting_table") {
+    const unlocked = getUnlockedFormations(run);
+    slot.formationId = pickRandom(unlocked, run.rngState) ?? "vertical";
+    slot.freeRerollsLeft = 2;
   }
 
   return slot;
+}
+
+export function rerollDraftingTable(
+  run: RunState,
+  slotIndex: number,
+): { ok: boolean; error?: string } {
+  if (run.phase !== "SHOP" || !run.shop) {
+    return { ok: false, error: "Not in shop" };
+  }
+  if (
+    run.shop.openPack ||
+    run.shop.pendingTileDefId ||
+    run.shop.pendingBeaconDefId
+  ) {
+    return { ok: false, error: "Finish current shop action first" };
+  }
+  const slot = run.shop.forgeSlots[slotIndex];
+  if (!slot || slot.kind !== "drafting_table") {
+    return { ok: false, error: "Not a Drafting Table slot" };
+  }
+  if (slot.usedCount > 0) {
+    return { ok: false, error: "Drafting Table already used" };
+  }
+  if ((slot.freeRerollsLeft ?? 0) <= 0) {
+    return { ok: false, error: "No free rerolls remaining" };
+  }
+  const unlocked = getUnlockedFormations(run);
+  const candidates = unlocked.filter((id) => id !== slot.formationId);
+  if (candidates.length === 0) {
+    return { ok: false, error: "No other Formations available" };
+  }
+  const next = pickRandom(candidates, run.rngState);
+  if (!next) return { ok: false, error: "No other Formations available" };
+  slot.formationId = next;
+  slot.freeRerollsLeft = (slot.freeRerollsLeft ?? 1) - 1;
+  return { ok: true };
 }
 
 export function rerollForgeSlots(run: RunState): {
@@ -2266,6 +2381,19 @@ function executeGreatMagicianSpell(
         message: `Copied ${copyDef?.name ?? source.defId} (no modifier)`,
       };
     }
+    case "master_plan": {
+      const unlocked = getUnlockedFormations(run);
+      ensureRunFormations(run);
+      for (const fId of unlocked) {
+        upgradeFormation(run, fId, { triggerDraftingMastery: false });
+      }
+      // Master Plan triggers Drafting Mastery ONCE (not once per Formation).
+      triggerDraftingMastery(run);
+      return {
+        ok: true,
+        message: `Upgraded all ${unlocked.length} unlocked Formations by +1 Level`,
+      };
+    }
   }
 }
 
@@ -2478,6 +2606,21 @@ export function useForgeSlot(
       charge(cost);
       markUsed();
       return res;
+    }
+    case "drafting_table": {
+      const cost = 3;
+      if (run.coins < cost) return { ok: false, error: "Not enough $" };
+      const fId = slot.formationId;
+      if (!fId || !FORMATIONS[fId]) {
+        return { ok: false, error: "No Formation rolled" };
+      }
+      charge(cost);
+      const nextLvl = upgradeFormation(run, fId);
+      markUsed();
+      return {
+        ok: true,
+        message: `${FORMATIONS[fId].name} reached Lv ${nextLvl}!`,
+      };
     }
   }
 }

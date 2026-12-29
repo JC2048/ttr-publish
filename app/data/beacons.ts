@@ -1,15 +1,16 @@
-import { advancePlayerGauge } from "../engine/actionGauge";
+import { advancePlayerGauge, staggerEnemyGauge } from "../engine/actionGauge";
 import {
   addCoins,
   getEffectiveMaterial,
   getMaterialMatches,
   getMaterialMatchesAt,
   getMirroredMaterialForCell,
+  isPlainPiece,
   notifyFortuneBeaconCoins,
   withPerRoundCap,
 } from "../engine/effects";
-import { defineBeacon } from "../engine/factories";
-import { STANDARD_LINES, type MaterialId } from "../engine/types";
+import { defineBeacon, getBeaconDef } from "../engine/factories";
+import { LINE_ORDER, STANDARD_LINES, type MaterialId } from "../engine/types";
 
 function pickLevelValue<T>(table: readonly T[], level: number): T {
   const idx = Math.max(0, Math.min(table.length - 1, Math.floor(level) - 1));
@@ -457,6 +458,245 @@ export const BEACONS = [
       if (matchingInHand <= 0) return;
       const perMatch = pickLevelValue([4, 6, 8, 10], level);
       ctx.addBase(perMatch * matchingInHand, "Vesper Beacon");
+    },
+  }),
+
+  // --- v20 Plan B: 8 New Beacons (Task 30b) ---
+  defineBeacon({
+    id: "solstice_spire",
+    name: "Solstice Spire",
+    beaconCategory: "radiant",
+    category: "Radiant · Mult",
+    description:
+      "Line scored: {mult:×1.25 / ×1.5 / ×1.75 / ×2.0 mult} if this line is part of a {fork:fork}.",
+    keywords: ["fork"],
+    tags: ["beacon", "fork", "mult", "radiant", "rare", "xmult"],
+    rarity: "rare",
+    cost: 6,
+    copyable: true,
+    visual: {
+      icon: "i-material-symbols-wb-sunny",
+      bgClass: RADIANT_STYLE.bgClass,
+      borderClass: RADIANT_STYLE.borderClass,
+      iconColorClass: "text-np-yamabuki",
+    },
+    onScoreLine(ctx, _item, level) {
+      if (ctx.lineCount <= 1) return;
+      ctx.mulMult(pickLevelValue([1.25, 1.5, 1.75, 2.0], level), "Solstice Spire");
+    },
+  }),
+  defineBeacon({
+    id: "cinder_lantern",
+    name: "Cinder Lantern",
+    beaconCategory: "radiant",
+    category: "Radiant · Mult",
+    description:
+      "Piece scored on this line: {mult:+2 / +3 / +4 / +5 mult} if it is a {plain_piece:plain} piece or {volatile:volatile}.",
+    keywords: ["plain", "volatile"],
+    tags: ["beacon", "common", "mult", "plain", "radiant", "volatile"],
+    rarity: "common",
+    cost: 2,
+    copyable: true,
+    visual: {
+      icon: "i-material-symbols-lightbulb",
+      bgClass: RADIANT_STYLE.bgClass,
+      borderClass: RADIANT_STYLE.borderClass,
+      iconColorClass: "text-np-usugaki",
+    },
+    onPieceScoredOnLine(ctx, _lineId, _item, level, _cell, piece) {
+      if (!isPlainPiece(piece) && !piece.isVolatile) return;
+      ctx.addMult(pickLevelValue([2, 3, 4, 5], level), "Cinder Lantern");
+    },
+  }),
+  defineBeacon({
+    id: "sentinel_beam",
+    name: "Sentinel Beam",
+    beaconCategory: "vanguard",
+    category: "Vanguard · Base",
+    description:
+      "Piece scored on this line: {base:+10 / +20 / +30 / +40 base} if it is {protected:protected}.",
+    keywords: ["protected"],
+    tags: ["base", "beacon", "common", "protected", "vanguard"],
+    rarity: "common",
+    cost: 2,
+    copyable: true,
+    visual: {
+      icon: "i-material-symbols-shield",
+      bgClass: VANGUARD_STYLE.bgClass,
+      borderClass: VANGUARD_STYLE.borderClass,
+      iconColorClass: "text-np-fuji",
+    },
+    onPieceScoredOnLine(ctx, _lineId, _item, level, _cell, piece) {
+      if (!piece.protected) return;
+      ctx.addBase(pickLevelValue([10, 20, 30, 40], level), "Sentinel Beam");
+    },
+  }),
+  defineBeacon({
+    id: "citadel_spire",
+    name: "Citadel Spire",
+    beaconCategory: "vanguard",
+    category: "Vanguard · Base",
+    description:
+      "Line scored: {base:+15 / +30 / +45 / +60 base} per empty cell on the board.",
+    keywords: [],
+    tags: ["base", "beacon", "board", "rare", "vanguard"],
+    rarity: "rare",
+    cost: 6,
+    copyable: true,
+    visual: {
+      icon: "i-material-symbols-castle",
+      bgClass: VANGUARD_STYLE.bgClass,
+      borderClass: VANGUARD_STYLE.borderClass,
+      iconColorClass: "text-np-sora",
+    },
+    onScoreLine(ctx, _item, level) {
+      const empty = ctx.state.grid.filter((p) => p === null).length;
+      if (empty <= 0) return;
+      ctx.addBase(empty * pickLevelValue([15, 30, 45, 60], level), "Citadel Spire");
+    },
+  }),
+  defineBeacon({
+    id: "snare_flare",
+    name: "Snare Flare",
+    beaconCategory: "kinetic",
+    category: "Kinetic · Tempo",
+    description:
+      "Piece scored on this line: {stagger:stagger} enemy {count:5% / 10% / 15% / 20%}.",
+    keywords: ["stagger"],
+    tags: ["beacon", "common", "kinetic", "stagger", "tempo"],
+    rarity: "common",
+    cost: 2,
+    copyable: true,
+    visual: {
+      icon: "i-material-symbols-electric-bolt",
+      bgClass: KINETIC_STYLE.bgClass,
+      borderClass: KINETIC_STYLE.borderClass,
+      iconColorClass: "text-np-mizu",
+    },
+    onPieceScoredOnLine(ctx, _lineId, _item, level, cell) {
+      staggerEnemyGauge(
+        ctx.state,
+        pickLevelValue([5, 10, 15, 20], level),
+        ctx.events,
+        "Snare Flare",
+        cell,
+      );
+    },
+  }),
+  defineBeacon({
+    id: "chrono_lighthouse",
+    name: "Chrono Lighthouse",
+    beaconCategory: "kinetic",
+    category: "Kinetic · Tempo",
+    description:
+      "First line scored here each round: {advance:advance} {count:40% / 70% / 100% / 130%} and gain {count:+10 / +15 / +20 / +25} speed this round.",
+    keywords: ["advance"],
+    tags: ["advance", "beacon", "kinetic", "rare", "speed", "tempo"],
+    rarity: "rare",
+    cost: 6,
+    copyable: false,
+    initRuntime: () => ({ usedThisRound: false }),
+    visual: {
+      icon: "i-material-symbols-hourglass-bottom",
+      bgClass: KINETIC_STYLE.bgClass,
+      borderClass: KINETIC_STYLE.borderClass,
+      iconColorClass: "text-np-sora",
+    },
+    onScoreLine(ctx, item, level) {
+      if (item.runtime.usedThisRound) return;
+      item.runtime.usedThisRound = true;
+      const aa = pickLevelValue([40, 70, 100, 130], level);
+      const spd = pickLevelValue([10, 15, 20, 25], level);
+      advancePlayerGauge(
+        ctx.state,
+        aa,
+        ctx.config,
+        ctx.events,
+        "Chrono Lighthouse",
+        { fromLineScore: true, run: ctx.run },
+      );
+      ctx.state.playerBonusSpeedThisRound =
+        (ctx.state.playerBonusSpeedThisRound ?? 0) + spd;
+      ctx.events.push({
+        type: "TRIGGER_BADGE",
+        source: "Chrono Lighthouse",
+        label: `+${spd} Speed`,
+        value: spd,
+        tone: "count",
+      });
+    },
+  }),
+  defineBeacon({
+    id: "gilded_spire",
+    name: "Gilded Spire",
+    beaconCategory: "fortune",
+    category: "Fortune · Currency",
+    description:
+      "Line scored: gain {coins:+$1 / +$2 / +$3 / +$4} per {gold:gold} piece in the line or {fortune:fortune} beacon active (1/round, max {coins:$8}).",
+    keywords: ["gold"],
+    tags: ["beacon", "coins", "currency", "fortune", "gold", "rare"],
+    rarity: "rare",
+    cost: 6,
+    copyable: true,
+    visual: {
+      icon: "i-material-symbols-account-balance",
+      bgClass: FORTUNE_STYLE.bgClass,
+      borderClass: FORTUNE_STYLE.borderClass,
+      iconColorClass: "text-np-yamabuki",
+    },
+    onScoreLine(ctx, item, level) {
+      withPerRoundCap(ctx.state, `gilded_spire_${item.uid}`, 1, () => {
+        const goldInLine = ctx.pieces.filter((p) =>
+          getMaterialMatchesAt(ctx.state, p.cell, p.piece, ["gold"]),
+        ).length;
+        const fortuneBeacons = LINE_ORDER.filter((lineId) => {
+          const b = ctx.state.beacons[lineId];
+          return b && getBeaconDef(b.defId)?.beaconCategory === "fortune";
+        }).length;
+        const perCount = pickLevelValue([1, 2, 3, 4], level);
+        const payout = Math.min(8, (goldInLine + fortuneBeacons) * perCount);
+        if (payout <= 0) return;
+        const gained = addCoins(ctx.state, payout, ctx.events, "Gilded Spire");
+        notifyFortuneBeaconCoins(
+          ctx.run,
+          ctx.state,
+          ctx.config,
+          gained,
+          ctx.events,
+        );
+      });
+    },
+  }),
+  defineBeacon({
+    id: "warding_light",
+    name: "Warding Light",
+    beaconCategory: "typeless",
+    category: "Typeless · Survival",
+    description:
+      "First {count:1 / 1 / 2 / 3} pieces placed on this line each round become {protected:protected}.",
+    keywords: ["protected"],
+    tags: ["beacon", "protected", "survival", "typeless", "uncommon"],
+    rarity: "uncommon",
+    cost: 3,
+    copyable: false,
+    visual: {
+      icon: "i-material-symbols-verified-user",
+      bgClass: TYPELESS_STYLE.bgClass,
+      borderClass: TYPELESS_STYLE.borderClass,
+      iconColorClass: "text-np-fuji",
+    },
+    onPiecePlaced(ctx, _lineId, item, level) {
+      const cap = pickLevelValue([1, 1, 2, 3], level);
+      withPerRoundCap(ctx.state, `warding_light_${item.uid}`, cap, () => {
+        ctx.piece.protected = true;
+        ctx.events.push({
+          type: "TRIGGER_BADGE",
+          source: "Warding Light",
+          label: "Protected",
+          cell: ctx.cell,
+          tone: "count",
+        });
+      });
     },
   }),
 ];

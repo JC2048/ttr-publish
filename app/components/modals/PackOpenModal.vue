@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { animateArriveFromTop, animateBagCountBump, animateLeaveUpFade } from '~/composables/useFlyAnimation'
+import { animateArriveFromTop, animateBagCountBump, animateFormationLevelUpPopup, animateLeaveUpFade } from '~/composables/useFlyAnimation'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { formatBeaconCategory, stripCharmPrefix } from '~/composables/useItemDisplay'
 import { tailwindColorToCss } from '~/composables/usePolygonShape'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
+import { FORMATIONS, ensureRunFormations, getFormationStats } from '~/data/formations'
 import type { KeywordId } from '~/data/keywords'
 import { getBeaconDef, getCharmDef, getPieceUpgrade, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
-import { formatCharmCategory, type PackOption, type PieceInstance, type VisualToken } from '~/engine/types'
+import { formatCharmCategory, formatScoreNumber, type FormationId, type PackOption, type PieceInstance, type VisualToken } from '~/engine/types'
 import { useRunStore } from '~/stores/useRunStore'
 
 const props = defineProps<{
@@ -63,6 +64,27 @@ function optionMeta(opt: PackOption): {
   iconKind: 'piece' | 'volatile' | 'tile' | 'beacon' | 'charm' | 'trick'
   plainRect?: boolean
 } {
+  if (opt.kind === 'formation_upgrade') {
+    const fId = opt.defId as FormationId
+    const def = FORMATIONS[fId]
+    const lvl = runStore.run ? (ensureRunFormations(runStore.run)[fId]?.level ?? 1) : 1
+    const curStats = getFormationStats(fId, lvl)
+    const incBase = def?.basePerLevel ?? 0
+    const incMult = def?.multPerLevel ?? 0
+    return {
+      name: def?.name ?? opt.label,
+      category: `Formation · Lv ${lvl} → Lv ${lvl + 1}`,
+      description: `${def?.description ?? ''} Current: {base:+${formatScoreNumber(curStats.base)} Base} / {mult:+${formatScoreNumber(curStats.mult)} Mult}. Upgrade: {base:+${formatScoreNumber(incBase)} Base} / {mult:+${formatScoreNumber(incMult)} Mult}.`,
+      keywords: ['formation'],
+      visual: {
+        icon: def?.icon ?? 'i-material-symbols-architecture',
+        bgClass: 'bg-indigo-950/85',
+        borderClass: 'border-indigo-400',
+        iconColorClass: 'text-indigo-300',
+      },
+      iconKind: 'tile',
+    }
+  }
   if (opt.kind === 'material_imbue' || opt.kind === 'engraving_imbue') {
     const def = getPieceUpgrade(opt.defId)
     return {
@@ -149,6 +171,7 @@ function pieceMeta(piece: PieceInstance) {
 }
 
 function onOptionEnter(opt: PackOption) {
+  if (opt.picked) return
   if (opt.piece && !isOptionSlotFull(opt)) {
     hoverInspector.inspectPiece(opt.piece)
     return
@@ -174,13 +197,37 @@ function onOptionLeave() {
 }
 
 function onSelectOption(opt: PackOption, ev: MouseEvent) {
-  if (isOptionSlotFull(opt)) return
+  if (opt.picked || isOptionSlotFull(opt)) return
   if (isImbuePack.value) {
     selectedOptionUid.value = selectedOptionUid.value === opt.uid ? null : opt.uid
     return
   }
   hoverInspector.clearInspected()
   const srcEl = (ev.currentTarget as HTMLElement | null) ?? null
+
+  if (opt.kind === 'formation_upgrade') {
+    const fId = opt.defId as FormationId
+    const def = FORMATIONS[fId]
+    const run = runStore.run
+    if (run && def) {
+      const fromLevel = ensureRunFormations(run)[fId]?.level ?? 1
+      const fromStats = getFormationStats(fId, fromLevel)
+      const toStats = getFormationStats(fId, fromLevel + 1)
+      animateFormationLevelUpPopup(srcEl, {
+        name: def.name,
+        fromLevel,
+        toLevel: fromLevel + 1,
+        fromBase: fromStats.base,
+        toBase: toStats.base,
+        fromMult: fromStats.mult,
+        toMult: toStats.mult,
+        baseDelta: def.basePerLevel,
+        multDelta: def.multPerLevel,
+      })
+    }
+    runStore.shopPickPackOption(opt.uid)
+    return
+  }
 
   if (opt.kind === 'tile') {
     animateLeaveUpFade(srcEl, () => {
@@ -234,13 +281,13 @@ function onApplyImbue() {
       <div class="flex items-center justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <div class="text-[10px] font-bold uppercase tracking-wider text-sky-400 capitalize truncate">
-            {{ openPack.packKind.replace(/_/g, ' ') }} Pack · {{ isImbuePack ? 'Select 1 Upgrade + 1 Piece' : 'Choose 1' }}
+            {{ openPack.packKind.replace(/_/g, ' ') }} Pack · {{ isImbuePack ? 'Select 1 Upgrade + 1 Piece' : `Choose ${openPack.picksRemaining}` }}
           </div>
           <div v-if="isAnySectionFull" class="text-[10px] font-semibold text-rose-400">
             Section full — sell an item or Skip
           </div>
           <h2 v-if="!props.anchored" class="text-xl font-black text-slate-50">
-            Choose 1 Option
+            Choose {{ openPack.picksRemaining }} Option{{ openPack.picksRemaining === 1 ? '' : 's' }}
           </h2>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -346,34 +393,60 @@ function onApplyImbue() {
           class="relative flex flex-col items-center gap-1 transition-all rounded-xl p-1"
           :class="[
             opt.kind === 'tile' && pendingTileDefId === opt.defId ? 'ring-2 ring-amber-400 bg-amber-500/15 scale-105' : '',
-            isOptionSlotFull(opt) ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+            opt.picked
+              ? 'pointer-events-none'
+              : isOptionSlotFull(opt)
+                ? 'opacity-45 cursor-not-allowed'
+                : 'cursor-pointer'
           ]"
           @pointerenter="onOptionEnter(opt)"
           @pointerleave="onOptionLeave"
           @click="onSelectOption(opt, $event)"
         >
-          <CommonAppIcon
-            :kind="optionMeta(opt).iconKind"
-            :visual="optionMeta(opt).visual"
-            :name="optionMeta(opt).name"
-            :category="optionMeta(opt).category"
-            :rarity="optionMeta(opt).rarity"
-            :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Section full — sell an item or Skip)` : optionMeta(opt).description"
-            :keywords="optionMeta(opt).keywords"
-            :sections="optionMeta(opt).sections"
-            :growth-badges="opt.piece ? getPieceGrowthBadges(opt.piece, runStore.run, runStore.run?.combat ?? null) : undefined"
-            :volatile="opt.kind === 'volatile_piece'"
-            :plain-rect="optionMeta(opt).plainRect"
-            :item-tag="opt.charmTag ?? opt.beaconTag"
-            :disabled="isOptionSlotFull(opt)"
-            :suppress-floating-tooltip="true"
-            :size="props.anchored ? 'md' : 'lg'"
+          <div
+            v-if="opt.picked"
+            class="pointer-events-none absolute inset-0 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+            aria-hidden="true"
           />
-          <span
-            class="font-bold text-slate-200 text-center truncate"
-            :class="props.anchored ? 'text-[10px] max-w-[78px]' : 'text-xs max-w-[120px]'"
-          >{{ opt.label }}</span>
-          <span v-if="isOptionSlotFull(opt)" class="text-[9px] font-bold uppercase text-rose-400">Full</span>
+          <div
+            class="flex flex-col items-center gap-1"
+            :class="opt.picked ? 'invisible' : ''"
+          >
+            <LineCyclePreview
+              v-if="opt.kind === 'formation_upgrade' && FORMATIONS[opt.defId as FormationId]"
+              :frames="FORMATIONS[opt.defId as FormationId].previewFrames"
+              size="sm"
+            />
+            <CommonAppIcon
+              v-else
+              :kind="optionMeta(opt).iconKind"
+              :visual="optionMeta(opt).visual"
+              :name="optionMeta(opt).name"
+              :category="optionMeta(opt).category"
+              :rarity="optionMeta(opt).rarity"
+              :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Section full — sell an item or Skip)` : optionMeta(opt).description"
+              :keywords="optionMeta(opt).keywords"
+              :sections="optionMeta(opt).sections"
+              :growth-badges="opt.piece ? getPieceGrowthBadges(opt.piece, runStore.run, runStore.run?.combat ?? null) : undefined"
+              :volatile="opt.kind === 'volatile_piece'"
+              :plain-rect="optionMeta(opt).plainRect"
+              :item-tag="opt.charmTag ?? opt.beaconTag"
+              :disabled="isOptionSlotFull(opt)"
+              :suppress-floating-tooltip="true"
+              :size="props.anchored ? 'md' : 'lg'"
+            />
+            <span
+              class="font-bold text-slate-200 text-center truncate"
+              :class="props.anchored ? 'text-[10px] max-w-[78px]' : 'text-xs max-w-[120px]'"
+            >{{ opt.label }}</span>
+            <span
+              v-if="opt.kind === 'formation_upgrade' && runStore.run && FORMATIONS[opt.defId as FormationId]"
+              class="text-[9px] font-bold text-indigo-300 tabular-nums"
+            >
+              Lv {{ ensureRunFormations(runStore.run)[opt.defId as FormationId].level }} → {{ ensureRunFormations(runStore.run)[opt.defId as FormationId].level + 1 }}
+            </span>
+            <span v-if="isOptionSlotFull(opt)" class="text-[9px] font-bold uppercase text-rose-400">Full</span>
+          </div>
         </div>
       </div>
     </div>

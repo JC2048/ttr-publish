@@ -41,15 +41,15 @@ export const ACHIEVEMENT_STAT_KEYS: readonly AchievementStatKey[] = [
 export const MYTHIC_PRESTIGE_REQUIREMENT = 8;
 
 /**
- * 80 total achievements:
- * - 16 Rare Charm Unlocks
- * - 19 Common Charm Unlocks
- * - 10 Uncommon Charm Unlocks
- * - 11 Beacon Unlocks
+ * 72 total achievements (48 unlocks + 24 Prestige):
+ * - 18 Rare Charm Unlocks
+ * - 16 Common Charm Unlocks
+ * - 7 Uncommon Charm Unlocks
+ * - 7 Beacon Unlocks
  * - 24 Prestige Achievements
  */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  // --- Rare Charm Unlocks (16) ---
+  // --- Rare Charm Unlocks (18) ---
   {
     id: "first_blood",
     name: "First Blood",
@@ -172,8 +172,34 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "corner_mirror",
   },
+  {
+    id: "trail_of_fire",
+    name: "Trail of Fire",
+    description:
+      "Score a line of 3 blazing pieces while holding 3 blazing pieces in hand.",
+    icon: "i-material-symbols-local-fire-department",
+    category: "unlock_charm",
+    unlocksCharmId: "wildfire",
+  },
+  {
+    id: "ivory_dice",
+    name: "Ivory Dice",
+    description:
+      "Have both effects of a fated piece succeed on the same trigger.",
+    icon: "i-material-symbols-casino",
+    category: "unlock_charm",
+    unlocksCharmId: "gamblers_ledger",
+  },
+  {
+    id: "architectural_drafting",
+    name: "Architectural Drafting",
+    description: "Upgrade any formation to Lv 10 or higher.",
+    icon: "i-material-symbols-architecture",
+    category: "unlock_charm",
+    unlocksCharmId: "treasure_trove",
+  },
 
-  // --- Common Charm Unlocks (19) ---
+  // --- Common Charm Unlocks (16) ---
   {
     id: "full_metal_line",
     name: "Full Metal Line",
@@ -313,7 +339,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     unlocksCharmId: "ruby_brooch",
   },
 
-  // --- Uncommon Charm Unlocks (10) ---
+  // --- Uncommon Charm Unlocks (7) ---
   {
     id: "four_leaf_clover",
     name: "Four-Leaf Clover",
@@ -362,8 +388,16 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "abyssal_kiln",
   },
+  {
+    id: "steady_shield",
+    name: "Steady Shield",
+    description: "End a combat at max shield without taking any HP damage.",
+    icon: "i-material-symbols-shield",
+    category: "unlock_charm",
+    unlocksCharmId: "bastion_anchor",
+  },
 
-  // --- Beacon Unlocks (11) ---
+  // --- Beacon Unlocks (7) ---
   {
     id: "lucky_streak",
     name: "Lucky Streak",
@@ -406,6 +440,22 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     icon: "i-material-symbols-layers",
     category: "unlock_beacon",
     unlocksBeaconId: "ember_sconce",
+  },
+  {
+    id: "mach_grid",
+    name: "Mach Grid",
+    description: "Reach 200+ effective player speed.",
+    icon: "i-material-symbols-rocket-launch",
+    category: "unlock_beacon",
+    unlocksBeaconId: "chrono_lighthouse",
+  },
+  {
+    id: "frozen_in_time",
+    name: "Frozen in Time",
+    description: "Stack 100%+ stagger on an enemy at once.",
+    icon: "i-material-symbols-ac-unit",
+    category: "unlock_beacon",
+    unlocksBeaconId: "snare_flare",
   },
 
   // --- Prestige Achievements (24) ---
@@ -598,6 +648,14 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     hiddenDescription:
       "Become the Grandmaster of Tic-tac-toe in all its forms.",
     icon: "i-material-symbols-workspace-premium",
+    category: "prestige",
+  },
+  {
+    id: "legacy_of_the_six",
+    name: "Legacy of \u2588\u2588\u2588\u2588\u2588\u2588",
+    description: "Have a combined formation level of 46 or higher.",
+    hiddenDescription: "Push the blueprint of the grid to its legendary sum.",
+    icon: "i-material-symbols-auto-awesome",
     category: "prestige",
   },
 ] as const;

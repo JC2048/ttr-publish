@@ -38,6 +38,8 @@ export interface ShopTuningConfig {
     mega_coating: number;
     chisel: number;
     mega_chisel: number;
+    blueprint: number;
+    large_blueprint: number;
   };
   itemRarityWeights: {
     common: number;
@@ -205,7 +207,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   rentalEnabled: false,
   fragileEnabled: false,
   basePieceValue: 20,
-  baseLineMult: 6,
+  baseLineMult: 0,
   forkBonusStep: 0.25,
   retriggerHardCap: 12,
   defaultBossWipePct: 0.1,
@@ -264,6 +266,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
       mega_coating: 6,
       chisel: 4,
       mega_chisel: 6,
+      blueprint: 4,
+      large_blueprint: 6,
     },
     itemRarityWeights: {
       common: 4,

@@ -33,14 +33,19 @@ export function resolveKeywordTooltip(id: KeywordId): KeywordTooltipCard | null 
   }
 
   const upgrade = getPieceUpgrade(id)
-  if (upgrade && (upgrade.slot === 'material' || upgrade.slot === 'volatile')) {
+  if (
+    upgrade &&
+    (upgrade.slot === 'material' || upgrade.slot === 'engraving' || upgrade.slot === 'volatile')
+  ) {
     return {
       key: id,
       title: upgrade.name,
       tag: upgrade.slot === 'material'
         ? (upgrade.volatileOnly ? 'Volatile Material' : 'Material')
-        : 'Volatile',
-      headerClass: upgrade.visual.iconColorClass || (upgrade.slot === 'material' ? 'text-amber-300' : 'text-orange-300'),
+        : upgrade.slot === 'engraving'
+          ? (upgrade.volatileOnly ? 'Volatile Engraving' : 'Engraving')
+          : 'Volatile',
+      headerClass: upgrade.visual.iconColorClass || (upgrade.slot === 'material' ? 'text-amber-300' : upgrade.slot === 'engraving' ? 'text-sky-300' : 'text-orange-300'),
       description: upgrade.description,
     }
   }

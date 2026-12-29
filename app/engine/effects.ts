@@ -128,6 +128,98 @@ export function areTilesDisabledByShroud(state: Pick<CombatState, 'bossRule' | '
   return Boolean(def?.disablesTilesUntilWipe && !state.shroudClearedThisFight)
 }
 
+export function isTileDisabled(tile: OwnedItemState | null | undefined): boolean {
+  return Boolean(tile?.runtime?.disabledThisRound)
+}
+
+export function getActiveCharmCountWithPrism(state: CombatState, defId: string): number {
+  let count = 0
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!
+    if (!isCharmActive(state, charm.uid)) continue
+    if (charm.defId === defId) {
+      count += 1
+      continue
+    }
+    if (charm.defId === 'blueprint_prism') {
+      let cursor = i + 1
+      const visited = new Set<number>([i])
+      while (cursor < state.charms.length) {
+        if (visited.has(cursor)) break
+        visited.add(cursor)
+        const target = state.charms[cursor]!
+        if (!isCharmActive(state, target.uid)) break
+        if (target.defId === 'blueprint_prism') {
+          cursor += 1
+          continue
+        }
+        const def = getCharmDef(target.defId)
+        if (!def || !def.copyable || def.blacklistedForCopy) break
+        if (target.defId === defId) count += 1
+        break
+      }
+    }
+  }
+  return count
+}
+
+export function growWanderingPiece(
+  piece: PieceInstance,
+  state: CombatState,
+  events: GameEvent[],
+  cell?: CellIndex
+): number {
+  const compassCount = getActiveCharmCountWithPrism(state, 'drafting_compass')
+  const gain = 2 + 4 * compassCount
+  piece.wanderingBase = (piece.wanderingBase ?? 0) + gain
+  events.push({
+    type: 'TRIGGER_BADGE',
+    source: 'Wandering',
+    label: `Grew +${gain} Base`,
+    cell,
+    value: gain,
+    tone: 'base'
+  })
+  return gain
+}
+
+export function notifyGamblersLedger(
+  state: CombatState,
+  events: GameEvent[],
+  kind: 'base' | 'coins',
+  cell?: CellIndex
+): void {
+  for (const charm of state.charms) {
+    if (charm.defId !== 'gamblers_ledger' || !isCharmActive(state, charm.uid)) continue
+    const cur = typeof charm.runtime.bonusMult === 'number' ? charm.runtime.bonusMult : 0
+    if (kind === 'base') {
+      const next = cur + 3
+      charm.runtime.bonusMult = next
+      events.push({
+        type: 'TRIGGER_BADGE',
+        source: "Gambler's Ledger",
+        label: '+3 Mult',
+        cell,
+        value: 3,
+        tone: 'mult'
+      })
+    } else {
+      const next = Math.max(0, cur - 2)
+      charm.runtime.bonusMult = next
+      if (cur > 0) {
+        events.push({
+          type: 'TRIGGER_BADGE',
+          source: "Gambler's Ledger",
+          label: '-2 Mult',
+          cell,
+          value: -2,
+          tone: 'mult'
+        })
+      }
+    }
+  }
+}
+
 export function getMirroredMaterialForCell(
   state: Pick<CombatState, 'grid' | 'tiles'> & Partial<Pick<CombatState, 'bossRule' | 'shroudClearedThisFight'>>,
   cell: CellIndex
@@ -136,7 +228,8 @@ export function getMirroredMaterialForCell(
   if (state.bossRule !== undefined && areTilesDisabledByShroud(state as Pick<CombatState, 'bossRule' | 'shroudClearedThisFight'>)) {
     return null
   }
-  if (state.tiles[cell]?.defId !== 'mirror_tile') return null
+  const tile = state.tiles[cell]
+  if (tile?.defId !== 'mirror_tile' || isTileDisabled(tile)) return null
   const occupant = state.grid[cell]
   if (!occupant || occupant.owner !== 'player' || isPieceDisabled(occupant)) return null
   const center = state.grid[4]
@@ -352,7 +445,6 @@ export function notifyFortuneBeaconCoins(
   coinsGained: number,
   events: GameEvent[]
 ): void {
-  if (coinsGained <= 0) return
   const ctx = { run, state, config, rngState: run.rngState, events }
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue
@@ -515,6 +607,19 @@ export function tryNegateBossSealCrackLock(
   return true
 }
 
+export function notifyEnemyRemoved(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  events: GameEvent[]
+): void {
+  const ctx = { run, state, config, rngState: run.rngState, events }
+  for (const charm of state.charms) {
+    if (!isCharmActive(state, charm.uid)) continue
+    getCharmDef(charm.defId)?.onEnemyRemoved?.(ctx, charm)
+  }
+}
+
 export function notifyEnemyRemovedUnscored(
   run: RunState,
   state: CombatState,
@@ -527,6 +632,7 @@ export function notifyEnemyRemovedUnscored(
     if (!isCharmActive(state, charm.uid)) continue
     getCharmDef(charm.defId)?.onEnemyRemovedUnscored?.(ctx, charm)
   }
+  notifyEnemyRemoved(run, state, config, events)
 }
 
 export function notifyGlassShattered(

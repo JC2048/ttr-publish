@@ -3,6 +3,7 @@ import type { GameConfig } from '~/engine/config'
 import {
   countPermanentBagPieces,
   countPermanentMaterial,
+  getCombinedOwnedSellValue,
   getEffectiveBeaconLevel,
   getEffectiveMaterial,
   getMaterialMatches,
@@ -168,13 +169,13 @@ export function getCharmDynamicValueSuffix(
     case 'gilded_boot':
       return `(Current: {mult:×${formatScoreNumber(1 + 0.1 * Math.floor(coins / 6))} Mult})`
     case 'tachometer_dial': {
-      const diff = combat
+      const excess = combat
         ? (() => {
             const s = getEffectiveSpeeds(combat)
-            return Math.max(0, s.playerSpeed - s.enemySpeed)
+            return Math.max(0, Math.floor(s.playerSpeed - s.enemySpeed * 2))
           })()
         : 0
-      return `(Current: {mult:+${formatScoreNumber(2 * Math.floor(diff / 15))} mult})`
+      return `(Current: {mult:+${formatScoreNumber(excess)} mult})`
     }
     case 'crystal_goblet': {
       const count = run ? countPermanentMaterial(run, 'glass') : 0
@@ -215,10 +216,10 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {mult:×${formatScoreNumber(1 + rmx)} Mult})`
     }
     case 'appraisers_scale': {
-      const sum = charms
-        .filter(c => c.uid !== charm.uid)
-        .reduce((acc, c) => acc + getSellValueForCharm(c, config), 0)
-      return `(Current: {base:+${formatScoreNumber(sum)} Base})`
+      const sum = beacons
+        ? getCombinedOwnedSellValue({ charms, beacons }, config)
+        : charms.reduce((acc, c) => acc + getSellValueForCharm(c, config), 0)
+      return `(Current: {base:+${formatScoreNumber(sum * 4)} Base})`
     }
     case 'minimalist_box': {
       const empty = Math.max(0, config.charmCap - charms.length) + 1

@@ -1,4 +1,4 @@
-import type { MaterialId, TileId, VolatileId } from "../engine/types";
+import type { EngravingId, MaterialId, TileId, VolatileId } from "../engine/types";
 
 export type CoreKeywordId =
   | "break"
@@ -21,9 +21,10 @@ export type CoreKeywordId =
   | "everlasting"
   | "rental"
   | "anchoring"
-  | "fragile";
+  | "fragile"
+  | "formation";
 
-export type KeywordId = CoreKeywordId | MaterialId | VolatileId | TileId;
+export type KeywordId = CoreKeywordId | MaterialId | EngravingId | VolatileId | TileId;
 
 export interface KeywordDefinition {
   label: string;
@@ -171,6 +172,13 @@ export const KEYWORD_DEFINITIONS: Readonly<
     headerClass: "text-rose-300",
     description: "{chance:1/5} chance to {break:break} when triggered.",
   },
+  formation: {
+    label: "Formation",
+    tag: "Keyword",
+    headerClass: "text-indigo-300",
+    description:
+      "Line pattern that grants starting {base:base} and {mult:mult}. Level up formations in blueprint packs or the forge.",
+  },
 };
 
 export const KEYWORD_ORDER: readonly CoreKeywordId[] = [
@@ -195,4 +203,5 @@ export const KEYWORD_ORDER: readonly CoreKeywordId[] = [
   "rental",
   "anchoring",
   "fragile",
+  "formation",
 ] as const;

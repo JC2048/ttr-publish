@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import '~/data'
+import { ensureRunFormations } from '~/data/formations'
 import { advancePlayerGauge, predictNextActors } from '~/engine/actionGauge'
 import {
   discardAllHand as engineDiscardAllHand,
@@ -36,6 +37,7 @@ import {
   installPendingBeacon,
   installPendingTile,
   pickPackOption,
+  rerollDraftingTable as engineRerollDraftingTable,
   rerollForgeSlots as engineRerollForgeSlots,
   rerollShop,
   sellBeacon as engineSellBeacon,
@@ -242,6 +244,7 @@ export const useRunStore = defineStore('run', () => {
     if (typeof loaded.forgeSpeedBonus !== 'number') loaded.forgeSpeedBonus = 0
     if (typeof loaded.forgeSpeedPurchases !== 'number') loaded.forgeSpeedPurchases = 0
     if (typeof loaded.bloodTemperStacks !== 'number') loaded.bloodTemperStacks = 0
+    ensureRunFormations(loaded)
     if (loaded.combat) {
       if (typeof loaded.combat.enemyStaggerRemaining !== 'number') loaded.combat.enemyStaggerRemaining = 0
       if (typeof loaded.combat.tookHpDamageThisCombat !== 'boolean') loaded.combat.tookHpDamageThisCombat = false
@@ -868,6 +871,17 @@ export const useRunStore = defineStore('run', () => {
     }
     interaction.cancelForgeTargeting()
     runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
+    checkpointIfStable()
+    return true
+  }
+
+  function shopRerollDraftingTable(slotIndex: number): boolean {
+    if (!run.value) return false
+    const res = engineRerollDraftingTable(run.value, slotIndex)
+    if (!res.ok) {
+      setError(res.error ?? 'Cannot reroll Drafting Table')
+      return false
+    }
     checkpointIfStable()
     return true
   }
@@ -1977,6 +1991,7 @@ export const useRunStore = defineStore('run', () => {
     shopCancelPendingBeacon,
     shopSkipPack,
     shopRerollForge,
+    shopRerollDraftingTable,
     shopUseForgeSlot,
     shopSell,
     sellBeaconAt,

@@ -1,4 +1,10 @@
 import {
+  FORMATIONS,
+  ensureRunFormations,
+  getEffectiveFormationsForLine,
+  getMostPlayedFormations,
+} from "../data/formations";
+import {
   advanceToNextActor,
   getEffectiveSpeeds,
   predictNextActors,
@@ -33,11 +39,14 @@ import {
   isPieceDisabled,
   isPlainPiece,
   isCharmActive,
+  isTileDisabled,
+  notifyEnemyRemoved,
   notifyEnemyRemovedUnscored,
   notifyGlassShattered,
   resolveMergedBeaconTag,
   rollFragileBeaconBreak,
   tryNegateBossSealCrackLock,
+  withPerRoundCap,
 } from "./effects";
 import {
   getBeaconDef,
@@ -65,6 +74,7 @@ import {
   type CompletedLine,
   type EngineActionResult,
   type EngravingId,
+  type FormationId,
   type GameEvent,
   type LineId,
   type MaterialId,
@@ -83,6 +93,7 @@ const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   "swift",
   "chilling",
   "crowning",
+  "warding",
 ] as const;
 
 export interface RoundSpec {
@@ -185,6 +196,7 @@ function clonePieceForCombat(piece: PieceInstance): PieceInstance {
     ...piece,
     placedThisTurn: false,
     movedThisTurn: false,
+    protected: false,
     obsidianSurviveUsed: false,
     disabledThisRound: false,
     tempMaterial: undefined,
@@ -232,6 +244,7 @@ function syncRunFromCombat(run: RunState, state: CombatState): void {
     tempMaterial: undefined,
     placedThisTurn: false,
     movedThisTurn: false,
+    protected: false,
     obsidianSurviveUsed: false,
     disabledThisRound: false,
   }));
@@ -249,6 +262,7 @@ export function drawOnePiece(
   run: RunState,
   events: GameEvent[],
   preferredSlot?: number,
+  opts?: { preferSwift?: boolean },
 ): PieceInstance | null {
   const targetSlot =
     preferredSlot !== undefined &&
@@ -267,7 +281,18 @@ export function drawOnePiece(
   if (state.drawPile.length === 0) return null;
 
   let pickIdx = 0;
-  if (state.pendingHomingMaterial) {
+  let usedAfterimage = false;
+  if (opts?.preferSwift) {
+    const swiftIndices: number[] = [];
+    for (let i = 0; i < state.drawPile.length; i++) {
+      if (state.drawPile[i]!.engraving === "swift") swiftIndices.push(i);
+    }
+    if (swiftIndices.length > 0) {
+      pickIdx = pickRandom(swiftIndices, run.rngState) ?? swiftIndices[0]!;
+      usedAfterimage = true;
+    }
+  }
+  if (!usedAfterimage && state.pendingHomingMaterial) {
     const matchIdx = state.drawPile.findIndex(
       (p) => getEffectiveMaterial(p) === state.pendingHomingMaterial,
     );
@@ -276,6 +301,7 @@ export function drawOnePiece(
   }
   const [drawn] = state.drawPile.splice(pickIdx, 1);
   if (!drawn) return null;
+  drawn.protected = false;
   drawn.obsidianSurviveUsed = false;
   state.hand[targetSlot] = drawn;
   events.push({
@@ -283,7 +309,25 @@ export function drawOnePiece(
     pieceUid: drawn.uid,
     slotIndex: targetSlot,
   });
+  if (usedAfterimage) {
+    events.push({
+      type: "TRIGGER_BADGE",
+      source: "Afterimage",
+      label: "Swift Draw",
+      tone: "count",
+    });
+  }
   return drawn;
+}
+
+export function drawWithAfterimage(
+  state: CombatState,
+  run: RunState,
+  events: GameEvent[],
+  preferredSlot?: number,
+): PieceInstance | null {
+  const preferSwift = hasActiveCharm(state, "afterimage");
+  return drawOnePiece(state, run, events, preferredSlot, { preferSwift });
 }
 
 export function refillHandToCap(
@@ -318,11 +362,14 @@ export function finishCombatVictory(
   events: GameEvent[],
   reason: string,
 ): void {
+  const config = getEffectiveConfig(run.difficultyTier, run.setId);
+  state.endedAtMaxShieldNoDamage =
+    !state.tookHpDamageThisCombat &&
+    state.aegisStacks >= (config.aegisMaxStacks ?? 3);
   state.subPhase = "COMBAT_END";
   state.aegisStacks = 0;
   const overkill = Math.max(0, -state.enemyHp);
   state.enemyHp = 0;
-  const config = getEffectiveConfig(run.difficultyTier, run.setId);
   const spec = getRoundSpec(run.round, config);
   if (spec.isBoss && config.bossClearHeal > 0) {
     const prev = state.playerHp;
@@ -566,6 +613,9 @@ export function initCombat(
     fossilizedNineAmberTriggered: false,
     liveWireTriggered: false,
     machGridTriggered: false,
+    frozenInTimeTriggered: false,
+    fatedBothSucceededThisCombat: false,
+    endedAtMaxShieldNoDamage: false,
     maxRadiantLv3TriggersInSession: 0,
     defeatedDuringAiTurn: false,
     lineSnapshotsThisAction: [],
@@ -597,6 +647,7 @@ export function initCombat(
   for (const tile of state.tiles) {
     if (!tile) continue;
     tile.runtime.usedThisRound = false;
+    tile.runtime.disabledThisRound = false;
     if (tile.defId === "kiln_tile") tile.runtime.placeGrows = 0;
     if (tile.defId === "conveyor_tile") {
       const cellIdx = state.tiles.indexOf(tile) as CellIndex;
@@ -622,12 +673,17 @@ export function initCombat(
     const b = state.beacons[lineId];
     if (!b) continue;
     if (b.defId === "bastion_lamp") b.runtime.roundBase = 0;
+    if (b.defId === "chrono_lighthouse") b.runtime.usedThisRound = false;
     if (b.defId === "toll_lantern") b.runtime.usedSinceEnemyLine = false;
   }
 
-  // Draw initial hand
+  // Draw initial hand (Afterimage guarantees 1 Swift draw on first slot if available)
   for (let i = 0; i < config.handSize; i++) {
-    drawOnePiece(state, run, events);
+    if (i === 0) {
+      drawWithAfterimage(state, run, events);
+    } else {
+      drawOnePiece(state, run, events);
+    }
   }
 
   if (opts?.deferStartHooks) {
@@ -969,6 +1025,37 @@ function applyPlayerDamage(
       blockedByAegis: true,
     });
   }
+
+  // Sanctuary Bell: on losing shield, stagger enemy 25% (+ heal 1 HP 1/round if took damage this round).
+  if (shieldBlocked > 0) {
+    const bellSnapshots = resolveCopySnapshots(state);
+    for (let i = 0; i < state.charms.length; i++) {
+      const charm = state.charms[i]!;
+      if (!isCharmActive(state, charm.uid)) continue;
+      const copied = bellSnapshots.charmCopies.get(i);
+      const triggers: Array<{ actorUid: string }> = [];
+      if (charm.defId === "sanctuary_bell") triggers.push({ actorUid: charm.uid });
+      if (copied?.defId === "sanctuary_bell") triggers.push({ actorUid: charm.uid });
+      for (const trig of triggers) {
+        staggerEnemyGauge(state, 25, events, "Sanctuary Bell");
+        if (state.tookHpDamageThisCombat) {
+          withPerRoundCap(state, `sanctuary_bell_heal_${trig.actorUid}`, 1, () => {
+            const before = state.playerHp;
+            state.playerHp = Math.min(state.playerMaxHp, state.playerHp + 1);
+            const gained = state.playerHp - before;
+            if (gained > 0) {
+              events.push({
+                type: "PLAYER_HEALED",
+                amount: gained,
+                remainingHp: state.playerHp,
+                source: "Sanctuary Bell",
+              });
+            }
+          });
+        }
+      }
+    }
+  }
   return dmg;
 }
 
@@ -996,6 +1083,43 @@ function notifyPlayerPieceRemovedFromBoard(
     charm.runtime.piecesRemoved = removed;
     if (grew) {
       charm.runtime.bonusMultX = bonusMultX;
+    }
+  }
+}
+
+function fireOnPieceLostProtected(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  events: GameEvent[],
+  cell: CellIndex,
+  piece: PieceInstance,
+  reason: "score" | "wipe",
+): void {
+  const snapshots = resolveCopySnapshots(state);
+  const ctxBase = {
+    run,
+    state,
+    config,
+    rngState: run.rngState,
+    events,
+    cell,
+    piece,
+    reason,
+  };
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!;
+    if (!isCharmActive(state, charm.uid)) continue;
+    getCharmDef(charm.defId)?.onPieceLostProtected?.(
+      { ...ctxBase, isPrismCopy: false, actorUid: charm.uid },
+      charm,
+    );
+    const copied = snapshots.charmCopies.get(i);
+    if (copied) {
+      getCharmDef(copied.defId)?.onPieceLostProtected?.(
+        { ...ctxBase, isPrismCopy: true, actorUid: charm.uid },
+        copied,
+      );
     }
   }
 }
@@ -1097,25 +1221,19 @@ export function resolveBoardWipe(
     if (!piece) continue;
 
     if (piece.owner === "player") {
-      const matDef = getPieceUpgrade(getEffectiveMaterial(piece));
-      const mirrorMatDef = getPieceUpgrade(
-        getMirroredMaterialForCell(state, cell) ?? undefined,
-      );
-      if (
-        (matDef?.survivesFirstClearOrWipe ||
-          mirrorMatDef?.survivesFirstClearOrWipe) &&
-        !piece.obsidianSurviveUsed
-      ) {
+      if (piece.protected) {
+        piece.protected = false;
         piece.obsidianSurviveUsed = true;
         state.obsidianSurvivesThisCombat =
           (state.obsidianSurvivesThisCombat ?? 0) + 1;
         events.push({
           type: "TRIGGER_BADGE",
-          source: "Obsidian",
+          source: "Protected",
           label: "Survived Wipe",
           cell,
           tone: "count",
         });
+        fireOnPieceLostProtected(run, state, config, events, cell, piece, "wipe");
         continue;
       }
 
@@ -1139,10 +1257,12 @@ export function resolveBoardWipe(
       });
 
       if (!piece.isAnchor && !piece.isVolatile) {
+        const wipeTile = state.tiles[cell];
         if (
           !tilesWereShroudDisabled &&
           piece.isVanishing &&
-          state.tiles[cell]?.defId === "annealing_tile"
+          wipeTile?.defId === "annealing_tile" &&
+          !isTileDisabled(wipeTile)
         ) {
           if (nextFloat(run.rngState) < 0.5) {
             piece.isVanishing = false;
@@ -1157,6 +1277,7 @@ export function resolveBoardWipe(
         }
         if (!piece.isVanishing) {
           piece.tempMaterial = undefined;
+          piece.protected = false;
           piece.obsidianSurviveUsed = false;
           state.discardPile.push(piece);
         } else {
@@ -1328,10 +1449,14 @@ export function placePlayerPiece(
   // Defer refilling the vacated Hand slot until after scoring so "in hand" triggers
   // only count pieces remaining in Hand during scoring (not the replacement draw).
   let handRefilled = source !== "hand";
-  const refillPlacedHandSlot = () => {
+  const refillPlacedHandSlot = (afterScoring = false) => {
     if (handRefilled) return;
     handRefilled = true;
-    drawOnePiece(state, run, events, handSlotIdx);
+    if (afterScoring) {
+      drawWithAfterimage(state, run, events, handSlotIdx);
+    } else {
+      drawOnePiece(state, run, events, handSlotIdx);
+    }
   };
 
   // Placement Hook Order: Engraving -> Tile (Smelter, Conveyor) -> Beacons -> Charms
@@ -1342,7 +1467,7 @@ export function placePlayerPiece(
   getPieceUpgrade(piece.volatileTrait)?.onPiecePlaced?.(placedCtx);
 
   const placedTile = state.tiles[targetCell];
-  if (placedTile && !areTilesDisabledByShroud(state)) {
+  if (placedTile && !isTileDisabled(placedTile) && !areTilesDisabledByShroud(state)) {
     getTileDef(placedTile.defId)?.onPiecePlaced?.(placedCtx, placedTile);
   }
 
@@ -1365,6 +1490,15 @@ export function placePlayerPiece(
     finalCell >= 0 ? finalCell : targetCell
   ) as CellIndex;
   const finalPlacedCtx = { ...placedCtx, cell: placedCellFinal };
+
+  // Obsidian (or mirrored Obsidian) or Bastion Anchor + Warding grants protected status when placed.
+  if (
+    getEffectiveMaterial(piece) === "obsidian" ||
+    getMirroredMaterialForCell(state, placedCellFinal) === "obsidian" ||
+    (piece.engraving === "warding" && hasActiveCharm(state, "bastion_anchor"))
+  ) {
+    piece.protected = true;
+  }
 
   // Placement Beacon hooks in LINE_ORDER
   if (!(getEffectiveBossRuleId(state) === "silencer" && isPlainPiece(piece))) {
@@ -1464,25 +1598,19 @@ export function placePlayerPiece(
       if (p.owner === "enemy" && !includeEnemyOs && !trojanEnemyCells.has(cell))
         continue;
       if (p.owner === "player") {
-        const matDef = getPieceUpgrade(getEffectiveMaterial(p));
-        const mirrorMatDef = getPieceUpgrade(
-          getMirroredMaterialForCell(state, cell) ?? undefined,
-        );
-        if (
-          (matDef?.survivesFirstClearOrWipe ||
-            mirrorMatDef?.survivesFirstClearOrWipe) &&
-          !p.obsidianSurviveUsed
-        ) {
+        if (p.protected) {
+          p.protected = false;
           p.obsidianSurviveUsed = true;
           state.obsidianSurvivesThisCombat =
             (state.obsidianSurvivesThisCombat ?? 0) + 1;
           events.push({
             type: "TRIGGER_BADGE",
-            source: "Obsidian",
+            source: "Protected",
             label: "Survived Clear",
             cell,
             tone: "count",
           });
+          fireOnPieceLostProtected(run, state, config, events, cell, p, "score");
           continue;
         }
       } else {
@@ -1594,7 +1722,7 @@ export function placePlayerPiece(
       const mirroredMat = mirroredMatsByCell.get(cell) ?? null;
       const tileItem = state.tiles[cell];
       const tileDef =
-        !tilesDisabledForClear && tileItem
+        !tilesDisabledForClear && tileItem && !isTileDisabled(tileItem)
           ? getTileDef(tileItem.defId)
           : undefined;
       const matDef = getPieceUpgrade(effMat);
@@ -1674,7 +1802,8 @@ export function placePlayerPiece(
         !shattered &&
         !tilesDisabledForClear &&
         clearedPiece.isVanishing &&
-        tileItem?.defId === "annealing_tile"
+        tileItem?.defId === "annealing_tile" &&
+        !isTileDisabled(tileItem)
       ) {
         if (nextFloat(run.rngState) < 0.5) {
           clearedPiece.isVanishing = false;
@@ -1690,6 +1819,7 @@ export function placePlayerPiece(
 
       if (!shattered && !clearedPiece.isVanishing) {
         clearedPiece.tempMaterial = undefined;
+        clearedPiece.protected = false;
         clearedPiece.obsidianSurviveUsed = false;
         state.discardPile.push(clearedPiece);
       } else {
@@ -1735,7 +1865,7 @@ export function placePlayerPiece(
       if (!tilesDisabledForClear) {
         for (const cell of line.cells) {
           const tile = state.tiles[cell];
-          if (tile) {
+          if (tile && !isTileDisabled(tile)) {
             getTileDef(tile.defId)?.onLineCleared?.(lcCtx, tile);
           }
         }
@@ -1890,6 +2020,46 @@ export function placePlayerPiece(
       run.forksTriggered += 1;
     }
     const orderedCompletedLines = [...linesToScore];
+    const isPhysicalFork = linesToScore.length >= 2;
+    const hasRotunda = hasActiveCharm(state, "rotunda");
+    const sessionFormations = new Set<FormationId>();
+    for (const l of orderedCompletedLines) {
+      for (const fId of getEffectiveFormationsForLine(l, isPhysicalFork, hasRotunda)) {
+        sessionFormations.add(fId);
+      }
+    }
+    const mostPlayedBefore = getMostPlayedFormations(run);
+    const matchedMostPlayed = Array.from(sessionFormations).some((fId) =>
+      mostPlayedBefore.includes(fId),
+    );
+    const formationsState = ensureRunFormations(run);
+    for (const fId of sessionFormations) {
+      formationsState[fId].playCount += 1;
+    }
+    // Treasure Trove: +5 Base if session includes most-played Formation (ties count, incl. all 0s); resets otherwise.
+    for (const charm of state.charms) {
+      if (charm.defId !== "treasure_trove" || !isCharmActive(state, charm.uid)) continue;
+      if (matchedMostPlayed) {
+        const next = Number(charm.runtime.bonusBase ?? 0) + 5;
+        charm.runtime.bonusBase = next;
+        events.push({
+          type: "TRIGGER_BADGE",
+          source: "Treasure Trove",
+          label: "+5 Base",
+          value: 5,
+          tone: "base",
+        });
+      } else if (Number(charm.runtime.bonusBase ?? 0) > 0) {
+        charm.runtime.bonusBase = 0;
+        events.push({
+          type: "TRIGGER_BADGE",
+          source: "Treasure Trove",
+          label: "Reset!",
+          tone: "dmg",
+        });
+      }
+    }
+
     let activeSnapshots = snapshots;
     let sessionRadiantLv3Count = 0;
     for (const line of orderedCompletedLines) {
@@ -1902,6 +2072,8 @@ export function placePlayerPiece(
         events,
         line,
         lineCount: effectiveLineCount,
+        isPhysicalFork,
+        allLines: orderedCompletedLines,
         snapshots: activeSnapshots,
       });
       if (state.charms.length !== prevCharmLen) {
@@ -2386,6 +2558,58 @@ export function placePlayerPiece(
       }
     }
 
+    // Coronation: when Crowning triggers, 1/3 chance per active copy (+ Prism) to add +1 copy to 1 random non-maxed triggered Beacon.
+    if (state.crowningActiveThisSession) {
+      const triggeredLines = Array.from(
+        new Set(lineResults.flatMap((r) => r.triggeredBeaconLines)),
+      );
+      if (triggeredLines.length > 0) {
+        const corSnapshots = resolveCopySnapshots(state);
+        for (let i = 0; i < state.charms.length; i++) {
+          const charm = state.charms[i]!;
+          if (!isCharmActive(state, charm.uid)) continue;
+          const copied = corSnapshots.charmCopies.get(i);
+          let rolls = 0;
+          if (charm.defId === "coronation") rolls += 1;
+          if (copied?.defId === "coronation") rolls += 1;
+          for (let r = 0; r < rolls; r++) {
+            const upgradeable = triggeredLines.filter((lId) => {
+              const b = state.beacons[lId];
+              const bDef = b ? getBeaconDef(b.defId) : undefined;
+              return Boolean(b && bDef && !isBeaconMaxed(b, bDef));
+            });
+            if (upgradeable.length === 0) break;
+            if (
+              rollChance(1, 3, state, run.rngState, {
+                rabbitsFootMode: "positive_reroll",
+              })
+            ) {
+              const pickedLine = pickRandom(upgradeable, run.rngState);
+              const b = pickedLine ? state.beacons[pickedLine] : null;
+              const bDef = b ? getBeaconDef(b.defId) : undefined;
+              if (pickedLine && b && bDef) {
+                const res = addBeaconUpgradeStep(b, bDef);
+                events.push({
+                  type: "BEACON_UPGRADED",
+                  lineId: pickedLine,
+                  defId: b.defId,
+                  level: res.newLevel,
+                  progress: res.progress,
+                  required: res.required,
+                });
+                events.push({
+                  type: "TRIGGER_BADGE",
+                  source: "Coronation",
+                  label: `${bDef.name} +1`,
+                  tone: "count",
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
     if (crucibleHitDefeatedPlayer || state.playerHp <= 0) {
       finishCombatDefeat(run, state, events, "Defeated by The Crucible");
       return true;
@@ -2451,7 +2675,7 @@ export function placePlayerPiece(
     includeEnemyOs: false,
   });
   if (ended) return { ok: true, events };
-  refillPlacedHandSlot();
+  refillPlacedHandSlot(true);
 
   if (rewindRequested) {
     applyBoardRewind();
@@ -2669,6 +2893,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
         pieceUid: oldest.uid,
         reason: "wipe",
       });
+      notifyEnemyRemoved(run, state, config, events);
     }
   }
 
@@ -2677,7 +2902,7 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   const enemyCtx = { ...baseCtx, cell: aiCell, piece: oPiece };
 
   const tile = state.tiles[aiCell];
-  if (tile && !areTilesDisabledByShroud(state)) {
+  if (tile && !isTileDisabled(tile) && !areTilesDisabledByShroud(state)) {
     getTileDef(tile.defId)?.onEnemyPlaced?.(enemyCtx, tile);
   }
 
@@ -2749,6 +2974,8 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
         if (!p) continue;
         if (p.owner === "player") {
           notifyPlayerPieceRemovedFromBoard(state, events);
+        } else if (p.owner === "enemy") {
+          notifyEnemyRemoved(run, state, config, events);
         }
         state.grid[cell] = null;
         events.push({
@@ -2899,12 +3126,21 @@ export function discardAllHand(run: RunState): EngineActionResult {
   }
 
   const baseCtx = makeBaseCtx(run, state, events);
-  for (const charm of state.charms) {
+  const discardSnapshots = resolveCopySnapshots(state);
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!;
     if (!isCharmActive(state, charm.uid)) continue;
     getCharmDef(charm.defId)?.onDiscardAll?.(
-      { ...baseCtx, discardedPieces },
+      { ...baseCtx, discardedPieces, isPrismCopy: false, actorUid: charm.uid },
       charm,
     );
+    const copied = discardSnapshots.charmCopies.get(i);
+    if (copied) {
+      getCharmDef(copied.defId)?.onDiscardAll?.(
+        { ...baseCtx, discardedPieces, isPrismCopy: true, actorUid: charm.uid },
+        copied,
+      );
+    }
   }
 
   events.push({ type: "HAND_DISCARDED_ALL", discardedUids, drawnUids });

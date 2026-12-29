@@ -284,6 +284,14 @@ export interface CharmDef {
   getSellValue?: (item: OwnedItemState, config: GameConfig) => number;
   onCombatStart?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onPiecePlaced?: (ctx: PiecePlacedCtx, item: OwnedItemState) => void;
+  onPieceLostProtected?: (
+    ctx: HookBaseCtx & {
+      cell: CellIndex;
+      piece: PieceInstance;
+      reason: "score" | "wipe";
+    },
+    item: OwnedItemState,
+  ) => void;
   onEnemyTurnTaken?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onEnemyLineScored?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onTurnElapsed?: (
@@ -309,6 +317,7 @@ export interface CharmDef {
   }) => void;
   onGlassShattered?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onEnemyRemovedUnscored?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
+  onEnemyRemoved?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onShopReroll?: (ctx: ShopEnterCtx) => void;
   onConsecutivePlayerTurns?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onItemSold?: (ctx: {

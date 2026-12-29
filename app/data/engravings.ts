@@ -1,7 +1,15 @@
 import { advancePlayerGauge, staggerEnemyGauge } from '../engine/actionGauge'
-import { addCoins, getSeasonedBaseValue, isCharmActive } from '../engine/effects'
+import {
+  addCoins,
+  getActiveCharmCountWithPrism,
+  getSeasonedBaseValue,
+  growWanderingPiece,
+  hasActiveCharm,
+  notifyGamblersLedger
+} from '../engine/effects'
 import { definePieceUpgrade } from '../engine/factories'
 import { rollChance } from '../engine/rng'
+import { CORNER_CELLS } from '../engine/types'
 
 // TODO: Confirm final Material Symbols icon choices for individual Engravings.
 export const ENGRAVINGS = [
@@ -38,19 +46,19 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-sora'
     },
     onScore(ctx) {
-      const compassCount = ctx.state.charms.filter(
-        c => c.defId === 'drafting_compass' && isCharmActive(ctx.state, c.uid)
-      ).length
-      const gain = 2 + 4 * compassCount
-      ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + gain
-      ctx.events.push({
-        type: 'TRIGGER_BADGE',
-        source: 'Wandering',
-        label: `Grew +${gain} Base`,
-        cell: ctx.cell,
-        value: gain,
-        tone: 'base'
-      })
+      growWanderingPiece(ctx.piece, ctx.state, ctx.events, ctx.cell)
+      const wayfinderCount = getActiveCharmCountWithPrism(ctx.state, 'wayfinders_map')
+      if (wayfinderCount > 0) {
+        const wanderingInLine = ctx.line.cells.filter(c => {
+          const p = ctx.state.grid[c]
+          return p && p.owner === 'player' && p.engraving === 'wandering'
+        }).length
+        if (wanderingInLine >= 2) {
+          for (let i = 0; i < wayfinderCount; i++) {
+            growWanderingPiece(ctx.piece, ctx.state, ctx.events, ctx.cell)
+          }
+        }
+      }
     }
   }),
   definePieceUpgrade({
@@ -105,11 +113,22 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-fuji'
     },
     onScore(ctx) {
-      if (rollChance(1, 3, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })) {
-        ctx.addBase(25, 'Fated')
+      let baseHit = rollChance(1, 3, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })
+      let coinsHit = rollChance(1, 5, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })
+      if ((baseHit || coinsHit) && hasActiveCharm(ctx.state, 'destinys_thread')) {
+        baseHit = true
+        coinsHit = true
       }
-      if (rollChance(1, 5, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })) {
+      if (baseHit && coinsHit) {
+        ctx.state.fatedBothSucceededThisCombat = true
+      }
+      if (baseHit) {
+        ctx.addBase(25, 'Fated')
+        notifyGamblersLedger(ctx.state, ctx.events, 'base', ctx.cell)
+      }
+      if (coinsHit) {
         addCoins(ctx.state, 4, ctx.events, 'Fated')
+        notifyGamblersLedger(ctx.state, ctx.events, 'coins', ctx.cell)
       }
     }
   }),
@@ -118,7 +137,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Swift',
     category: 'Engraving · Tempo',
-    description: '{trigger:On score:} {advance:advance} {count:25%}.',
+    description: '{trigger:On score:} {advance:advance} {count:10%}.',
     keywords: ['engraving', 'advance'],
     tags: ['advance', 'engraving', 'swift', 'tempo'],
     visual: {
@@ -128,7 +147,7 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-yamabuki'
     },
     onScore(ctx) {
-      advancePlayerGauge(ctx.state, 25, ctx.config, ctx.events, 'Swift', { cell: ctx.cell, fromLineScore: true })
+      advancePlayerGauge(ctx.state, 10, ctx.config, ctx.events, 'Swift', { cell: ctx.cell, fromLineScore: true, run: ctx.run, fromSwift: true })
     }
   }),
   definePieceUpgrade({
@@ -136,7 +155,7 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Chilling',
     category: 'Engraving · Counterplay',
-    description: '{trigger:On score:} {stagger:stagger} enemy {count:10%}.',
+    description: '{trigger:On score:} {stagger:stagger} enemy {count:5%}.',
     keywords: ['engraving', 'stagger'],
     tags: ['chilling', 'counterplay', 'engraving', 'stagger'],
     visual: {
@@ -146,7 +165,11 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-mizu'
     },
     onScore(ctx) {
-      staggerEnemyGauge(ctx.state, 10, ctx.events, 'Chilling', ctx.cell)
+      const shardCount = CORNER_CELLS.includes(ctx.cell)
+        ? getActiveCharmCountWithPrism(ctx.state, 'icicle_shard')
+        : 0
+      const amount = 5 * Math.pow(2, shardCount)
+      staggerEnemyGauge(ctx.state, amount, ctx.events, 'Chilling', ctx.cell)
     }
   }),
   definePieceUpgrade({
@@ -166,8 +189,10 @@ export const ENGRAVINGS = [
     },
     onScore(ctx) {
       ctx.addBase(25, 'Destined')
+      notifyGamblersLedger(ctx.state, ctx.events, 'base', ctx.cell)
       if (rollChance(1, 2, ctx.state, ctx.rngState, { hasGuidingStar: ctx.hasGuidingStar, guidingStarRolls: ctx.guidingStarRolls, rabbitsFootMode: 'positive_reroll' })) {
         addCoins(ctx.state, 4, ctx.events, 'Destined')
+        notifyGamblersLedger(ctx.state, ctx.events, 'coins', ctx.cell)
       }
     }
   }),
@@ -224,7 +249,20 @@ export const ENGRAVINGS = [
         hasGuidingStar: ctx.hasGuidingStar,
         guidingStarRolls: ctx.guidingStarRolls
       })) {
+        const wasAtMax = ctx.state.aegisStacks >= (ctx.config.aegisMaxStacks ?? 3)
         ctx.gainAegis(1, 'Warding')
+        if (wasAtMax) {
+          const mendCount = getActiveCharmCountWithPrism(ctx.state, 'mending_ward')
+          for (let i = 0; i < mendCount; i++) {
+            if (rollChance(1, 3, ctx.state, ctx.rngState, {
+              hasGuidingStar: ctx.hasGuidingStar,
+              guidingStarRolls: ctx.guidingStarRolls,
+              rabbitsFootMode: 'positive_reroll'
+            })) {
+              ctx.healPlayer(1, 'Mending Ward')
+            }
+          }
+        }
       }
     }
   })

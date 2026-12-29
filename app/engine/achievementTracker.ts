@@ -192,6 +192,9 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
       if (snap.upgradedInHandCount >= 3) meta.unlockAchievement('ace_up_your_sleeve')
       if (snap.engravingTriggersCount >= 4) meta.unlockAchievement('double_imprint')
       if (snap.goldOnMintWithFortuneBeacon) meta.unlockAchievement('gold_standard')
+      if (snap.allBlazing && (snap.blazingInHandCount ?? 0) >= 3) {
+        meta.unlockAchievement('trail_of_fire')
+      }
     }
     combat.lineSnapshotsThisAction = []
 
@@ -218,6 +221,16 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
       combat.liveWireTriggered = true
     }
     if (combat.liveWireTriggered) meta.unlockAchievement('live_wire')
+    if (playerSpeed >= 200) {
+      combat.machGridTriggered = true
+    }
+    if (combat.machGridTriggered) meta.unlockAchievement('mach_grid')
+    if (combat.frozenInTimeTriggered || (combat.enemyStaggerRemaining ?? 0) >= 100) {
+      meta.unlockAchievement('frozen_in_time')
+    }
+    if (combat.fatedBothSucceededThisCombat) {
+      meta.unlockAchievement('ivory_dice')
+    }
 
     if (combat.paperLanternBurnedOut) meta.unlockAchievement('going_out_in_style')
 
@@ -225,6 +238,7 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
       const isBoss = Boolean(run.lastRoundClear?.isBossRound)
       if (wonByBoardWipe) meta.unlockAchievement('scorched_earth')
       if (combat.defeatedDuringAiTurn) meta.unlockAchievement('self_destruct')
+      if (combat.endedAtMaxShieldNoDamage) meta.unlockAchievement('steady_shield')
       if (isBoss) {
         if (run.volatileTray.length === 0) meta.unlockAchievement('light_packing')
         if (combat.usedOnlyPlainPiecesThisFight !== false) meta.unlockAchievement('back_to_basics')
@@ -250,6 +264,11 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
   }
 
   // --- 4. Bag / Build / Shop Checks ---
+  const formationValues = Object.values(run.formations ?? {})
+  if (formationValues.some(f => f.level >= 10)) meta.unlockAchievement('architectural_drafting')
+  if (formationValues.reduce((sum, f) => sum + f.level, 0) >= 46) {
+    meta.unlockAchievement('legacy_of_the_six')
+  }
   if (countPermanentBagPieces(run) >= 20) meta.unlockAchievement('heavy_pouch')
   if (getUniqueEngravingsInPermanentBag(run).length >= 6) meta.unlockAchievement('master_scribe')
   if (run.coins >= 500 || run.mostCoinsHeld >= 500) meta.unlockAchievement('golden_vault')

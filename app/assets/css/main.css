@@ -127,6 +127,17 @@ body,
   transition: fill 380ms ease, stroke 380ms ease;
 }
 
+/* UI-only crossfade for fork placement preview (0.5x speed, unscaled by combat playback speed) */
+.ttr-preview-crossfade-enter-active,
+.ttr-preview-crossfade-leave-active {
+  transition: opacity 800ms ease-in-out;
+}
+
+.ttr-preview-crossfade-enter-from,
+.ttr-preview-crossfade-leave-to {
+  opacity: 0;
+}
+
 @keyframes ttr-chance-wave {
   0%, 100% {
     transform: translateY(0px);

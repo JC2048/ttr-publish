@@ -24,6 +24,7 @@ export type SemanticTone =
   | 'protected'
   | 'disabled'
   | 'volatile'
+  | 'formation'
   | 'trick'
   | 'plain_piece'
   | 'material'
@@ -124,10 +125,11 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   seasoned: 'text-np-byakuroku font-semibold',
   crowning: 'text-np-yamabuki font-semibold',
   warding: 'text-np-wakatake font-semibold',
+  formation: 'text-indigo-300 font-semibold',
 }
 
 const TOKEN_PATTERN =
-  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|retrigger|radiant|vanguard|kinetic|fortune|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
+  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|retrigger|radiant|vanguard|kinetic|fortune|formation|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
 const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
 
 export function resolveChanceDisplay(

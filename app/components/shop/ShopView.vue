@@ -24,6 +24,7 @@ import {
   type TooltipSection,
 } from "~/composables/usePieceTooltip";
 import { useTooltipFormatter } from "~/composables/useTooltipFormatter";
+import { FORMATIONS, ensureRunFormations, getFormationStats } from "~/data/formations";
 import { getEnemyMaxHpForRun, getRoundSpec } from "~/engine/combatResolver";
 import { formatHp, getEnemyBaseSpeedForRound } from "~/engine/config";
 import {
@@ -176,12 +177,22 @@ function getForgeCardTitle(slot: ForgeSlotState): string {
   if (slot.kind === "great_magician" && slot.spellId) {
     return GREAT_MAGICIAN_SPELL_META[slot.spellId].name;
   }
+  if (slot.kind === "drafting_table" && slot.formationId) {
+    return `Drafting Table · ${FORMATIONS[slot.formationId].name}`;
+  }
   return FORGE_SECTION_META[slot.kind].name;
 }
 
 function getForgeCardDesc(slot: ForgeSlotState): string {
   if (slot.kind === "great_magician" && slot.spellId) {
     return GREAT_MAGICIAN_SPELL_META[slot.spellId].description;
+  }
+  if (slot.kind === "drafting_table" && slot.formationId && runStore.run) {
+    const fId = slot.formationId;
+    const def = FORMATIONS[fId];
+    const lvl = ensureRunFormations(runStore.run)[fId]?.level ?? 1;
+    const nextStats = getFormationStats(fId, lvl + 1);
+    return `Upgrade ${def.name} to Lv ${lvl + 1} ({base:+${nextStats.base} base} / {mult:+${nextStats.mult} mult}). Free rerolls left: ${slot.freeRerollsLeft ?? 0}.`;
   }
   if (slot.kind === "blood_temper") {
     const curMaxHp = runStore.run?.playerMaxHp ?? 0;
@@ -322,6 +333,16 @@ const FORGE_TILE_COLORS: Readonly<
     badge: "border-purple-400/55 bg-purple-950/85 text-purple-200",
     btn: "border-purple-400/70 bg-purple-600/85 text-white hover:bg-purple-500",
   },
+  drafting_table: {
+    border: "border-indigo-400/65 hover:border-indigo-300/90",
+    activeBorder:
+      "border-indigo-300 bg-indigo-950/35 shadow-[0_0_14px_rgba(129,140,248,0.3)]",
+    text: "text-indigo-300",
+    subText: "text-indigo-200/80",
+    icon: "text-indigo-300",
+    badge: "border-indigo-400/55 bg-indigo-950/85 text-indigo-200",
+    btn: "border-indigo-400/70 bg-indigo-600/85 text-white hover:bg-indigo-500",
+  },
 };
 
 const GREAT_MAGICIAN_SHORT_DESC: Readonly<
@@ -338,6 +359,7 @@ const GREAT_MAGICIAN_SHORT_DESC: Readonly<
   mosaic_surge: "Install 2 Random Tiles",
   constellation_rite: "+1 upgrade step on 4 different beacons",
   phantasm: "Copy a random charm and destroy another",
+  master_plan: "+1 Level to all unlocked Formations",
 };
 
 function getForgeSimpleDesc(slot: ForgeSlotState): string {
@@ -368,6 +390,12 @@ function getForgeSimpleDesc(slot: ForgeSlotState): string {
       return slot.spellId
         ? GREAT_MAGICIAN_SHORT_DESC[slot.spellId]
         : "Cast arcane rite";
+    case "drafting_table": {
+      if (!slot.formationId || !runStore.run) return "Upgrade Formation";
+      const fDef = FORMATIONS[slot.formationId];
+      const lvl = ensureRunFormations(runStore.run)[slot.formationId]?.level ?? 1;
+      return `${fDef.name}\nLv ${lvl} → Lv ${lvl + 1}`;
+    }
   }
 }
 
@@ -840,6 +868,28 @@ function packVisual(kind: PackKind): {
           bgClass: "bg-np-sumi",
           borderClass: "border-sky-300 border-2",
           iconColorClass: "text-sky-300",
+        },
+      };
+    case "blueprint":
+      return {
+        name: "Blueprint Pack",
+        desc: "Roll {count:3} distinct unlocked {formation:Formations}; pick {count:1} to upgrade.",
+        visual: {
+          icon: "i-material-symbols-architecture",
+          bgClass: "bg-indigo-950/85",
+          borderClass: "border-indigo-400",
+          iconColorClass: "text-indigo-300",
+        },
+      };
+    case "large_blueprint":
+      return {
+        name: "Large Blueprint Pack",
+        desc: "Roll {count:5} distinct unlocked {formation:Formations}; pick {count:2} to upgrade.",
+        visual: {
+          icon: "i-material-symbols-architecture",
+          bgClass: "bg-indigo-950",
+          borderClass: "border-indigo-300 border-2",
+          iconColorClass: "text-indigo-200",
         },
       };
   }
@@ -1317,6 +1367,12 @@ onMounted(() => {
                       :class="packVisual(slot.packKind).visual.iconColorClass"
                     />
                   </div>
+                  <LineCyclePreview
+                    v-else-if="slot.kind === 'drafting_table' && slot.formationId && FORMATIONS[slot.formationId]"
+                    :frames="FORMATIONS[slot.formationId].previewFrames"
+                    size="sm"
+                    :class="slot.usedCount >= slot.maxUses ? 'grayscale opacity-50' : ''"
+                  />
                   <UIcon
                     v-else
                     :name="getForgeSlotIcon(slot)"
@@ -1399,6 +1455,35 @@ onMounted(() => {
                     @click.stop="onApplyTemperFromTile(sIdx, slot, 'mult')"
                   >
                     ${{ getTemperButtonCost(slot) }}
+                  </button>
+                </div>
+                <div
+                  v-else-if="slot.kind === 'drafting_table'"
+                  class="relative z-10 flex flex-col gap-1 w-full"
+                >
+                  <button
+                    v-if="slot.usedCount === 0 && (slot.freeRerollsLeft ?? 0) > 0"
+                    type="button"
+                    class="w-full rounded-md border border-indigo-400/50 bg-indigo-950/70 px-1.5 py-0.5 text-[9.5px] font-bold text-indigo-200 hover:bg-indigo-900/70 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    :disabled="isRerollBlocked"
+                    @click.stop="runStore.shopRerollDraftingTable(sIdx)"
+                  >
+                    $0 Reroll ({{ slot.freeRerollsLeft }})
+                  </button>
+                  <button
+                    type="button"
+                    class="w-full rounded-lg border px-2 py-1.5 text-xs font-black uppercase tracking-wide leading-none tabular-nums transition-colors"
+                    :class="
+                      slot.usedCount >= slot.maxUses
+                        ? 'border-slate-800 bg-slate-900/60 text-slate-600 cursor-not-allowed'
+                        : !canUseForgeSlot(slot)
+                          ? 'border-slate-700/80 bg-slate-900/70 text-slate-500 cursor-not-allowed'
+                          : `${FORGE_TILE_COLORS[slot.kind].btn} cursor-pointer`
+                    "
+                    :disabled="!canUseForgeSlot(slot)"
+                    @click.stop="onForgeSlotClick(sIdx, slot)"
+                  >
+                    {{ getForgePurchaseLabel(sIdx, slot) }}
                   </button>
                 </div>
                 <button

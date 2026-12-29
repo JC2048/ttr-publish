@@ -53,6 +53,12 @@ function getCharmMeta(item: OwnedItemState) {
     if (lineId) {
       baseDesc = baseDesc.replace('target line', `line {count:${lineId}}`)
     }
+  } else if (item.defId === 'runic_tablet') {
+    const eng = runStore.run?.combat?.runicTabletEngraving
+      ?? (typeof item.runtime.activeEngraving === 'string' ? item.runtime.activeEngraving : null)
+    if (eng) {
+      baseDesc = baseDesc.replace('{engraving:engraving}', `{${eng}:${eng}}`)
+    }
   }
   const liveSuffix = getCharmDynamicValueSuffix(
     item,

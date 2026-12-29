@@ -142,6 +142,7 @@ export function buildPieceTooltip(
   if (eng) kwSet.add("engraving");
   if (piece.isVolatile) kwSet.add("volatile");
   if (piece.isVanishing) kwSet.add("vanishing");
+  if (piece.protected) kwSet.add("protected");
   if (isPieceDisabled(piece)) kwSet.add("disabled");
 
   if (vol) {
@@ -187,7 +188,7 @@ export function buildPieceTooltip(
 
   if (sections.length === 0) {
     sections.push({
-      title: "Plain X",
+      title: "Plain",
       tag: "Base",
       headerClass: "text-slate-100",
       description: `Standard mark ({base:+${formatScoreNumber(totalBase)} base}).`,
@@ -212,6 +213,15 @@ export function buildPieceTooltip(
       description: "{break:Breaks} permanently when leaving the board.",
     });
   }
+  if (piece.protected) {
+    sections.push({
+      title: "Protected",
+      tag: "Board Status",
+      headerClass: "text-np-fuji",
+      description:
+        "Stays on the board when cleared or {wipe:wiped}, then loses {protected:Protected}.",
+    });
+  }
   if (isPieceDisabled(piece)) {
     sections.push({
       title: "Disabled",
@@ -222,7 +232,7 @@ export function buildPieceTooltip(
   }
 
   return {
-    name: parts.length > 0 ? parts.join(" ") : "Plain X",
+    name: parts.length > 0 ? parts.join(" ") : "Plain",
     category: piece.isVolatile ? "Volatile Piece" : "Permanent Piece",
     description:
       descParts.length > 0

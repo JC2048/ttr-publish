@@ -1,3 +1,4 @@
+import { createInitialFormations } from '../data/formations'
 import { MOSAIC_TILE_POOL, getSetDef } from '../data/sets'
 import { finalizeCombatStart, initCombat, type InitCombatOptions } from './combatResolver'
 import { getEffectiveConfig, type GameConfig } from './config'
@@ -158,6 +159,7 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
     forgeSpeedBonus: 0,
     forgeSpeedPurchases: 0,
     bloodTemperStacks: 0,
+    formations: createInitialFormations(),
     combat: null,
     shop: null,
     lastRoundClear: null

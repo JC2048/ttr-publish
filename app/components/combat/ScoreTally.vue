@@ -1,10 +1,28 @@
 <script setup lang="ts">
 import { animate, createScope, spring, utils } from 'animejs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { formatLargeDamage, formatMult, formatScoreNumber } from '~/engine/types'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 
 const playbackStore = usePlaybackStore()
+const interaction = useBoardInteraction()
+
+const activePreviewLine = computed(() => {
+  if (playbackStore.isPlaying) return null
+  const pr = interaction.placementPreview.value
+  if (!pr || pr.lines.length === 0) return null
+  const idx = interaction.activePreviewLineIndex.value % pr.lines.length
+  const line = pr.lines[idx]
+  if (!line) return null
+  return {
+    ...line,
+    index: idx,
+    totalLines: pr.lines.length,
+    forkMult: pr.forkMult,
+    isFork: pr.isFork,
+  }
+})
 const rootRef = ref<HTMLElement | null>(null)
 const baseBoxRef = ref<HTMLElement | null>(null)
 const multBoxRef = ref<HTMLElement | null>(null)
@@ -176,9 +194,39 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="rootRef"
-    class="mt-3 flex items-center justify-center gap-2 min-h-[42px] transition-opacity duration-200"
-    :class="tally.visible ? 'opacity-100' : 'opacity-40'"
+    class="mt-3 flex items-center justify-center min-h-[42px] transition-opacity duration-200"
+    :class="tally.visible || activePreviewLine ? 'opacity-100' : 'opacity-40'"
   >
+    <!-- Hover Preview Mode (Formation Base × Mult; label shown above board with Fork pill) -->
+    <div v-if="activePreviewLine" class="flex items-center justify-center gap-2">
+      <div class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-sky-400/75 bg-sky-950/60 px-3 py-1.5 leading-none">
+        <span class="inline-grid place-items-center">
+          <Transition name="ttr-preview-crossfade">
+            <span :key="activePreviewLine.index" class="col-start-1 row-start-1 text-base font-extrabold text-sky-300 tabular-nums leading-none">{{ formatScoreNumber(activePreviewLine.base) }}</span>
+          </Transition>
+        </span>
+        <span class="text-[10px] font-bold uppercase text-sky-300/80 leading-none">Base</span>
+      </div>
+      <span class="inline-flex items-center text-sm font-bold text-slate-500 leading-none">×</span>
+      <div class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-rose-400/75 bg-rose-950/60 px-3 py-1.5 leading-none">
+        <span class="inline-grid place-items-center">
+          <Transition name="ttr-preview-crossfade">
+            <span :key="activePreviewLine.index" class="col-start-1 row-start-1 text-base font-extrabold text-rose-400 tabular-nums leading-none">{{ formatScoreNumber(activePreviewLine.mult) }}</span>
+          </Transition>
+        </span>
+        <span class="text-[10px] font-bold uppercase text-rose-300/80 leading-none">Mult</span>
+      </div>
+      <template v-if="activePreviewLine.forkMult > 1">
+        <span class="inline-flex items-center text-sm font-bold text-slate-500 leading-none">×</span>
+        <div class="inline-flex items-center justify-center gap-1 rounded-lg border border-dashed border-amber-400/70 bg-amber-950/45 px-2 py-1.5 leading-none">
+          <span class="text-sm font-extrabold text-amber-300 tabular-nums leading-none">{{ formatMult(activePreviewLine.forkMult) }}</span>
+          <span class="text-[9px] font-bold uppercase text-amber-200/80 leading-none">Fork</span>
+        </div>
+      </template>
+    </div>
+
+    <!-- Live Scoring Tally Mode -->
+    <div v-else class="flex items-center justify-center gap-2">
     <div
       ref="baseBoxRef"
       class="inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 leading-none"
@@ -214,6 +262,7 @@ onBeforeUnmount(() => {
       class="inline-flex items-center justify-center rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-lg font-black text-slate-50 tabular-nums min-w-[60px] text-center leading-none"
     >
       {{ formatLargeDamage(displayTotal) }}
+    </div>
     </div>
   </div>
 </template>
