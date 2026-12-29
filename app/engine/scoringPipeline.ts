@@ -1,9 +1,7 @@
 import type { GameConfig } from './config'
-import { advancePlayerGauge } from './actionGauge'
 import {
   addCoins,
   areTilesDisabledByShroud,
-  computeFocalTileForCell,
   getConnectedCopperTileCells,
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
@@ -32,7 +30,6 @@ import {
   type CellIndex,
   type CombatState,
   type CompletedLine,
-  type FocalTileInfo,
   type GameEvent,
   type LineId,
   type OwnedItemState,
@@ -40,7 +37,8 @@ import {
   type RngState,
   type RunState,
   type ScoreLogCategory,
-  type ScoreLogNode
+  type ScoreLogNode,
+  type TypedBeaconCategory
 } from './types'
 
 export interface ResolvedCopySnapshots {
@@ -97,16 +95,16 @@ export interface LineScoreResult {
   engravingTriggersCount: number
   scoredCells: CellIndex[]
   triggeredBeaconLines: LineId[]
+  triggeredMountedBeacons: Array<{ uid: string; category: TypedBeaconCategory }>
   logNode: ScoreLogNode
 }
 
-type LogGroupKey = 'pieces_tiles' | 'beacon_piece' | 'beacon_line' | 'focal' | 'charms' | 'boss'
+type LogGroupKey = 'pieces_tiles' | 'beacon_piece' | 'beacon_line' | 'charms' | 'boss'
 
 const LOG_GROUP_LABELS: Record<LogGroupKey, string> = {
   pieces_tiles: 'Pieces & Tiles',
   beacon_piece: 'Beacon (Piece)',
   beacon_line: 'Beacon (Line)',
-  focal: 'Focal Tile',
   charms: 'Charms',
   boss: 'Boss Modifiers'
 }
@@ -142,7 +140,6 @@ export function scoreCompletedLine(opts: {
     pieces_tiles: [],
     beacon_piece: [],
     beacon_line: [],
-    focal: [],
     charms: [],
     boss: []
   }
@@ -276,30 +273,18 @@ export function scoreCompletedLine(opts: {
   }
   const gainAegis = (amount: number, source: string) => {
     if (amount <= 0) return
-    const maxStacks = config.aegisMaxStacks ?? 2
+    const maxStacks = config.aegisMaxStacks ?? 3
     const before = state.aegisStacks
     state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amount)
     const gained = state.aegisStacks - before
     if (gained > 0) {
       if (activeLogNode) {
         activeLogNode.sideEffects = activeLogNode.sideEffects ?? []
-        activeLogNode.sideEffects.push(`+${gained} Aegis`)
+        activeLogNode.sideEffects.push(`+${gained} Shield`)
       }
       events.push({ type: 'AEGIS_GAINED', total: state.aegisStacks, source })
-      emitStep(`+${gained} Aegis`, source, 'count', gained)
+      emitStep(`+${gained} Shield`, source, 'count', gained)
     }
-  }
-
-  // Per-session Focal Tile cache helper
-  if (!state.sessionFocalCache) {
-    state.sessionFocalCache = {}
-  }
-  const getSessionFocal = (cell: CellIndex): FocalTileInfo | null => {
-    const cached = state.sessionFocalCache![cell]
-    if (cached !== undefined) return cached
-    const computed = computeFocalTileForCell(state.beacons, cell, rngState)
-    state.sessionFocalCache![cell] = computed
-    return computed
   }
 
   const watchedBeacon = line.beaconLineId ? state.beacons[line.beaconLineId] : null
@@ -357,31 +342,16 @@ export function scoreCompletedLine(opts: {
     }
   }
 
-  // Garnet Sconce Pre-Check (before Beacons run):
-  // If any piece in linePieces qualifies for a Radiant Focal Tile, count active garnet_sconce + Prism copies.
-  let extraRadiantBeaconTriggers = 0
-  let garnetSconceCount = 0
-  for (let i = 0; i < state.charms.length; i++) {
-    const c = state.charms[i]!
-    if (!isCharmActive(state, c.uid)) continue
-    if (c.defId === 'garnet_sconce') garnetSconceCount += 1
-    const copied = snapshots.charmCopies.get(i)
-    if (copied?.defId === 'garnet_sconce') garnetSconceCount += 1
-  }
-  if (garnetSconceCount > 0) {
-    const hasRadiantFocalInLine = linePieces.some(({ cell, piece }) => {
-      if (cell !== state.lastPlacedCell && piece.engraving !== 'focusing') return false
-      return getSessionFocal(cell)?.category === 'radiant'
-    })
-    if (hasRadiantFocalInLine) {
-      extraRadiantBeaconTriggers = garnetSconceCount
-    }
-  }
-
   const pieceExecutions: Record<number, number> = {}
   let lineRetriggerCount = 0
   const copperConductedCells = new Set<CellIndex>()
   const triggeredBeaconLines = new Set<LineId>()
+  const triggeredMountedBeacons = new Map<string, TypedBeaconCategory>()
+  const recordMountedBeacon = (bItem: OwnedItemState, category: string) => {
+    if (category === 'radiant' || category === 'vanguard' || category === 'kinetic' || category === 'fortune') {
+      triggeredMountedBeacons.set(bItem.uid, category)
+    }
+  }
   const tilesDisabledByShroud = areTilesDisabledByShroud(state)
 
   const makeLineCtx = (target: StepTarget, isPrismCopy = false, actorUid?: string): ScoreLineCtx => {
@@ -955,9 +925,7 @@ export function scoreCompletedLine(opts: {
       pieceBeacons.sort((a, b) => LINE_ORDER.indexOf(a.bLineId) - LINE_ORDER.indexOf(b.bLineId))
       for (const pb of pieceBeacons) {
         triggeredBeaconLines.add(pb.bLineId)
-        const repeats = pb.bLineId === line.beaconLineId && pb.bDef.beaconCategory === 'radiant'
-          ? 1 + extraRadiantBeaconTriggers
-          : 1
+        recordMountedBeacon(pb.bItem, pb.bDef.beaconCategory)
         const runPieceBeaconOnce = (fromRubyBrooch: boolean) => {
           if (pb.bDef.beaconCategory === 'radiant' && pb.effLvl >= 3) {
             radiantLv3BeaconTriggers += 1
@@ -993,20 +961,18 @@ export function scoreCompletedLine(opts: {
             }
           }
         }
-        for (let r = 0; r < repeats; r++) {
-          runPieceBeaconOnce(false)
-        }
+        runPieceBeaconOnce(false)
       }
     }
   }
 
-  const triggerBeacon = (bLineId: LineId, bItem: OwnedItemState, repeats = 1) => {
+  const triggerBeacon = (bLineId: LineId, bItem: OwnedItemState) => {
     const bDef = getBeaconDef(bItem.defId)
     if (!bDef) return
     triggeredBeaconLines.add(bLineId)
+    recordMountedBeacon(bItem, bDef.beaconCategory)
     const effLvl = getEffectiveBeaconLevel(bItem, bDef, state.crowningActiveThisSession, astrolabeBonus)
     const bTarget: StepTarget = { targetKind: 'beacon', lineId: bLineId }
-    const runCount = Math.max(1, repeats)
     const runBeaconOnce = (fromRubyBrooch: boolean) => {
       if (bDef.beaconCategory === 'radiant' && effLvl >= 3) {
         radiantLv3BeaconTriggers += 1
@@ -1033,102 +999,21 @@ export function scoreCompletedLine(opts: {
         }
       }
     }
-    for (let r = 0; r < runCount; r++) {
-      runBeaconOnce(false)
-    }
+    runBeaconOnce(false)
   }
 
   // 2b. Collect watched "On line trigger:" Beacon.
-  const queuedBeacons: Array<{ lineId: LineId; item: OwnedItemState; repeats: number }> = []
+  const queuedBeacons: Array<{ lineId: LineId; item: OwnedItemState }> = []
   if (watchedBeacon && watchedBeaconDef && line.beaconLineId && !silencerBlocks && !line.isTrojan) {
     if (watchedBeaconDef.onScoreLine) {
-      const repeats = watchedBeaconDef.beaconCategory === 'radiant' ? 1 + extraRadiantBeaconTriggers : 1
-      queuedBeacons.push({ lineId: line.beaconLineId, item: watchedBeacon, repeats })
+      queuedBeacons.push({ lineId: line.beaconLineId, item: watchedBeacon })
     }
   } else if (watchedBeacon && silencerBlocks && !line.isTrojan) {
     events.push({ type: 'BOSS_EVENT', bossRule: 'silencer', message: 'Plain line silenced Beacon' })
   }
 
   for (const qb of queuedBeacons) {
-    triggerBeacon(qb.lineId, qb.item, qb.repeats)
-  }
-
-  // 2c. Focal Tiles (fires AFTER Beacons and BEFORE Per-Line Charms).
-  // Radiant/Vanguard apply per completed line through the Focal cell.
-  // Kinetic/Fortune trigger once per scoring session per Focal cell.
-  for (const { cell, piece } of linePieces) {
-    const canTriggerFocal = cell === state.lastPlacedCell || piece.engraving === 'focusing'
-    if (!canTriggerFocal) continue
-    const focal = getSessionFocal(cell)
-    if (!focal) continue
-    const focalTarget: StepTarget = { targetKind: 'tile', cell }
-    const isOncePerSession = focal.category === 'kinetic' || focal.category === 'fortune'
-    const alreadyFiredSession = state.focalTriggeredCellsThisSession.includes(cell)
-
-    if (!isOncePerSession || !alreadyFiredSession) {
-      if (isOncePerSession) {
-        state.focalTriggeredCellsThisSession.push(cell)
-      }
-      const focalLog = makeLogNode('focal', `${focal.category} Focal Lv${focal.level} @ Cell ${cell}`, focal.category)
-      activeLogGroup = 'focal'
-      activeLogNode = focalLog
-      pushLogNode('focal', focalLog)
-
-      events.push({ type: 'FOCAL_TRIGGERED', cell, category: focal.category, level: focal.level })
-      state.focalTriggersThisRound += 1
-      if (focal.category === 'radiant') {
-        const mult = ([1.5, 1.75, 2.0][focal.level - 1]) ?? 1.5
-        mulMult(mult, `Radiant Focal Lv${focal.level}`, cell, focalTarget)
-      } else if (focal.category === 'vanguard') {
-        const base = ([40, 80, 160][focal.level - 1]) ?? 40
-        addBase(base, `Vanguard Focal Lv${focal.level}`, cell, focalTarget)
-      } else if (focal.category === 'kinetic') {
-        const adv = ([30, 60, 100][focal.level - 1]) ?? 30
-        focalLog.sideEffects = focalLog.sideEffects ?? []
-        focalLog.sideEffects.push(`+${adv}% Gauge`)
-        advancePlayerGauge(state, adv, config, events, `Kinetic Focal Lv${focal.level}`, {
-          cell,
-          fromLineScore: true,
-          run
-        })
-      } else if (focal.category === 'fortune') {
-        const coins = ([1, 2, 2][focal.level - 1]) ?? 1
-        focalLog.sideEffects = focalLog.sideEffects ?? []
-        focalLog.sideEffects.push(`+$${coins}`)
-        addCoins(state, coins, events, `Fortune Focal Lv${focal.level}`)
-      }
-      activeLogNode = null
-
-      // Notify Focal Tile Charms
-      for (let i = 0; i < state.charms.length; i++) {
-        const charm = state.charms[i]!
-        if (!isCharmActive(state, charm.uid)) continue
-        const cDef = getCharmDef(charm.defId)
-        if (cDef?.onFocalTriggered) {
-          const cLog = makeLogNode('charm', cDef.name, charm.defId)
-          const evBefore = events.length
-          activeLogGroup = 'charms'
-          activeLogNode = cLog
-          cDef.onFocalTriggered(makeLineCtx(focalTarget, false, charm.uid), focal, charm)
-          activeLogNode = null
-          if (hasLogContribution(cLog, evBefore)) pushLogNode('charms', cLog)
-        }
-        const copied = snapshots.charmCopies.get(i)
-        if (copied) {
-          const ccDef = getCharmDef(copied.defId)
-          if (ccDef?.onFocalTriggered) {
-            const cLog = makeLogNode('charm', `${ccDef.name} (Prism)`, copied.defId)
-            const evBefore = events.length
-            activeLogGroup = 'charms'
-            activeLogNode = cLog
-            ccDef.onFocalTriggered(makeLineCtx(focalTarget, true, charm.uid), focal, copied)
-            activeLogNode = null
-            if (hasLogContribution(cLog, evBefore)) pushLogNode('charms', cLog)
-          }
-        }
-      }
-      activeLogNode = null
-    }
+    triggerBeacon(qb.lineId, qb.item)
   }
 
   // 3. Charms 0 -> maxSlots - 1 (+ Blueprint Prism snapshot).
@@ -1167,13 +1052,6 @@ export function scoreCompletedLine(opts: {
 
   // 4. Final damage calculation.
   activeTarget = { targetKind: 'line', lineId: line.beaconLineId ?? undefined }
-  if (line.isTrojan) {
-    lineBase = Math.max(0, lineBase - 15)
-    const tLog = makeLogNode('charm', 'Double Agent (-15 Base)', 'double_agent')
-    tLog.deltaBase = -15
-    pushLogNode('charms', tLog)
-    emitStep('-15 Base', 'Double Agent', 'base', -15, { targetKind: 'line', lineId: line.beaconLineId ?? undefined })
-  }
   const effectiveForkStep = hasActiveCharm(state, 'trifurca') ? 0.5 : config.forkBonusStep
   const forkMult = bossDef?.suppressesForkBonus
     ? 1
@@ -1263,7 +1141,7 @@ export function scoreCompletedLine(opts: {
   })
 
   // Assemble line ScoreLogNode with non-empty collapsible groups
-  const groupOrder: LogGroupKey[] = ['pieces_tiles', 'beacon_piece', 'beacon_line', 'focal', 'charms', 'boss']
+  const groupOrder: LogGroupKey[] = ['pieces_tiles', 'beacon_piece', 'beacon_line', 'charms', 'boss']
   const groupNodes: ScoreLogNode[] = []
   for (const key of groupOrder) {
     const children = logGroups[key]
@@ -1340,13 +1218,8 @@ export function scoreCompletedLine(opts: {
     allVolatile: linePieces.length === 3 && linePieces.every(lp => Boolean(lp.piece.isVolatile)),
     allPlain,
     engravedAmberCount: linePieces.filter(lp => getEffectiveMaterial(lp.piece) === 'amber' && Boolean(lp.piece.engraving)).length,
-    goldOnMintWithFortuneFocal:
-      linePieces.some(lp => getEffectiveMaterial(lp.piece) === 'gold' && state.tiles[lp.cell]?.defId === 'mint_tile')
-      && linePieces.some(lp => (lp.cell === state.lastPlacedCell || lp.piece.engraving === 'focusing') && getSessionFocal(lp.cell)?.category === 'fortune'),
-    allThreeTilesWatchedByVanguard:
-      linePieces.length === 3
-      && linePieces.every(lp => state.tiles[lp.cell] !== null)
-      && watchedBeaconDef?.beaconCategory === 'vanguard',
+    goldOnMint: linePieces.some(lp => getMaterialMatchesAt(state, lp.cell, lp.piece, ['gold']) && state.tiles[lp.cell]?.defId === 'mint_tile'),
+    goldOnMintWithFortuneBeacon: false,
     engravingTriggersCount,
     upgradedInHandCount: nonEmptyHand.filter(h => Boolean(getEffectiveMaterial(h)) || Boolean(h.engraving)).length,
     finishingMaterial,
@@ -1370,6 +1243,7 @@ export function scoreCompletedLine(opts: {
     engravingTriggersCount,
     scoredCells: linePieces.map(lp => lp.cell),
     triggeredBeaconLines: Array.from(triggeredBeaconLines),
+    triggeredMountedBeacons: Array.from(triggeredMountedBeacons.entries()).map(([uid, category]) => ({ uid, category })),
     logNode
   }
 }

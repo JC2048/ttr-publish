@@ -1,4 +1,5 @@
 import type { GameConfig } from "./config";
+import type { KeywordId } from "../data/keywords";
 import { CHARM_EFFECT_META, CHARM_TRIGGER_META } from "./types";
 import type {
   BeaconCategory,
@@ -8,7 +9,6 @@ import type {
   CombatState,
   CompletedLine,
   EngravingId,
-  FocalTileInfo,
   GameEvent,
   JsonRecord,
   LineId,
@@ -20,6 +20,7 @@ import type {
   RunState,
   TrickTargetMode,
   TrickTargetPayload,
+  TypedBeaconCategory,
   VisualToken,
   VolatileId,
 } from "./types";
@@ -126,6 +127,8 @@ export interface PieceUpgradeDef {
   name: string;
   category: string;
   description: string;
+  keywords?: KeywordId[];
+  tags?: string[];
   visual: VisualToken;
   isWildMaterial?: boolean;
   survivesFirstClearOrWipe?: boolean;
@@ -154,6 +157,8 @@ export interface TileDef {
   name: string;
   category: string;
   description: string;
+  keywords?: KeywordId[];
+  tags?: string[];
   cost: number;
   visual: VisualToken;
   preventsGlassShatter?: boolean;
@@ -172,6 +177,8 @@ export interface BeaconDef {
   beaconCategory: BeaconCategory;
   category: string;
   description: string;
+  keywords?: KeywordId[];
+  tags?: string[];
   rarity: Rarity;
   cost: number;
   copyable: boolean;
@@ -251,6 +258,8 @@ export interface CharmDef {
   trigger: CharmTrigger;
   effect: CharmEffect;
   description: string;
+  keywords?: KeywordId[];
+  tags?: string[];
   rarity: Rarity;
   cost: number;
   copyable: boolean;
@@ -282,7 +291,16 @@ export interface CharmDef {
     item: OwnedItemState,
     actor: "player" | "enemy",
   ) => void;
-  onTrickPlayed?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
+  onTrickPlayed?: (
+    ctx: {
+      run: RunState;
+      state: CombatState | null;
+      config: GameConfig;
+      rngState: RngState;
+      events?: GameEvent[];
+    },
+    item: OwnedItemState,
+  ) => void;
   onEngravingApplied?: (ctx: {
     run: RunState;
     state: CombatState | null;
@@ -314,9 +332,9 @@ export interface CharmDef {
     effectiveLevel: number,
     charmItem: OwnedItemState,
   ) => void;
-  onFocalTriggered?: (
-    ctx: ScoreLineCtx,
-    focal: FocalTileInfo,
+  onSameTypeBeaconsTriggered?: (
+    ctx: ScoreSessionCtx,
+    category: TypedBeaconCategory,
     charmItem: OwnedItemState,
   ) => void;
   onDiscardAll?: (
@@ -354,13 +372,15 @@ export interface CharmDef {
   getLiveBadge?: (item: OwnedItemState) => string | undefined;
 }
 
-export type TrickGroup = "utility" | "material_imbue" | "engraving_imbue";
+export type TrickGroup = "utility";
 
 export interface TrickDef {
   id: string;
   name: string;
   category: string;
   description: string;
+  keywords?: KeywordId[];
+  tags?: string[];
   rarity: Rarity;
   cost: number;
   trickGroup: TrickGroup;
@@ -395,6 +415,8 @@ export interface BossRuleDef {
   name: string;
   bossClass: "minor" | "major";
   description: string;
+  keywords?: KeywordId[];
+  tags?: string[];
   visual: VisualToken;
   wipeBossPctOverride?: number;
   wipeBasePlayerOverride?: number;

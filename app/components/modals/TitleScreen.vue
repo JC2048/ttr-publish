@@ -267,12 +267,12 @@ const DIFFICULTY_TERM_SPECS: ReadonlyArray<{
     }),
   },
   {
-    pattern: "Discard All",
+    pattern: "Discard|discard",
     colorClass: "text-sky-300",
     resolve: () => ({
-      title: "Discard All",
+      title: "Discard",
       category: "Keyword",
-      description: "Sends your current Hand to Discard and draws a fresh Hand.",
+      description: "Discards your current hand and draws a fresh hand.",
     }),
   },
   {
@@ -320,17 +320,17 @@ const DIFFICULTY_TERM_SPECS: ReadonlyArray<{
       title: "Fragile",
       category: "Beacon Tag (Lv 9+)",
       description:
-        "{chance:1 / 5} chance to shatter permanently when triggered.",
+        "{chance:1/5} chance to {break:break} when triggered.",
     }),
   },
   {
-    pattern: "Aegis",
+    pattern: "Shield|shield",
     colorClass: "text-cyan-300",
     resolve: () => ({
-      title: "Aegis",
+      title: "Shield",
       category: "Keyword",
       description:
-        "Blocks incoming HP damage (max {count:2} charges). At Lv 6+, reduces damage by {dmg:1} (max {dmg:1} taken).",
+        "Each {shield:shield} blocks 1 HP damage (max {count:3}, reduced to {count:2} at Lv 6+).",
     }),
   },
   {

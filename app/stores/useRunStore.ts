@@ -238,7 +238,6 @@ export const useRunStore = defineStore('run', () => {
     if (typeof loaded.piecesDestroyedOrVanishedThisRun !== 'number') loaded.piecesDestroyedOrVanishedThisRun = 0
     if (typeof loaded.engravingImbuesThisRun !== 'number') loaded.engravingImbuesThisRun = 0
     if (!Array.isArray(loaded.scoredStandardLinesThisRun)) loaded.scoredStandardLinesThisRun = []
-    if (!Array.isArray(loaded.focalTypesTriggeredThisRun)) loaded.focalTypesTriggeredThisRun = []
     if (typeof loaded.friendlyRollsPassedThisRun !== 'number') loaded.friendlyRollsPassedThisRun = 0
     if (typeof loaded.forgeSpeedBonus !== 'number') loaded.forgeSpeedBonus = 0
     if (typeof loaded.forgeSpeedPurchases !== 'number') loaded.forgeSpeedPurchases = 0
@@ -251,7 +250,6 @@ export const useRunStore = defineStore('run', () => {
       while (loaded.combat.hand.length < cfg.handSize) loaded.combat.hand.push(null)
       if (typeof loaded.combat.difficultyTier !== 'number') loaded.combat.difficultyTier = loaded.difficultyTier
       if (typeof loaded.combat.chronophageStacks !== 'number') loaded.combat.chronophageStacks = 0
-      if (typeof loaded.combat.enemyChillStacks !== 'number') loaded.combat.enemyChillStacks = 0
       if (typeof loaded.combat.discardsRemaining !== 'number') loaded.combat.discardsRemaining = cfg.baseDiscardsPerRound
       if (loaded.combat.solarDialLineId === undefined) loaded.combat.solarDialLineId = null
       if (typeof loaded.combat.solarDialTurns !== 'number') loaded.combat.solarDialTurns = 0
@@ -598,16 +596,7 @@ export const useRunStore = defineStore('run', () => {
       if (typeof target?.cell === 'number') {
         playbackStore.triggerTileTransform(target.cell)
       }
-      if (target?.pieceUid && trickRef?.defId.startsWith('imbue_')) {
-        const before = beforeHandByUid.get(target.pieceUid)
-        if (before) {
-          playbackStore.triggerHandPieceModify([{
-            uid: target.pieceUid,
-            before,
-            wasSelected: selectedHandUid === target.pieceUid
-          }])
-        }
-      } else if (trickRef?.defId === 'mirror_palm' && beforeSlot1) {
+      if (trickRef?.defId === 'mirror_palm' && beforeSlot1) {
         playbackStore.triggerHandPieceModify([{
           uid: beforeSlot1.uid,
           before: beforeSlot1,
@@ -648,16 +637,7 @@ export const useRunStore = defineStore('run', () => {
       ? interaction.selectedPiece.value.uid
       : null
     interaction.cancelTrick()
-    if (target?.pieceUid && res.events.some(e => e.type === 'TRICK_USED' && e.defId.startsWith('imbue_'))) {
-      const before = beforeHandByUid.get(target.pieceUid)
-      if (before) {
-        playbackStore.triggerHandPieceModify([{
-          uid: target.pieceUid,
-          before,
-          wasSelected: selectedHandUid === target.pieceUid
-        }])
-      }
-    } else if (trickRef?.defId === 'mirror_palm' && beforeSlot1) {
+    if (trickRef?.defId === 'mirror_palm' && beforeSlot1) {
       playbackStore.triggerHandPieceModify([{
         uid: beforeSlot1.uid,
         before: beforeSlot1,
@@ -1114,11 +1094,9 @@ export const useRunStore = defineStore('run', () => {
     playbackStore.displayPlayerGauge = combat.playerGauge
     playbackStore.playerGaugePunchSeq += 1
     syncDevQueuePreview(combat)
-    const surge = Math.round(combat.playerSpeedSurgeRemaining ?? 0)
-    const surgeSuffix = surge > 0 ? ` · Surge: ${surge}%` : ''
     return {
       ok: true,
-      message: `Action advancing +${applied}% (Gauge: ${Math.round(combat.playerGauge)}%${surgeSuffix})`
+      message: `Advance +${applied}% (Gauge: ${Math.round(combat.playerGauge)}%)`
     }
   }
 
@@ -1129,24 +1107,13 @@ export const useRunStore = defineStore('run', () => {
     if (check.run.phase !== 'COMBAT' || !combat) return { ok: false, message: 'Must be in combat' }
     const val = Math.round(amount)
     if (!Number.isFinite(val) || val <= 0) return { ok: false, message: 'Amount must be greater than 0' }
-    let remaining = val
-    const currentSurge = Math.max(0, combat.playerSpeedSurgeRemaining ?? 0)
-    if (currentSurge > 0) {
-      const drainedSurge = Math.min(currentSurge, remaining)
-      combat.playerSpeedSurgeRemaining = Number((currentSurge - drainedSurge).toFixed(2))
-      remaining -= drainedSurge
-    }
-    if (remaining > 0) {
-      combat.playerGauge = Number(Math.max(0, combat.playerGauge - remaining).toFixed(2))
-    }
+    combat.playerGauge = Number(Math.max(0, combat.playerGauge - val).toFixed(2))
     playbackStore.displayPlayerGauge = combat.playerGauge
     playbackStore.playerGaugePunchSeq += 1
     syncDevQueuePreview(combat)
-    const surge = Math.round(combat.playerSpeedSurgeRemaining ?? 0)
-    const surgeSuffix = surge > 0 ? ` · Surge: ${surge}%` : ''
     return {
       ok: true,
-      message: `Action advancing -${val}% (Gauge: ${Math.round(combat.playerGauge)}%${surgeSuffix})`
+      message: `Advance -${val}% (Gauge: ${Math.round(combat.playerGauge)}%)`
     }
   }
 
@@ -1205,10 +1172,10 @@ export const useRunStore = defineStore('run', () => {
     const add = Math.round(delta)
     combat.aegisStacks = Math.max(0, combat.aegisStacks + add)
     playbackStore.displayAegis = combat.aegisStacks
-    return { ok: true, message: `Aegis: ${combat.aegisStacks}` }
+    return { ok: true, message: `Shield: ${combat.aegisStacks}` }
   }
 
-  function devSetPlayerStatus(key: 'smoke' | 'fatigue' | 'surge', value: boolean | number): DevActionResult {
+  function devSetPlayerStatus(key: 'smoke', value: boolean | number): DevActionResult {
     const check = requireDevRun()
     if (!check.ok) return check
     const combat = check.run.combat
@@ -1217,17 +1184,11 @@ export const useRunStore = defineStore('run', () => {
       combat.smokeActive = Boolean(value)
       return { ok: true, message: `Smoke & Mirrors: ${combat.smokeActive ? 'ON' : 'OFF'}` }
     }
-    if (key === 'fatigue') {
-      combat.fatigueActive = Boolean(value)
-      return { ok: true, message: `Fatigue: ${combat.fatigueActive ? 'ON' : 'OFF'}` }
-    }
-    combat.playerSpeedSurgeRemaining = Number(Math.max(0, Number(value) || 0).toFixed(2))
-    syncDevQueuePreview(combat)
-    return { ok: true, message: `2× Speed Surge: ${Math.round(combat.playerSpeedSurgeRemaining)}%` }
+    return { ok: false, message: 'Unsupported status' }
   }
 
   function devSetEnemyDebuff(
-    key: 'misdirection' | 'chill' | 'slowPct' | 'slowActions',
+    key: 'misdirection' | 'stagger',
     value: number
   ): DevActionResult {
     const check = requireDevRun()
@@ -1239,19 +1200,9 @@ export const useRunStore = defineStore('run', () => {
       syncDevQueuePreview(combat)
       return { ok: true, message: `Misdirection: ${combat.misdirectionStacks}` }
     }
-    if (key === 'chill') {
-      combat.enemyChillStacks = Math.max(0, Math.round(value))
-      syncDevQueuePreview(combat)
-      return { ok: true, message: `Chill: ${combat.enemyChillStacks} (-${Math.min(80, combat.enemyChillStacks * 10)}%)` }
-    }
-    if (key === 'slowPct') {
-      combat.enemySlowPctUntilNextMove = Number(Math.max(0, Math.min(0.8, value)).toFixed(2))
-      syncDevQueuePreview(combat)
-      return { ok: true, message: `Slow %: -${Math.round(combat.enemySlowPctUntilNextMove * 100)}%` }
-    }
-    combat.enemySlowActionsRemaining = Math.max(0, Math.round(value))
+    combat.enemyStaggerRemaining = Number(Math.max(0, value).toFixed(2))
     syncDevQueuePreview(combat)
-    return { ok: true, message: `Slow Motion: ${combat.enemySlowActionsRemaining}` }
+    return { ok: true, message: `Stagger: ${Math.round(combat.enemyStaggerRemaining)}%` }
   }
 
   function devSetBossRule(ruleId: string | null): DevActionResult {
@@ -1347,7 +1298,7 @@ export const useRunStore = defineStore('run', () => {
     const val = Math.max(0, Math.round(stacks))
     combat.aegisStacks = val
     playbackStore.displayAegis = val
-    return { ok: true, message: `Aegis set to ${val}` }
+    return { ok: true, message: `Shield set to ${val}` }
   }
 
   function devSkipToRoundClear(): DevActionResult {

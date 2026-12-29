@@ -72,6 +72,7 @@ import {
   type RunState,
   type ScoreLogNode,
   type TrickTargetPayload,
+  type TypedBeaconCategory,
 } from "./types";
 
 const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
@@ -311,22 +312,6 @@ function makeBaseCtx(
   };
 }
 
-function checkFatigue(
-  state: CombatState,
-  run: RunState,
-  events: GameEvent[],
-): void {
-  const config = getEffectiveConfig(run.difficultyTier, run.setId);
-  if (state.fatigueActive) return;
-  if (state.wipeCountThisFight >= config.fatigueWipeThreshold) {
-    state.fatigueActive = true;
-    events.push({ type: "FATIGUE_ACTIVE", reason: "wipe" });
-  } else if (state.turn >= config.fatigueTurnThreshold) {
-    state.fatigueActive = true;
-    events.push({ type: "FATIGUE_ACTIVE", reason: "turn" });
-  }
-}
-
 export function finishCombatVictory(
   run: RunState,
   state: CombatState,
@@ -508,19 +493,12 @@ export function initCombat(
     enemyStaggerRemaining: 0,
     queuedPlayerTurns: 0,
     queuedEnemyTurns: 0,
-    playerSpeedSurgeRemaining: 0,
     playerBaseSpeed: config.playerBaseSpeed + (run.forgeSpeedBonus ?? 0),
     playerBonusSpeedThisRound: 0,
     tookHpDamageThisCombat: false,
     enemyBaseSpeed,
     enemySpeedPenaltyTurns: 0,
-    enemySlowActionsRemaining: 0,
-    enemyChillStacks: 0,
-    enemySlowPctUntilNextMove: 0,
-    spikeTileSlowActive: false,
-    focalTriggeredCellsThisSession: [],
     crowningActiveThisSession: false,
-    sessionFocalCache: {},
     pillarPinUsedByUid: [],
     discardsRemaining: getDiscardCap({ charms: run.charms }, config),
     solarDialLineId: run.solarDialLineId ?? null,
@@ -534,16 +512,15 @@ export function initCombat(
     paperLanternBurnedOut: false,
     consecutivePlayerActions: 0,
     enemyTurnsTakenThisRound: 0,
-    gaugeAdvanceUsedThisScore: 0,
+    playerPiecesPlacedThisRound: 0,
+    sameTypeBeaconMultiTriggersThisRound: 0,
     scoringSessions: 0,
-    focalTriggersThisRound: 0,
     forksThisRound: 0,
     runicTabletEngraving: null,
     censorsSealUsedThisRound: false,
     wipeCountThisFight: 0,
     wipeBasePlayerOverride: null,
     wipeBossPctOverride: null,
-    fatigueActive: false,
     lastScoredLineId: null,
     lastPlacedCell: null,
     lastPlacedBy: null,
@@ -813,18 +790,13 @@ function dispatchNextActor(
     return;
   }
 
-  const { playerSpeed, enemySpeed } = getEffectiveSpeeds(
-    state,
-    config.globalEnemySlowCap,
-  );
+  const { playerSpeed, enemySpeed } = getEffectiveSpeeds(state);
   let step = advanceToNextActor(
     state.playerGauge,
     state.enemyGauge,
     playerSpeed,
     enemySpeed,
     config.actionGaugeGoal,
-    state.playerSpeedSurgeRemaining,
-    config.actionAdvanceSurgeMult,
     state.enemyStaggerRemaining ?? 0,
   );
 
@@ -832,7 +804,6 @@ function dispatchNextActor(
     state.misdirectionStacks -= 1;
     state.playerGauge = step.nextPlayerGauge;
     state.enemyGauge = step.nextEnemyGauge;
-    state.playerSpeedSurgeRemaining = step.nextPlayerSpeedSurgeRemaining;
     state.enemyStaggerRemaining = step.nextEnemyStaggerRemaining;
     events.push({
       type: "TRIGGER_BADGE",
@@ -846,15 +817,12 @@ function dispatchNextActor(
       playerSpeed,
       enemySpeed,
       config.actionGaugeGoal,
-      state.playerSpeedSurgeRemaining,
-      config.actionAdvanceSurgeMult,
       state.enemyStaggerRemaining ?? 0,
     );
   }
 
   state.playerGauge = step.nextPlayerGauge;
   state.enemyGauge = step.nextEnemyGauge;
-  state.playerSpeedSurgeRemaining = step.nextPlayerSpeedSurgeRemaining;
   state.enemyStaggerRemaining = step.nextEnemyStaggerRemaining;
 
   if (step.actor === "player") {
@@ -899,7 +867,6 @@ function applyPlayerDamage(
   rawAmount: number,
   events: GameEvent[],
   source: string,
-  opts: { isWipe?: boolean; aegisAbsorb?: number; aegisCap?: number } = {},
 ): number {
   let dmg = Math.max(0, rawAmount);
   if (getDevCheats().lockPlayerHp) {
@@ -967,47 +934,20 @@ function applyPlayerDamage(
     }
   };
 
-  if (dmg > 0 && state.aegisStacks > 0) {
-    state.aegisStacks -= 1;
-    const absorb = opts.aegisAbsorb ?? Infinity;
-    const cap = opts.aegisCap ?? 0;
-    const finalDmg = Math.min(cap, Math.max(0, dmg - absorb));
-    const aegisBlocked = Math.max(0, dmg - finalDmg);
-    if (aegisBlocked > 0) {
-      state.damageBlockedThisCombat =
-        (state.damageBlockedThisCombat ?? 0) + aegisBlocked;
-    }
-    if (finalDmg > 0) {
-      // Apply Hardened Shell damage cap AFTER Aegis.
-      dmg = applyDamageCap(finalDmg);
-      if (dmg > 0) {
-        state.playerHp = Math.max(0, state.playerHp - dmg);
-        state.tookHpDamageThisCombat = true;
-        run.tookHpDamageThisRun = true;
-        events.push({
-          type: "PLAYER_DAMAGED",
-          amount: dmg,
-          remainingHp: state.playerHp,
-          source: `${source} (Aegis cap ${cap})`,
-          blockedByAegis: true,
-        });
-        notifyDamaged(dmg);
-        return dmg;
-      }
-    }
-    events.push({
-      type: "PLAYER_DAMAGED",
-      amount: 0,
-      remainingHp: state.playerHp,
-      source: `${source} (Aegis)`,
-      blockedByAegis: true,
-    });
-    return 0;
-  }
-
-  // Apply Hardened Shell damage cap (when not absorbed by Aegis).
+  // 2. Hardened Shell damage cap (BEFORE Shield subtraction)
   dmg = applyDamageCap(dmg);
 
+  // 3. Shield (1 Shield blocks 1 HP damage)
+  let shieldBlocked = 0;
+  if (dmg > 0 && state.aegisStacks > 0) {
+    shieldBlocked = Math.min(state.aegisStacks, dmg);
+    state.aegisStacks -= shieldBlocked;
+    dmg -= shieldBlocked;
+    state.damageBlockedThisCombat =
+      (state.damageBlockedThisCombat ?? 0) + shieldBlocked;
+  }
+
+  // 4. Deduct remaining damage from HP
   if (dmg > 0) {
     state.playerHp = Math.max(0, state.playerHp - dmg);
     state.tookHpDamageThisCombat = true;
@@ -1016,9 +956,18 @@ function applyPlayerDamage(
       type: "PLAYER_DAMAGED",
       amount: dmg,
       remainingHp: state.playerHp,
-      source,
+      source: shieldBlocked > 0 ? `${source} (Shield -${shieldBlocked})` : source,
+      ...(shieldBlocked > 0 ? { blockedByAegis: true } : {}),
     });
     notifyDamaged(dmg);
+  } else if (shieldBlocked > 0) {
+    events.push({
+      type: "PLAYER_DAMAGED",
+      amount: 0,
+      remainingHp: state.playerHp,
+      source: `${source} (Shield)`,
+      blockedByAegis: true,
+    });
   }
   return dmg;
 }
@@ -1067,8 +1016,6 @@ export function resolveBoardWipe(
   run.wipesSurvived += 1;
   const wipeNumber = state.wipeCountThisFight;
 
-  checkFatigue(state, run, events);
-
   events.push({
     type: "BOARD_WIPED",
     wipeNumber,
@@ -1105,7 +1052,7 @@ export function resolveBoardWipe(
     });
   }
 
-  // Compute raw pre-Aegis wipe damage so applyPlayerDamage consumes Aegis and applies Absorb + Cap cleanly.
+  // Compute raw pre-Shield wipe damage so applyPlayerDamage runs Smoke -> Hardened Shell -> Shield cleanly.
   const basePlayerDmg =
     state.wipeBasePlayerOverride ?? config.defaultWipeBasePlayerDmg;
   const rawWipePlayerDmg = basePlayerDmg * Math.pow(2, wipeNumber - 1);
@@ -1115,20 +1062,14 @@ export function resolveBoardWipe(
     rawWipePlayerDmg,
     events,
     "Board Wipe",
-    {
-      isWipe: true,
-      aegisAbsorb: config.aegisAbsorb,
-      aegisCap: config.aegisCap,
-    },
   );
 
-  // Un-crack Fracture cells, reset Chronophage speed stacks, unlock Sovereign-locked Charms, clear Shroud & reset enemy gauge/stagger/player surge on Wipe (preserve playerGauge)
+  // Un-crack Fracture cells, reset Chronophage speed stacks, unlock Sovereign-locked Charms, clear Shroud & reset enemy gauge/stagger on Wipe (preserve playerGauge)
   state.crackedCells = [];
   state.lockedCharmUids = [];
   state.chronophageStacks = 0;
   state.enemyGauge = 0;
   state.enemyStaggerRemaining = 0;
-  state.playerSpeedSurgeRemaining = 0;
   if (effectiveBossWipe === "shroud" && !state.shroudClearedThisFight) {
     state.shroudClearedThisFight = true;
     events.push({
@@ -1305,7 +1246,6 @@ export function resolveBoardWipe(
   // Advance Action Gauge to determine next actor
   if (placedBy === "enemy") {
     state.turn += 1;
-    checkFatigue(state, run, events);
   }
   dispatchNextActor(run, state, events);
 
@@ -1375,6 +1315,8 @@ export function placePlayerPiece(
   state.grid[targetCell] = piece;
   state.lastPlacedCell = targetCell;
   state.lastPlacedBy = "player";
+  state.playerPiecesPlacedThisRound =
+    (state.playerPiecesPlacedThisRound ?? 0) + 1;
 
   events.push({
     type: "PIECE_PLACED",
@@ -1901,12 +1843,9 @@ export function placePlayerPiece(
     linesToScore: CompletedLine[],
     opts: { isShatter: boolean; includeEnemyOs: boolean; labelSuffix?: string },
   ): boolean => {
-    state.gaugeAdvanceUsedThisScore = 0;
-    state.focalTriggeredCellsThisSession = [];
     state.crowningActiveThisSession = false;
     state.pillarPinUsedThisSession = false;
     state.pillarPinUsedByUid = [];
-    state.sessionFocalCache = {};
     state.momentumFlareDoubledThisSession = false;
     state.retriggersThisSession = 0;
     state.paperLanternBurnedThisSession = false;
@@ -2018,9 +1957,7 @@ export function placePlayerPiece(
         state.solarDialLineId !== null &&
         onlyLine?.id === state.solarDialLineId
       ) {
-        if (!state.fatigueActive) {
-          state.solarDialTurns += 1;
-        }
+        state.solarDialTurns += 1;
       } else {
         state.solarDialLineId = onlyLine?.id ?? null;
         state.solarDialTurns = 0;
@@ -2041,7 +1978,7 @@ export function placePlayerPiece(
       scoredLines.some((l) => l.beaconLineId === state.tridentCrestLineId)
     ) {
       state.tridentCrestScoredThisRound = true;
-      if (effectiveLineCount >= 2 && !state.fatigueActive) {
+      if (effectiveLineCount >= 2) {
         for (const charm of state.charms) {
           if (
             charm.defId !== "trident_crest" ||
@@ -2123,7 +2060,7 @@ export function placePlayerPiece(
       },
       gainAegis: (amt, src) => {
         if (amt <= 0) return;
-        const maxStacks = config.aegisMaxStacks ?? 2;
+        const maxStacks = config.aegisMaxStacks ?? 3;
         const before = state.aegisStacks;
         state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amt);
         const gained = state.aegisStacks - before;
@@ -2136,6 +2073,47 @@ export function placePlayerPiece(
         }
       },
     };
+
+    // Track distinct mounted Beacons per category triggered in this scoring session (no Focal Tiles exposed)
+    const mountedByCategory = new Map<TypedBeaconCategory, Set<string>>();
+    for (const r of lineResults) {
+      for (const mb of r.triggeredMountedBeacons) {
+        let set = mountedByCategory.get(mb.category);
+        if (!set) {
+          set = new Set<string>();
+          mountedByCategory.set(mb.category, set);
+        }
+        set.add(mb.uid);
+      }
+    }
+    const fortuneBeaconTriggered = mountedByCategory.has("fortune");
+    if (fortuneBeaconTriggered && state.lineSnapshotsThisAction) {
+      for (const snap of state.lineSnapshotsThisAction) {
+        if (snap.goldOnMint) snap.goldOnMintWithFortuneBeacon = true;
+      }
+    }
+    for (const [cat, uidSet] of mountedByCategory.entries()) {
+      if (uidSet.size < 2) continue;
+      state.sameTypeBeaconMultiTriggersThisRound =
+        (state.sameTypeBeaconMultiTriggersThisRound ?? 0) + 1;
+      for (let i = 0; i < state.charms.length; i++) {
+        const charm = state.charms[i]!;
+        if (!isCharmActive(state, charm.uid)) continue;
+        getCharmDef(charm.defId)?.onSameTypeBeaconsTriggered?.(
+          { ...sessionCtxBase, isPrismCopy: false, actorUid: charm.uid },
+          cat,
+          charm,
+        );
+        const copied = snapshots.charmCopies.get(i);
+        if (copied) {
+          getCharmDef(copied.defId)?.onSameTypeBeaconsTriggered?.(
+            { ...sessionCtxBase, isPrismCopy: true, actorUid: charm.uid },
+            cat,
+            copied,
+          );
+        }
+      }
+    }
 
     for (let i = 0; i < state.charms.length; i++) {
       const charm = state.charms[i]!;
@@ -2211,7 +2189,6 @@ export function placePlayerPiece(
         bossDef.overkillCapPlayerDmg ?? 1,
         events,
         bossDef.name,
-        { aegisAbsorb: config.aegisAbsorb, aegisCap: config.aegisCap },
       );
       if (state.playerHp <= 0) {
         crucibleHitDefeatedPlayer = true;
@@ -2696,7 +2673,6 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   }
 
   // AI Counterplay Order: Tile (Spike Tile + immediate enemy lethal check) -> Beacons (Toll Lantern)
-  state.spikeTileSlowActive = false;
   const baseCtx = makeBaseCtx(run, state, events);
   const enemyCtx = { ...baseCtx, cell: aiCell, piece: oPiece };
 
@@ -2748,9 +2724,6 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
     getCharmDef(charm.defId)?.onEnemyTurnTaken?.(baseCtx, charm);
   }
   if (state.enemySpeedPenaltyTurns > 0) state.enemySpeedPenaltyTurns -= 1;
-  if (state.enemySlowActionsRemaining > 0) state.enemySlowActionsRemaining -= 1;
-  state.enemyChillStacks = 0;
-  state.enemySlowPctUntilNextMove = 0;
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue;
     getCharmDef(charm.defId)?.onTurnElapsed?.(baseCtx, charm, "enemy");
@@ -2770,10 +2743,6 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
         lineDmg,
         events,
         `Enemy Line (${line.id})`,
-        {
-          aegisAbsorb: config.aegisAbsorb,
-          aegisCap: config.aegisCap,
-        },
       );
       for (const cell of line.cells) {
         const p = state.grid[cell];
@@ -2813,7 +2782,6 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
   }
 
   state.turn += 1;
-  checkFatigue(state, run, events);
   dispatchNextActor(run, state, events);
   return { ok: true, events };
 }
@@ -2868,9 +2836,6 @@ export function useTrick(
   state.tricks.splice(idx, 1);
   run.tricksPlayed += 1;
   state.tricksPlayedThisTurn = (state.tricksPlayedThisTurn ?? 0) + 1;
-  if (def.trickGroup === "engraving_imbue") {
-    run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + 1;
-  }
   events.push({ type: "TRICK_USED", defId: def.id, name: def.name });
 
   // Auto-draw into any vacated Hand slots (e.g., Flash Paper destroying a Hand piece)
@@ -2879,14 +2844,6 @@ export function useTrick(
   for (const charm of state.charms) {
     if (!isCharmActive(state, charm.uid)) continue;
     getCharmDef(charm.defId)?.onTrickPlayed?.(ctx, charm);
-    if (def.trickGroup === "engraving_imbue") {
-      getCharmDef(charm.defId)?.onEngravingApplied?.({
-        run,
-        state,
-        item: charm,
-        events,
-      });
-    }
   }
 
   // Guard: if player triggers a line using a trick (not in vertical slice tricks, safe check)

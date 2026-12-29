@@ -16,7 +16,6 @@ const hoverInspector = useHoverInspector()
 const rootRef = ref<HTMLElement | null>(null)
 const hpBoxRef = ref<HTMLElement | null>(null)
 const playerBarRef = ref<HTMLElement | null>(null)
-const playerOverflowBarRef = ref<HTMLElement | null>(null)
 const enemyBarRef = ref<HTMLElement | null>(null)
 const firstBadgeRef = ref<HTMLElement | null>(null)
 const scoreReceiptOpen = ref(false)
@@ -26,15 +25,15 @@ const combat = computed(() => runStore.run?.combat ?? null)
 const displayedPlayerHp = computed(() => playbackStore.displayPlayerHp ?? combat.value?.playerHp ?? runStore.run?.playerHp ?? 0)
 const playerMaxHp = computed(() => combat.value?.playerMaxHp ?? runStore.run?.playerMaxHp ?? 10)
 const hpPercent = computed(() => Math.max(0, Math.min(100, (displayedPlayerHp.value / Math.max(1, playerMaxHp.value)) * 100)))
-const displayedAegis = computed(() => Math.min(2, playbackStore.displayAegis ?? combat.value?.aegisStacks ?? 0))
+const maxShield = computed(() => runStore.effectiveConfig.aegisMaxStacks ?? 3)
+const displayedAegis = computed(() => Math.min(maxShield.value, playbackStore.displayAegis ?? combat.value?.aegisStacks ?? 0))
 
 const playerGauge = computed(() => Math.round(playbackStore.displayPlayerGauge ?? combat.value?.playerGauge ?? 0))
-const playerOverflowGauge = computed(() => Math.min(100, Math.max(0, playerGauge.value - 100)))
-const playerSurgeRemaining = computed(() => Math.round(combat.value?.playerSpeedSurgeRemaining ?? 0))
-const isPlayerSurging = computed(() => playerSurgeRemaining.value > 0)
+const bankedAdvance = computed(() => Math.max(0, playerGauge.value - 100))
+const hasBankedAdvance = computed(() => playerGauge.value > 100)
 const enemyGauge = computed(() => Math.round(playbackStore.displayEnemyGauge ?? combat.value?.enemyGauge ?? 0))
 const speeds = computed(() =>
-  combat.value ? getEffectiveSpeeds(combat.value, runStore.effectiveConfig.globalEnemySlowCap) : { playerSpeed: 100, enemySpeed: 50, enemySlowPct: 0 }
+  combat.value ? getEffectiveSpeeds(combat.value) : { playerSpeed: 100, enemySpeed: 50 }
 )
 const next5 = computed(() =>
   combat.value ? predictNextActors(combat.value, 5) : (['player', 'player', 'enemy', 'player', 'player'] as const)
@@ -61,27 +60,17 @@ const playerStatuses = computed<StatusBadge[]>(() => {
       colorClass: 'text-emerald-300',
       bgClass: 'bg-emerald-950/80 border-emerald-400/60',
       title: 'Smoke & Mirrors',
-      description: 'Negates all HP damage from the next Board Wipe.'
+      description: 'Block the next {hp:HP} damage you take.'
     })
   }
-  if (c.fatigueActive) {
+  if (hasBankedAdvance.value) {
     list.push({
-      id: 'fatigue',
-      icon: 'i-material-symbols-warning',
-      colorClass: 'text-amber-300',
-      bgClass: 'bg-amber-950/80 border-amber-400/60',
-      title: 'Fatigue Active',
-      description: '$ gains and permanent run growth are disabled for the rest of this fight.'
-    })
-  }
-  if ((c.playerSpeedSurgeRemaining ?? 0) > 0) {
-    list.push({
-      id: 'surge',
+      id: 'advance',
       icon: 'i-material-symbols-fast-forward',
-      colorClass: 'text-purple-300',
-      bgClass: 'bg-purple-950/80 border-purple-400/60',
-      title: '2× Speed Surge',
-      description: `Surging (2× Speed) · {count:${Math.round(c.playerSpeedSurgeRemaining)}%} remaining.`
+      colorClass: 'text-sky-200',
+      bgClass: 'bg-sky-950/90 border-sky-300/80 shadow-[0_0_8px_rgba(56,189,248,0.65)]',
+      title: 'Banked Advance',
+      description: `Banked {advance:advance}: {count:${bankedAdvance.value}%}`
     })
   }
   return list
@@ -101,44 +90,32 @@ const enemyStatuses = computed<StatusBadge[]>(() => {
       title: stacks > 1 ? `Misdirection (×${stacks})` : 'Misdirection',
       description: stacks > 1
         ? `Skips the enemy's next {count:${stacks}} turns.`
-        : 'Skip the next enemy turn.',
+        : 'Skip the enemy\'s next turn.',
       count: stacks > 1 ? stacks : undefined
     })
   }
-  if (c.enemyChillStacks > 0) {
-    const pct = Math.min(80, c.enemyChillStacks * 10)
+  if ((c.enemyStaggerRemaining ?? 0) > 0) {
+    const stag = Math.round(c.enemyStaggerRemaining)
     list.push({
-      id: 'chill',
-      icon: 'i-material-symbols-ac-unit',
-      colorClass: 'text-cyan-300',
-      bgClass: 'bg-cyan-950/80 border-cyan-400/60',
-      title: `Chilled (-${pct}%)`,
-      description: `Enemy Speed reduced by {dmg:${pct}%} until its next action.`
-    })
-  }
-  if ((c.enemySlowPctUntilNextMove ?? 0) > 0) {
-    const pct = Math.round(c.enemySlowPctUntilNextMove * 100)
-    list.push({
-      id: 'pct_slow',
-      icon: 'i-material-symbols-flash-on',
-      colorClass: 'text-np-rokusyoh',
-      bgClass: 'bg-np-onando/80 border-np-rokusyoh/70',
-      title: `Slowed (-${pct}%)`,
-      description: `Enemy Speed reduced by {dmg:${pct}%} until its next move (global cap {dmg:-80%}).`
-    })
-  }
-  if (c.enemySlowActionsRemaining > 0) {
-    list.push({
-      id: 'slow',
-      icon: 'i-material-symbols-slow-motion-video',
-      colorClass: 'text-cyan-200',
-      bgClass: 'bg-cyan-950/80 border-cyan-400/60',
-      title: `Slow Motion (${c.enemySlowActionsRemaining})`,
-      description: `Enemy Speed is halved for the next {count:${c.enemySlowActionsRemaining}} enemy action(s).`
+      id: 'stagger',
+      icon: 'i-material-symbols-hourglass-top',
+      colorClass: 'text-blue-300',
+      bgClass: 'bg-blue-950/80 border-blue-400/70',
+      title: `Staggered (${stag}%)`,
+      description: `Enemy must wait through {stagger:stagger} ({count:${stag}%}) before its turn bar can fill.`
     })
   }
   return list
 })
+
+function inspectShield() {
+  hoverInspector.inspectInfo(
+    'Shield',
+    `1 {shield:shield} blocks 1 HP damage ({count:${displayedAegis.value} / ${maxShield.value}}).`,
+    'Player Defense',
+    { keywords: ['shield'] }
+  )
+}
 
 function inspectWipe() {
   const w = runStore.wipePreview
@@ -146,21 +123,23 @@ function inspectWipe() {
   const playerDmgText = w.negatedBySmoke
     ? '0 (Smoke & Mirrors)'
     : w.blockedByAegis
-      ? (w.playerDamage > 0 ? `-${w.playerDamage} HP (Aegis Cap)` : '0 (Blocked by Aegis)')
+      ? (w.playerDamage > 0 ? `-${w.playerDamage} HP (Shield)` : '0 (Blocked by Shield)')
       : `-${w.playerDamage} HP`
   hoverInspector.inspectInfo(
     `Board Wipe #${w.nextWipeNumber}`,
-    `When all 9 cells fill: deals {base:${formatHp(w.bossDamage)}} to Boss and {dmg:${playerDmgText}} to you.${w.fatigueWillTrigger ? ' Triggers Fatigue.' : ''}`,
-    'Board Wipe Preview'
+    `When all 9 cells fill: deals {base:${formatHp(w.bossDamage)}} to Boss and {dmg:${playerDmgText}} to you.`,
+    'Board Wipe Preview',
+    { keywords: ['wipe'] }
   )
 }
 
 function inspectPlayerSpeed() {
-  if (isPlayerSurging.value) {
+  if (hasBankedAdvance.value) {
     hoverInspector.inspectInfo(
-      'Player Speed (Surging)',
-      `Surging (2× Speed) · ${playerSurgeRemaining.value}% remaining`,
-      'Action Speed'
+      'Player Speed (Advance Banked)',
+      `Banked {advance:advance}: {count:${bankedAdvance.value}%}. Current Speed: {count:${speeds.value.playerSpeed}}.`,
+      'Action Speed',
+      { keywords: ['advance'] }
     )
   } else {
     hoverInspector.inspectInfo(
@@ -176,14 +155,6 @@ function animateBars() {
   if (playerBarRef.value) {
     animate(playerBarRef.value, {
       width: `${Math.min(100, Math.max(0, playerGauge.value))}%`,
-      ease: 'outQuart',
-      duration: 240,
-      playbackRate: rate
-    })
-  }
-  if (playerOverflowBarRef.value) {
-    animate(playerOverflowBarRef.value, {
-      width: `${playerOverflowGauge.value}%`,
       ease: 'outQuart',
       duration: 240,
       playbackRate: rate
@@ -233,7 +204,7 @@ onBeforeUnmount(() => {
 
 <template>
   <aside ref="rootRef" class="w-56 shrink-0 flex flex-col gap-2.5 items-stretch">
-    <!-- Player HP Gauge (with Aegis Cyan Barrier & Stacking Shields) -->
+    <!-- Player HP Gauge (with Shield Cyan Barrier & X / maxShield) -->
     <div
       ref="hpBoxRef"
       class="w-full rounded-xl border px-3 py-2 transition-all duration-300"
@@ -243,14 +214,17 @@ onBeforeUnmount(() => {
     >
       <div class="flex items-center justify-between mb-1">
         <div class="flex items-center gap-1.5">
-          <div v-if="displayedAegis > 0" class="relative flex items-center h-4 w-5">
-            <UIcon name="i-material-symbols-shield" class="text-base text-cyan-300 drop-shadow" />
-            <UIcon
-              v-if="displayedAegis >= 2"
-              name="i-material-symbols-shield"
-              class="absolute left-1.5 top-0 text-base text-cyan-200 drop-shadow"
-            />
-          </div>
+          <button
+            v-if="displayedAegis > 0"
+            type="button"
+            class="flex items-center gap-1 rounded bg-cyan-950/80 border border-cyan-400/70 px-1 py-0 text-[10px] font-black text-cyan-200 cursor-help tabular-nums"
+            :title="`Shield: ${displayedAegis} / ${maxShield} (1 shield blocks 1 HP damage)`"
+            @pointerenter="inspectShield"
+            @pointerleave="hoverInspector.clearInspected()"
+          >
+            <UIcon name="i-material-symbols-shield" class="text-xs text-cyan-300" />
+            <span>{{ displayedAegis }}/{{ maxShield }}</span>
+          </button>
           <UIcon v-else name="i-material-symbols-favorite" class="text-rose-500 text-sm" />
           <span class="text-[10px] font-bold uppercase" :class="displayedAegis > 0 ? 'text-cyan-200' : 'text-emerald-300/80'">
             HP
@@ -289,26 +263,27 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-2">
         <span
           class="shrink-0 flex items-center gap-0.5 text-[10px] font-bold tabular-nums min-w-10 transition-colors cursor-help"
-          :class="isPlayerSurging ? 'text-purple-300 animate-pulse' : 'text-sky-300'"
-          :title="isPlayerSurging ? `Surging (2× Speed) · ${playerSurgeRemaining}% remaining` : undefined"
+          :class="hasBankedAdvance ? 'text-cyan-200' : 'text-sky-300'"
+          :title="hasBankedAdvance ? `Banked Advance: ${bankedAdvance}%` : undefined"
           @pointerenter="inspectPlayerSpeed"
           @pointerleave="hoverInspector.clearInspected()"
         >
-          {{ speeds.playerSpeed }}<UIcon name="i-material-symbols-sprint" class="text-xs" :class="isPlayerSurging ? 'text-purple-300' : 'text-sky-400'" />
+          {{ speeds.playerSpeed }}<UIcon name="i-material-symbols-sprint" class="text-xs" :class="hasBankedAdvance ? 'text-cyan-300' : 'text-sky-400'" />
         </span>
-        <div class="relative flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+        <div
+          class="relative flex-1 h-2 rounded-full bg-slate-800 overflow-hidden transition-all"
+          :class="hasBankedAdvance ? 'ring-1 ring-cyan-300/80 shadow-[0_0_12px_rgba(56,189,248,0.85)]' : ''"
+        >
           <div
             ref="playerBarRef"
-            class="h-full rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)]"
-            style="width: 0%"
-          />
-          <div
-            ref="playerOverflowBarRef"
-            class="pointer-events-none absolute inset-y-0 left-0 h-full rounded-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.85)]"
+            class="h-full rounded-full transition-colors"
+            :class="hasBankedAdvance
+              ? 'bg-gradient-to-r from-sky-300 via-cyan-200 to-sky-400 shadow-[0_0_14px_rgba(103,232,249,0.95)] animate-pulse'
+              : 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)]'"
             style="width: 0%"
           />
         </div>
-        <span class="min-w-8 text-right text-[10px] font-bold tabular-nums" :class="playerGauge > 100 ? 'text-purple-300' : 'text-sky-300'">{{ playerGauge }}%</span>
+        <span class="min-w-8 text-right text-[10px] font-bold tabular-nums" :class="hasBankedAdvance ? 'text-cyan-200' : 'text-sky-300'">{{ playerGauge }}%</span>
       </div>
       <div class="flex items-center gap-1 min-h-[18px]">
         <span class="text-[9px] font-bold uppercase tracking-wider text-sky-400/70 mr-1">You</span>
@@ -328,8 +303,8 @@ onBeforeUnmount(() => {
     <!-- Boss / Enemy Action Container (2 rows: speed/bar/% + status icons) -->
     <div class="rounded-xl border border-red-500/30 bg-slate-900/80 px-3 py-2 flex flex-col gap-1.5">
       <div class="flex items-center gap-2">
-        <span class="shrink-0 flex items-center gap-0.5 text-[10px] font-bold tabular-nums w-10" :class="(combat?.enemyChillStacks ?? 0) > 0 ? 'text-cyan-300' : 'text-red-300'">
-          {{ speeds.enemySpeed }}<UIcon name="i-material-symbols-sprint" class="text-xs" :class="(combat?.enemyChillStacks ?? 0) > 0 ? 'text-cyan-300' : 'text-red-400'" />
+        <span class="shrink-0 flex items-center gap-0.5 text-[10px] font-bold tabular-nums w-10 text-red-300">
+          {{ speeds.enemySpeed }}<UIcon name="i-material-symbols-sprint" class="text-xs text-red-400" />
         </span>
         <div class="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
           <div

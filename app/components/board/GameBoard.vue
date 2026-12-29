@@ -27,7 +27,6 @@ import {
 import {
   areBeaconTagsMergeCompatible,
   canSellOrMoveBeacon,
-  computeAllFocalTiles,
   getBeaconLevel,
   getBeaconMaxEffectLevel,
   getBeaconMaxUpgradeLevel,
@@ -121,37 +120,6 @@ const activeBeacons = computed<Record<LineId, OwnedItemState | null>>(() => {
     }
   );
 });
-
-const focalTiles = computed(() => computeAllFocalTiles(activeBeacons.value));
-
-const FOCAL_STYLES: Readonly<
-  Record<string, { label: string; glowClass: string; borderColor: string }>
-> = {
-  radiant: {
-    label: "Radiant",
-    glowClass:
-      "border-np-imayoh/80 shadow-[inset_0_0_16px_rgba(232,121,150,0.55),0_0_12px_rgba(232,121,150,0.45)]",
-    borderColor: "var(--color-np-imayoh)",
-  },
-  vanguard: {
-    label: "Vanguard",
-    glowClass:
-      "border-np-sora/80 shadow-[inset_0_0_16px_rgba(105,176,172,0.55),0_0_12px_rgba(105,176,172,0.45)]",
-    borderColor: "var(--color-np-sora)",
-  },
-  kinetic: {
-    label: "Kinetic",
-    glowClass:
-      "border-np-rokusyoh/80 shadow-[inset_0_0_16px_rgba(58,143,183,0.55),0_0_12px_rgba(58,143,183,0.45)]",
-    borderColor: "var(--color-np-rokusyoh)",
-  },
-  fortune: {
-    label: "Fortune",
-    glowClass:
-      "border-np-yamabuki/80 shadow-[inset_0_0_16px_rgba(255,177,27,0.55),0_0_12px_rgba(255,177,27,0.45)]",
-    borderColor: "var(--color-np-yamabuki)",
-  },
-};
 
 function getIncomingBeaconInfo(): {
   defId: string;
@@ -604,8 +572,7 @@ function syncHoveredCellInspector(cell: CellIndex) {
   const piece = grid.value[cell] ?? null;
   const tile = activeTiles.value[cell] ?? null;
   const locked = isCellBlocked(cell);
-  const focal = focalTiles.value[cell] ?? null;
-  if (!piece && !tile && !locked && !focal) {
+  if (!piece && !tile && !locked) {
     if (
       hoverInspector.inspected.value?.kind === "cell" &&
       hoverInspector.inspected.value.cell === cell
@@ -614,7 +581,7 @@ function syncHoveredCellInspector(cell: CellIndex) {
     }
     return;
   }
-  hoverInspector.inspectCell(cell, piece, tile, locked, focal);
+  hoverInspector.inspectCell(cell, piece, tile, locked);
 }
 
 function onCellEnter(cell: CellIndex) {
@@ -632,7 +599,6 @@ watch(
       piece: grid.value[cell] ?? null,
       tile: activeTiles.value[cell] ?? null,
       locked: isCellBlocked(cell),
-      focal: focalTiles.value[cell] ?? null,
     };
   },
   (snap) => {
@@ -1315,18 +1281,6 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <!-- Focal Tile Glowing Aura (independent of installed Board Tile) -->
-          <div
-            v-if="focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]"
-            class="pointer-events-none absolute inset-0 border-2 z-10 transition-all"
-            :class="
-              FOCAL_STYLES[
-                focalTiles[(rIdx * 3 + cIdx - 1) as CellIndex]!.category
-              ]?.glowClass
-            "
-            :style="innerTileClipStyle"
-          />
-
           <!-- Tile Watermark (center when empty, bottom-right when occupied) -->
           <template v-if="getTileMeta((rIdx * 3 + cIdx - 1) as CellIndex)">
             <UIcon
@@ -1457,7 +1411,7 @@ onBeforeUnmount(() => {
                     !grid[rIdx * 3 + cIdx - 1]!.obsidianSurviveUsed
                   "
                   class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
-                  title="Obsidian survive charge active"
+                  title="Protected: stays on board through 1 clear or wipe"
                 >
                   <UIcon
                     name="i-material-symbols-hourglass-top"

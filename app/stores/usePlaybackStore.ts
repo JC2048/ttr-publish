@@ -809,8 +809,8 @@ export const usePlaybackStore = defineStore('playback', () => {
         displayAegis.value = ev.total
         aegisPunchSeq.value += 1
         const tgt = resolveTriggerTarget(ev)
-        pushPopup(tgt?.cell ?? 'global', `+1 Aegis`, 'text-cyan-300 font-extrabold', { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex })
-        pushLog(`${ev.source}: Aegis (${ev.total})`, 'text-cyan-300')
+        pushPopup(tgt?.cell ?? 'global', `+1 Shield`, 'text-cyan-300 font-extrabold', { lineId: tgt?.lineId, charmIndex: tgt?.charmIndex })
+        pushLog(`${ev.source}: Shield (${ev.total})`, 'text-cyan-300')
         break
       }
 
@@ -856,10 +856,6 @@ export const usePlaybackStore = defineStore('playback', () => {
         pushLog(`Board Wipe #${ev.wipeNumber}: ${ev.bossDamage} Boss · -${ev.playerDamage} You`, 'text-orange-400 font-semibold')
         break
 
-      case 'FATIGUE_ACTIVE':
-        pushLog(`FATIGUE ACTIVE (${ev.reason} limit) — $/growth disabled`, 'text-amber-300 font-semibold')
-        break
-
       case 'BOSS_EVENT':
         pushLog(`${ev.bossRule.toUpperCase()}: ${ev.message}`, 'text-red-300')
         break
@@ -880,15 +876,8 @@ export const usePlaybackStore = defineStore('playback', () => {
       case 'BOARD_REWIND':
         wipeWaveSeq.value += 1
         pushPopup('global', 'REWIND!', 'text-cyan-300 font-extrabold text-xl')
-        pushLog('Rewinding: All Enemy pieces destroyed, +1 Discard All', 'text-cyan-300 font-semibold')
+        pushLog('Rewinding: Removed all enemy pieces, +1 Discard', 'text-cyan-300 font-semibold')
         break
-
-      case 'ENEMY_CHILLED': {
-        const pct = Math.min(80, ev.stacks * 10)
-        pushPopup(ev.cell ?? 'global', `CHILL -${pct}%`, 'text-cyan-300 font-extrabold')
-        pushLog(`${ev.source}: Enemy slowed -${pct}%`, 'text-cyan-300')
-        break
-      }
 
       case 'ENEMY_PIECE_DESTROYED':
         pushPopup(ev.cell, 'CLEANSED!', 'text-emerald-300 font-extrabold')

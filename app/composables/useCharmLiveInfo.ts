@@ -101,11 +101,11 @@ export function getCharmDynamicValueSuffix(
     case 'jetstream_dial': {
       const adv = combat
         ? Math.max(0, Math.floor(
-            getEffectiveSpeeds(combat, config.globalEnemySlowCap).playerSpeed
-            - getEffectiveSpeeds(combat, config.globalEnemySlowCap).enemySpeed
+            getEffectiveSpeeds(combat).playerSpeed
+            - getEffectiveSpeeds(combat).enemySpeed
           ))
         : 0
-      return `(Current: {base:+${formatScoreNumber(adv)} Base})`
+      return `(Current: {base:+${formatScoreNumber(adv)} base})`
     }
     case 'assay_mark':
       return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
@@ -170,11 +170,11 @@ export function getCharmDynamicValueSuffix(
     case 'tachometer_dial': {
       const diff = combat
         ? (() => {
-            const s = getEffectiveSpeeds(combat, config.globalEnemySlowCap)
+            const s = getEffectiveSpeeds(combat)
             return Math.max(0, s.playerSpeed - s.enemySpeed)
           })()
         : 0
-      return `(Current: {mult:+${formatScoreNumber(2 * Math.floor(diff / 15))} Mult})`
+      return `(Current: {mult:+${formatScoreNumber(2 * Math.floor(diff / 15))} mult})`
     }
     case 'crystal_goblet': {
       const count = run ? countPermanentMaterial(run, 'glass') : 0
@@ -233,8 +233,8 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {count:+${formatScoreNumber(speed)}} Speed)`
     }
     case 'broken_hourglass': {
-      const reduced = combat ? getEffectiveSpeeds(combat, config.globalEnemySlowCap).brokenHourglassSpeedReduced : 0
-      return `(Current: {mult:+${formatScoreNumber(reduced)} Mult})`
+      const reduced = combat ? getEffectiveSpeeds(combat).brokenHourglassSpeedReduced : 0
+      return `(Current: {mult:+${formatScoreNumber(reduced)} mult})`
     }
     case 'granite_lens': {
       const count = beacons
@@ -343,16 +343,23 @@ export function isCharmGlowing(
       return combat.consecutivePlayerActions >= 2
     case 'sandglass_pendant':
       return (combat.enemyStaggerRemaining ?? 0) > 0
+    case 'empty_holster':
+      return (combat.volatilesPlacedThisRound ?? 0) === 0
+    case 'clean_sweep':
+      return combat.grid.filter(p => p?.owner === 'enemy').length <= 1
+    case 'tight_quarters':
+      return combat.grid.filter(p => p !== null).length >= 7
+    case 'empty_hands':
+      return combat.discardsRemaining === 0
     case 'aegis_generator':
       return item.runtime.linesCount === 1
     case 'coin_purse':
-      return combat.coins < 10 && !combat.fatigueActive
+      return combat.coins < 10
     case 'luxury_monogram':
       return combat.coins >= 2
     case 'bloodstone_ring':
       return (combat.capUsage[`bloodstone_ring_${item.uid}`] ?? 0) < 1
         && combat.playerHp < combat.playerMaxHp
-        && !combat.fatigueActive
     case 'apothecarys_cauldron':
       return (combat.capUsage[`apothecarys_cauldron_${item.uid}`] ?? 0) < 1
     case 'blueprint_prism': {

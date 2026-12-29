@@ -330,7 +330,7 @@ const GREAT_MAGICIAN_SHORT_DESC: Readonly<
   convert_hand_engraving: "Engrave hand with 1 random engraving",
   convert_hand_material: "Imbue hand with 1 random material",
   randomize_half_bag: "Randomize half bag pieces (max 5)",
-  destroy_hand_for_coins: "Burn 1 random hand piece → +$12",
+  destroy_hand_for_coins: "Break 1 random hand piece → +$12",
   fill_trays: "Fill Trick & Volatile trays",
   create_rare_charm: "1 random rare charm (Must have space)",
   create_everlasting_mythic: "1 random Everlasting mythic charm",
@@ -570,6 +570,16 @@ onBeforeUnmount(() => {
   }
 });
 
+const isCoatingOrChiselPackOpen = computed(() => {
+  const pk = shop.value?.openPack?.packKind;
+  return (
+    pk === "coating" ||
+    pk === "mega_coating" ||
+    pk === "chisel" ||
+    pk === "mega_chisel"
+  );
+});
+
 // Keep sold items in place inside fixed-size slot wrappers so remaining items do not shift
 const charmAndBeaconOffers = computed(
   () =>
@@ -578,9 +588,6 @@ const charmAndBeaconOffers = computed(
     ) ?? [],
 );
 const activePackOffers = computed(() => shop.value?.packOffers ?? []);
-const trickOffers = computed(
-  () => shop.value?.itemOffers.filter((o) => o.kind === "trick") ?? [],
-);
 
 const pendingTileDef = computed(() =>
   getTileDef(shop.value?.pendingTileDefId ?? undefined),
@@ -622,9 +629,9 @@ function getOfferMeta(offer: ShopItemOffer): {
   category: string;
   rarity?: string;
   description: string;
+  keywords?: readonly import("~/data/keywords").KeywordId[];
   sections?: TooltipSection[];
   visual: VisualToken;
-  isMaterialImbue: boolean;
 } {
   if (offer.kind === "charm") {
     const def = getCharmDef(offer.defId);
@@ -633,8 +640,8 @@ function getOfferMeta(offer: ShopItemOffer): {
       category: def ? stripCharmPrefix(formatCharmCategory(def)) : "Charm",
       rarity: def?.rarity,
       description: def?.description ?? "",
+      keywords: def?.keywords,
       visual: def?.visual ?? fallbackVisual,
-      isMaterialImbue: false,
     };
   }
   if (offer.kind === "beacon") {
@@ -644,8 +651,8 @@ function getOfferMeta(offer: ShopItemOffer): {
       category: def ? formatBeaconCategory(def) : "Beacon",
       rarity: def?.rarity,
       description: def?.description ?? "",
+      keywords: def?.keywords,
       visual: def?.visual ?? fallbackVisual,
-      isMaterialImbue: false,
     };
   }
   const def = getTrickDef(offer.defId);
@@ -655,14 +662,12 @@ function getOfferMeta(offer: ShopItemOffer): {
       category: "Trick",
       description: "",
       visual: fallbackVisual,
-      isMaterialImbue: false,
     };
   }
   const tip = buildTrickTooltip(def);
   return {
     ...tip,
     rarity: def.rarity,
-    isMaterialImbue: def.trickGroup === "material_imbue",
   };
 }
 
@@ -785,7 +790,7 @@ function packVisual(kind: PackKind): {
     case "big_tricks":
       return {
         name: "Big Tricks Pack",
-        desc: "Roll {count:4} different Tricks; pick {count:1} to keep.",
+        desc: "Roll {count:4} different tricks; pick {count:1} to keep.",
         visual: {
           icon: "i-material-symbols-style",
           bgClass: "bg-slate-800",
@@ -793,15 +798,48 @@ function packVisual(kind: PackKind): {
           iconColorClass: "text-indigo-200",
         },
       };
-    case "upgrade_tricks":
+    case "coating":
       return {
-        name: "Upgrade Tricks Pack",
-        desc: "Roll {count:3} different Material/Etching Tricks; pick {count:1} to keep.",
+        name: "Coating Pack",
+        desc: "Roll {count:3} materials; apply {count:1} to {count:1} of {count:5} bag pieces.",
         visual: {
-          icon: "i-material-symbols-auto-fix-high",
-          bgClass: "bg-slate-800",
-          borderClass: "border-emerald-400/90",
-          iconColorClass: "text-emerald-300",
+          icon: "i-material-symbols-format-paint",
+          bgClass: "bg-np-kyara/85",
+          borderClass: "border-np-yamabuki",
+          iconColorClass: "text-np-yamabuki",
+        },
+      };
+    case "mega_coating":
+      return {
+        name: "Mega Coating Pack",
+        desc: "Roll {count:5} materials; apply {count:1} to {count:1} of {count:5} bag pieces.",
+        visual: {
+          icon: "i-material-symbols-format-paint",
+          bgClass: "bg-np-kyara",
+          borderClass: "border-amber-300 border-2",
+          iconColorClass: "text-amber-300",
+        },
+      };
+    case "chisel":
+      return {
+        name: "Chisel Pack",
+        desc: "Roll {count:3} engravings; apply {count:1} to {count:1} of {count:5} bag pieces.",
+        visual: {
+          icon: "i-material-symbols-draw",
+          bgClass: "bg-np-sumi",
+          borderClass: "border-np-sora",
+          iconColorClass: "text-np-sora",
+        },
+      };
+    case "mega_chisel":
+      return {
+        name: "Mega Chisel Pack",
+        desc: "Roll {count:5} engravings; apply {count:1} to {count:1} of {count:5} bag pieces.",
+        visual: {
+          icon: "i-material-symbols-draw",
+          bgClass: "bg-np-sumi",
+          borderClass: "border-sky-300 border-2",
+          iconColorClass: "text-sky-300",
         },
       };
   }
@@ -885,6 +923,7 @@ function onOfferEnter(offer: ShopItemOffer) {
   hoverInspector.inspectInfo(meta.name, meta.description, meta.category, {
     rarity: meta.rarity,
     sections: meta.sections,
+    keywords: meta.keywords,
     itemTag: offer.charmTag ?? offer.beaconTag,
     cardKind: offer.kind,
   });
@@ -1098,14 +1137,16 @@ onMounted(() => {
           ref="shopCenterRef"
           class="w-full flex flex-col gap-2.5 items-center"
         >
-          <!-- 2 Equal-Height Shop Rows (compact left col for 3 items, roomy right col for Tricks / 2 Forge tiles) -->
-          <div class="w-full grid grid-rows-2 gap-3">
-            <!-- Row 1: Charms & Beacons (left) + Tricks (right) -->
-            <div
-              class="grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 min-h-[156px]"
-            >
+          <!-- 3-Zone Shop Layout: Row 1 full-width Charms & Beacons (4+ slots) + Row 2 Packs & Kits (3 slots) & 2 Forge tiles -->
+          <div class="relative w-full grid grid-rows-2 gap-3">
+            <ModalsPackOpenModal
+              v-if="shop?.openPack && isCoatingOrChiselPackOpen"
+              :anchored="true"
+            />
+            <!-- Row 1: Full-width Charms & Beacons (4+ slots) -->
+            <div class="min-h-[156px] w-full">
               <div
-                class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
+                class="h-full min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
               >
                 <div
                   class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2"
@@ -1113,7 +1154,7 @@ onMounted(() => {
                   Charms & Beacons
                 </div>
                 <div
-                  class="flex-1 flex flex-wrap justify-center gap-3.5 pb-2 items-center"
+                  class="flex-1 flex flex-wrap justify-center gap-4 pb-2 items-center"
                 >
                   <div
                     v-for="offer in charmAndBeaconOffers"
@@ -1150,57 +1191,16 @@ onMounted(() => {
                   </div>
                 </div>
               </div>
-
-              <div
-                class="col-span-2 min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
-              >
-                <div
-                  class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2"
-                >
-                  Tricks
-                </div>
-                <div class="flex-1 flex items-center justify-center gap-4 pb-2">
-                  <div
-                    v-for="offer in trickOffers"
-                    :key="offer.uid"
-                    class="w-16 h-16 flex items-center justify-center shrink-0"
-                  >
-                    <div
-                      v-if="!offer.sold"
-                      class="flex items-center justify-center transition-transform duration-150 ease-out hover:-translate-y-2"
-                      @pointerenter="onOfferEnter(offer)"
-                      @pointerleave="onOfferLeave"
-                      @click="onBuyOffer(offer, $event)"
-                    >
-                      <CommonAppIcon
-                        kind="trick"
-                        :visual="getOfferMeta(offer).visual"
-                        :name="getOfferMeta(offer).name"
-                        :category="getOfferMeta(offer).category"
-                        :description="getOfferMeta(offer).description"
-                        :sections="getOfferMeta(offer).sections"
-                        :price="offer.price"
-                        :disabled="(runStore.run?.coins ?? 0) < offer.price"
-                        :plain-rect="getOfferMeta(offer).isMaterialImbue"
-                        :suppress-floating-tooltip="true"
-                        :hover-highlight="true"
-                        size="lg"
-                      />
-                    </div>
-                    <div
-                      v-else
-                      class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
-                    />
-                  </div>
-                </div>
-              </div>
             </div>
 
             <!-- Row 2: Packs & Kits (left) + 2 standalone vertical Forge tiles (right) -->
             <div
               class="relative grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 min-h-[156px]"
             >
-              <ModalsPackOpenModal v-if="shop?.openPack" :anchored="true" />
+              <ModalsPackOpenModal
+                v-if="shop?.openPack && !isCoatingOrChiselPackOpen"
+                :anchored="true"
+              />
               <div
                 class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
               >

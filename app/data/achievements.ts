@@ -8,8 +8,7 @@ export type AchievementStatKey =
   | "radiantBeaconTriggers"
   | "vanguardBeaconTriggers"
   | "friendlyRollsFailed"
-  | "piecesDiscarded"
-  | "radiantFocalTriggers";
+  | "piecesDiscarded";
 
 export interface AchievementDef {
   id: string;
@@ -37,7 +36,6 @@ export const ACHIEVEMENT_STAT_KEYS: readonly AchievementStatKey[] = [
   "vanguardBeaconTriggers",
   "friendlyRollsFailed",
   "piecesDiscarded",
-  "radiantFocalTriggers",
 ] as const;
 
 export const MYTHIC_PRESTIGE_REQUIREMENT = 8;
@@ -128,7 +126,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "focal_convergence",
     name: "Focal Convergence",
-    description: "Trigger 3+ Focal Tiles in a single round.",
+    description:
+      "Trigger 2+ Beacons of the same type in one score, 3+ times in a single round.",
     icon: "i-material-symbols-filter-center-focus",
     category: "unlock_charm",
     unlocksCharmId: "catalyst_core",
@@ -281,7 +280,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "blank_slate",
     name: "Blank Slate",
-    description: "Apply 8+ Engraving Imbue Tricks in a single run.",
+    description:
+      "Apply 8+ Engravings via Chisel Packs or Great Magician in a single run.",
     icon: "i-material-symbols-draw",
     category: "unlock_charm",
     unlocksCharmId: "etchers_loupe",
@@ -311,14 +311,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     icon: "i-material-symbols-brightness-7",
     category: "unlock_charm",
     unlocksCharmId: "ruby_brooch",
-  },
-  {
-    id: "foundation",
-    name: "Foundation",
-    description: "Score a line across 3 Tiles watched by a Vanguard Beacon.",
-    icon: "i-material-symbols-foundation",
-    category: "unlock_charm",
-    unlocksCharmId: "plumb_bob",
   },
 
   // --- Uncommon Charm Unlocks (10) ---
@@ -369,14 +361,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     icon: "i-material-symbols-content-cut",
     category: "unlock_charm",
     unlocksCharmId: "abyssal_kiln",
-  },
-  {
-    id: "solar_flare",
-    name: "Solar Flare",
-    description: "Trigger a Lv 2+ Radiant Focal Tile.",
-    icon: "i-material-symbols-wb-sunny",
-    category: "unlock_charm",
-    unlocksCharmId: "garnet_sconce",
   },
 
   // --- Beacon Unlocks (11) ---
@@ -453,9 +437,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: "gold_standard",
     name: "Gold Standard",
     description:
-      "Score a Gold piece on a Mint Tile while triggering a Fortune Focal Tile.",
+      "Score a Gold piece on a Mint Tile while triggering a Fortune Beacon.",
     hiddenDescription:
-      "Align gilded metal, minted ground, and a fortunate convergence.",
+      "Align gilded metal, minted ground, and a fortunate beam.",
     icon: "i-material-symbols-monetization-on",
     category: "prestige",
   },

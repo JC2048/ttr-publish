@@ -7,8 +7,6 @@ import type {
   CellIndex,
   CombatState,
   EngravingId,
-  FocalCategory,
-  FocalTileInfo,
   GameEvent,
   LineId,
   MaterialId,
@@ -16,6 +14,7 @@ import type {
   PieceInstance,
   RngState,
   RunState,
+  TypedBeaconCategory,
   VolatileId,
   WipePreview
 } from './types'
@@ -337,69 +336,14 @@ export function getSellValueForBeacon(item: OwnedItemState, config: GameConfig):
   return baseSell * getBeaconLevel(item)
 }
 
-// --- Focal Tile Computation (V8) ---
+// --- Typed Beacon Categories ---
 
-const FOCAL_CATEGORIES: ReadonlySet<string> = new Set(['radiant', 'vanguard', 'kinetic', 'fortune'])
-
-export const NON_VOLTAIC_BEACON_CATEGORIES: readonly FocalCategory[] = [
+export const NON_VOLTAIC_BEACON_CATEGORIES: readonly TypedBeaconCategory[] = [
   'radiant',
   'vanguard',
   'kinetic',
   'fortune'
 ] as const
-
-export function computeFocalTileForCell(
-  beacons: Record<LineId, OwnedItemState | null>,
-  cell: CellIndex,
-  rngState?: RngState
-): FocalTileInfo | null {
-  const groups = new Map<FocalCategory, { sumLevel: number; lines: LineId[] }>()
-  for (const lineId of LINE_ORDER) {
-    if (!STANDARD_LINES[lineId].includes(cell)) continue
-    const b = beacons[lineId]
-    if (!b) continue
-    const def = getBeaconDef(b.defId)
-    if (!def || !FOCAL_CATEGORIES.has(def.beaconCategory)) continue
-    const cat = def.beaconCategory as FocalCategory
-    const existing = groups.get(cat) ?? { sumLevel: 0, lines: [] }
-    existing.sumLevel += getBeaconLevel(b)
-    existing.lines.push(lineId)
-    groups.set(cat, existing)
-  }
-
-  const candidates: FocalTileInfo[] = []
-  for (const [cat, info] of groups.entries()) {
-    if (info.lines.length >= 2) {
-      const level = Math.max(1, Math.min(3, Math.floor(info.sumLevel / 2))) as 1 | 2 | 3
-      candidates.push({ cell, category: cat, level, lines: info.lines })
-    }
-  }
-  if (candidates.length === 0) return null
-  if (candidates.length === 1) return candidates[0]!
-
-  // Dual-pair tie-breaker: highest Focal Level wins; if tied, random via seeded PRNG (if supplied).
-  candidates.sort((a, b) => b.level - a.level)
-  const topLevel = candidates[0]!.level
-  const topCandidates = candidates.filter(c => c.level === topLevel)
-  if (topCandidates.length === 1) return topCandidates[0]!
-  if (rngState) {
-    const picked = pickRandom(topCandidates, rngState) ?? topCandidates[0]!
-    return { ...picked, tied: true }
-  }
-  return { ...topCandidates[0]!, tied: true }
-}
-
-export function computeAllFocalTiles(
-  beacons: Record<LineId, OwnedItemState | null>,
-  rngState?: RngState
-): Record<CellIndex, FocalTileInfo | null> {
-  const result = {} as Record<CellIndex, FocalTileInfo | null>
-  for (let c = 0; c < 9; c++) {
-    const cell = c as CellIndex
-    result[cell] = computeFocalTileForCell(beacons, cell, rngState)
-  }
-  return result
-}
 
 export function notifyFortuneBeaconCoins(
   run: RunState,
@@ -520,15 +464,7 @@ export function getClearJadeMultValue(run: RunState, state?: CombatState | null)
     const rm = getCharmDef(c.defId)?.clearJadeRoundMult
     if (rm && rm > roundMult) roundMult = rm
   }
-  const roundValue = 5 + 0.5 * roundMult * round
-  let maxJadeMult = 0
-  for (const p of getPermanentPlayerPieces(run, state)) {
-    if (p.material === 'jade') {
-      const jm = p.jadeMult ?? 0
-      if (jm > maxJadeMult) maxJadeMult = jm
-    }
-  }
-  return Number(Math.max(roundValue, maxJadeMult).toFixed(2))
+  return Number((5 + 0.5 * roundMult * round).toFixed(2))
 }
 
 export function getSeasonedBaseValue(run: RunState, state?: CombatState | null): number {
@@ -537,15 +473,7 @@ export function getSeasonedBaseValue(run: RunState, state?: CombatState | null):
   const hasCompass = charms.some(
     c => c.defId === 'drafting_compass' && (!state || isCharmActive(state, c.uid))
   )
-  const roundValue = 50 + (hasCompass ? 8 : 4) * round
-  let maxWanderingBase = 0
-  for (const p of getPermanentPlayerPieces(run, state)) {
-    if (p.engraving === 'wandering') {
-      const wb = p.wanderingBase ?? 0
-      if (wb > maxWanderingBase) maxWanderingBase = wb
-    }
-  }
-  return Math.max(roundValue, maxWanderingBase)
+  return 50 + (hasCompass ? 8 : 4) * round
 }
 
 export function isCharmActive(state: CombatState, charmUid: string): boolean {
@@ -699,9 +627,8 @@ export function withPerRoundCap(
   key: string,
   maxPerRound: number,
   fn: () => void,
-  opts: { respectFatigue?: boolean } = {}
+  _opts: { respectFatigue?: boolean } = {}
 ): boolean {
-  if (opts.respectFatigue && state.fatigueActive) return false
   const used = state.capUsage[key] ?? 0
   if (used >= maxPerRound) return false
   state.capUsage[key] = used + 1
@@ -714,15 +641,11 @@ export function addCoins(
   amount: number,
   events: GameEvent[],
   source: string,
-  allowInFatigue = false
+  _allowInFatigue = false
 ): number {
   if (amount === 0) return 0
   if (amount > 0 && getEffectiveBossRuleId(state) === 'taxman') {
     events.push({ type: 'BOSS_EVENT', bossRule: 'taxman', message: `${source}: $0 (Taxman)` })
-    return 0
-  }
-  if (amount > 0 && state.fatigueActive && !allowInFatigue) {
-    events.push({ type: 'TRIGGER_BADGE', source, label: 'Fatigued ($0)', tone: 'coins', value: 0 })
     return 0
   }
   state.coins += amount
@@ -763,7 +686,7 @@ export function addAegis(
   source: string
 ): number {
   if (amount <= 0) return 0
-  const maxStacks = config.aegisMaxStacks ?? 2
+  const maxStacks = config.aegisMaxStacks ?? 3
   const before = state.aegisStacks
   state.aegisStacks = Math.min(maxStacks, state.aegisStacks + amount)
   const gained = state.aegisStacks - before
@@ -805,19 +728,21 @@ export function calculateWipePreview(state: CombatState, config: GameConfig): Wi
     : Math.floor(state.enemyMaxHp * bossPct)
 
   const basePlayerDmg = state.wipeBasePlayerOverride ?? config.defaultWipeBasePlayerDmg
-  let rawPlayerDmg = basePlayerDmg * Math.pow(2, nextWipeNumber - 1)
+  let playerDamage = basePlayerDmg * Math.pow(2, nextWipeNumber - 1)
 
   const negatedBySmoke = state.smokeActive
   if (negatedBySmoke) {
-    rawPlayerDmg = 0
+    playerDamage = 0
+  } else {
+    if (hasActiveCharm(state, 'hardened_shell')) {
+      playerDamage = Math.min(2, playerDamage)
+    }
   }
 
-  const blockedByAegis = !negatedBySmoke && rawPlayerDmg > 0 && state.aegisStacks > 0
-  let playerDamage = blockedByAegis
-    ? Math.min(config.aegisCap, Math.max(0, rawPlayerDmg - config.aegisAbsorb))
-    : rawPlayerDmg
-  if (!negatedBySmoke && hasActiveCharm(state, 'hardened_shell')) {
-    playerDamage = Math.min(2, playerDamage)
+  const blockedByAegis = !negatedBySmoke && playerDamage > 0 && state.aegisStacks > 0
+  if (blockedByAegis) {
+    const blocked = Math.min(state.aegisStacks, playerDamage)
+    playerDamage -= blocked
   }
 
   return {
@@ -825,8 +750,7 @@ export function calculateWipePreview(state: CombatState, config: GameConfig): Wi
     playerDamage,
     blockedByAegis,
     negatedBySmoke,
-    nextWipeNumber,
-    fatigueWillTrigger: nextWipeNumber >= config.fatigueWipeThreshold || state.turn >= config.fatigueTurnThreshold
+    nextWipeNumber
   }
 }
 

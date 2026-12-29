@@ -36,7 +36,6 @@ import {
   pieceUpgradeRegistry,
   tileRegistry,
   trickRegistry,
-  type TrickGroup,
 } from "./factories";
 import { nextFloat, nextInt, pickRandom, shuffleInPlace } from "./rng";
 import {
@@ -287,35 +286,6 @@ function pickOfferForKind(
   }
 }
 
-/**
- * Two-step Trick roll (V4 Rule 3.6):
- * 50% Utility Tricks / 25% Material Imbues / 25% Engraving Imbues.
- */
-function rollShopTrickOffer(run: RunState): ShopItemOffer | null {
-  const groupRoll = nextInt(run.rngState, 4); // 0,1 = utility, 2 = material_imbue, 3 = engraving_imbue
-  const targetGroup: TrickGroup =
-    groupRoll <= 1
-      ? "utility"
-      : groupRoll === 2
-        ? "material_imbue"
-        : "engraving_imbue";
-  const allTricks = Array.from(trickRegistry.values());
-  const groupPool = allTricks.filter((t) => t.trickGroup === targetGroup);
-  const def = pickRandom(
-    groupPool.length > 0 ? groupPool : allTricks,
-    run.rngState,
-  );
-  if (!def) return null;
-  return {
-    uid: createUid(run, "offer"),
-    kind: "trick",
-    defId: def.id,
-    price: Math.max(1, def.cost),
-    rarity: def.rarity,
-    sold: false,
-  };
-}
-
 export const ALL_PACK_KINDS: readonly PackKind[] = [
   "piece",
   "large_piece",
@@ -327,7 +297,10 @@ export const ALL_PACK_KINDS: readonly PackKind[] = [
   "rare_charm",
   "general_tricks",
   "big_tricks",
-  "upgrade_tricks",
+  "coating",
+  "mega_coating",
+  "chisel",
+  "mega_chisel",
 ] as const;
 
 function getShopShelfCharmIds(shop: ShopState | null | undefined): Set<string> {
@@ -382,13 +355,7 @@ function populateShopOffers(
     }
   }
 
-  // Tricks shelf (two-step roll)
-  for (let i = 0; i < config.shop.trickSlots; i++) {
-    const offer = rollShopTrickOffer(run);
-    if (offer) itemOffers.push(offer);
-  }
-
-  // Reworked Packs shelf: 3 packs rolled from the 11 active types (repeats allowed)
+  // Reworked Packs shelf: 3 packs rolled from the 14 active types (repeats allowed)
   const packOffers: ShopPackOffer[] = [];
   for (let i = 0; i < config.shop.packSlotCount; i++) {
     const pk = pickRandom(ALL_PACK_KINDS, run.rngState) ?? "piece";
@@ -698,6 +665,7 @@ function openPackOffer(
   const config = getEffectiveConfig(run.difficultyTier, run.setId);
 
   const options: PackOption[] = [];
+  let targetPieces: PieceInstance[] | undefined;
 
   if (packKind === "piece" || packKind === "large_piece") {
     const count = packKind === "large_piece" ? 5 : config.shop.packOfferCount;
@@ -857,23 +825,11 @@ function openPackOffer(
     }
   } else if (
     packKind === "general_tricks" ||
-    packKind === "big_tricks" ||
-    packKind === "upgrade_tricks"
+    packKind === "big_tricks"
   ) {
     const allTricks = Array.from(trickRegistry.values());
-    const pool =
-      packKind === "general_tricks"
-        ? allTricks.filter((t) => t.trickGroup === "utility")
-        : packKind === "upgrade_tricks"
-          ? allTricks.filter(
-              (t) =>
-                t.trickGroup === "material_imbue" ||
-                t.trickGroup === "engraving_imbue",
-            )
-          : allTricks;
-    const count =
-      packKind === "general_tricks" ? 2 : packKind === "big_tricks" ? 4 : 3;
-    const distinctTricks = pickDistinctByRarity(run, pool, count);
+    const count = packKind === "general_tricks" ? 2 : 4;
+    const distinctTricks = pickDistinctByRarity(run, allTricks, count);
     for (const t of distinctTricks) {
       options.push({
         uid: createUid(run, "popt"),
@@ -882,6 +838,44 @@ function openPackOffer(
         label: t.name,
       });
     }
+  } else if (packKind === "coating" || packKind === "mega_coating") {
+    const mats = Array.from(pieceUpgradeRegistry.values()).filter(
+      (u) => u.slot === "material" && !u.volatileOnly,
+    );
+    shuffleInPlace(mats, run.rngState);
+    const count = packKind === "mega_coating" ? 5 : 3;
+    const chosen = mats.slice(0, Math.min(count, mats.length));
+    for (const m of chosen) {
+      options.push({
+        uid: createUid(run, "popt"),
+        kind: "material_imbue",
+        defId: m.id,
+        label: m.name,
+      });
+    }
+    targetPieces = shuffleInPlace([...run.permanentBag], run.rngState).slice(
+      0,
+      5,
+    );
+  } else if (packKind === "chisel" || packKind === "mega_chisel") {
+    const engs = Array.from(pieceUpgradeRegistry.values()).filter(
+      (u) => u.slot === "engraving" && !u.volatileOnly,
+    );
+    shuffleInPlace(engs, run.rngState);
+    const count = packKind === "mega_chisel" ? 5 : 3;
+    const chosen = engs.slice(0, Math.min(count, engs.length));
+    for (const e of chosen) {
+      options.push({
+        uid: createUid(run, "popt"),
+        kind: "engraving_imbue",
+        defId: e.id,
+        label: e.name,
+      });
+    }
+    targetPieces = shuffleInPlace([...run.permanentBag], run.rngState).slice(
+      0,
+      5,
+    );
   }
 
   run.coins -= price;
@@ -896,6 +890,7 @@ function openPackOffer(
     packKind,
     options,
     picksRemaining: 1,
+    ...(targetPieces ? { targetPieces } : {}),
   };
   const seen = new Set(run.shop.seenPackCharmIds ?? []);
   for (const opt of options) {
@@ -1051,6 +1046,42 @@ export function pickPackOption(
       paidCost: def.cost,
       runtime: {},
     });
+  } else if (opt.kind === "material_imbue") {
+    if (!target?.pieceUid) {
+      return { ok: false, error: "Select a piece from the pack tray" };
+    }
+    const inTray = pack.targetPieces?.some((p) => p.uid === target.pieceUid);
+    if (!inTray) {
+      return { ok: false, error: "Target piece is not in this pack tray" };
+    }
+    const piece = run.permanentBag.find((p) => p.uid === target.pieceUid);
+    if (!piece) {
+      return { ok: false, error: "Target piece not found in Bag" };
+    }
+    applyMaterialToPiece(piece, opt.defId as MaterialId);
+    syncPieceToPreviewHand(run, piece);
+  } else if (opt.kind === "engraving_imbue") {
+    if (!target?.pieceUid) {
+      return { ok: false, error: "Select a piece from the pack tray" };
+    }
+    const inTray = pack.targetPieces?.some((p) => p.uid === target.pieceUid);
+    if (!inTray) {
+      return { ok: false, error: "Target piece is not in this pack tray" };
+    }
+    const piece = run.permanentBag.find((p) => p.uid === target.pieceUid);
+    if (!piece) {
+      return { ok: false, error: "Target piece not found in Bag" };
+    }
+    applyEngravingToPiece(piece, opt.defId as EngravingId);
+    syncPieceToPreviewHand(run, piece);
+    run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + 1;
+    for (const charm of run.charms) {
+      getCharmDef(charm.defId)?.onEngravingApplied?.({
+        run,
+        state: null,
+        item: charm,
+      });
+    }
   }
 
   pack.picksRemaining -= 1;
@@ -1110,17 +1141,12 @@ export function useTrickInShop(
   if (!res.ok) return res;
   run.tricks.splice(idx, 1);
   run.tricksPlayed += 1;
+  const config = getEffectiveConfig(run.difficultyTier, run.setId);
   for (const charm of run.charms) {
-    if (def.trickGroup === "engraving_imbue") {
-      getCharmDef(charm.defId)?.onEngravingApplied?.({
-        run,
-        state: null,
-        item: charm,
-      });
-    }
-  }
-  if (def.trickGroup === "engraving_imbue") {
-    run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + 1;
+    getCharmDef(charm.defId)?.onTrickPlayed?.(
+      { run, state: null, config, rngState: run.rngState },
+      charm,
+    );
   }
   return { ok: true };
 }

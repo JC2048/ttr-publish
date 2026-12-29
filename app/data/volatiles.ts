@@ -12,11 +12,7 @@ import {
 } from "../engine/effects";
 import { definePieceUpgrade } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
-import {
-  STANDARD_LINES,
-  VOLATILE_IDS,
-  type CellIndex,
-} from "../engine/types";
+import { STANDARD_LINES, VOLATILE_IDS, type CellIndex } from "../engine/types";
 
 const NON_SPLINTERING_VOLATILES = VOLATILE_IDS.filter(
   (id) => id !== "splintering",
@@ -29,7 +25,9 @@ export const VOLATILES = [
     slot: "volatile",
     name: "Smoldering",
     category: "Volatile · Mult",
-    description: "{mult:×3 Mult} on score.",
+    description: "{mult:×3 mult}.",
+    keywords: ["volatile"],
+    tags: ["mult", "single-use", "smoldering", "volatile", "xmult"],
     visual: {
       icon: "i-material-symbols-whatshot",
       bgClass: "bg-np-kuwazome",
@@ -46,7 +44,9 @@ export const VOLATILES = [
     name: "Surging",
     category: "Volatile · Spatial",
     description:
-      "On place, copies its Material to {count:1} adjacent piece with no Material.",
+      "{trigger:On place:} copy this {material:material} to {count:1} adjacent un-coated piece.",
+    keywords: ["volatile", "material"],
+    tags: ["material", "single-use", "spatial", "surging", "volatile"],
     visual: {
       icon: "i-material-symbols-open-with",
       bgClass: "bg-np-kyara",
@@ -87,7 +87,9 @@ export const VOLATILES = [
     slot: "volatile",
     name: "Echoing",
     category: "Volatile · Retrigger",
-    description: "Retriggers itself {count:1} extra time per cycle.",
+    description: "{retrigger:Retriggers} itself {count:+1} time.",
+    keywords: ["volatile", "retrigger"],
+    tags: ["echoing", "retrigger", "single-use", "volatile"],
     visual: {
       icon: "i-material-symbols-replay",
       bgClass: "bg-np-noshime",
@@ -104,7 +106,9 @@ export const VOLATILES = [
     name: "Splintering",
     category: "Volatile · Bag/Gen",
     description:
-      "On place, adds {count:1} random Volatile piece to the Volatile Tray (cannot spawn Splintering).",
+      "{trigger:On place:} {count:+1} random {volatile:volatile} to tray.",
+    keywords: ["volatile"],
+    tags: ["bag", "single-use", "splintering", "tray", "volatile"],
     visual: {
       icon: "i-material-symbols-auto-awesome",
       bgClass: "bg-np-tetsukon",
@@ -133,7 +137,9 @@ export const VOLATILES = [
     slot: "volatile",
     name: "Hasting",
     category: "Volatile · Tempo",
-    description: "Placing this piece does not consume your turn.",
+    description: "Playing this does not use your turn.",
+    keywords: ["volatile"],
+    tags: ["hasting", "single-use", "tempo", "volatile"],
     skipsTurnConsumption: true,
     visual: {
       icon: "i-material-symbols-fast-forward",
@@ -148,7 +154,9 @@ export const VOLATILES = [
     name: "Cleansing",
     category: "Volatile · Control",
     description:
-      "On place, destroy {count:1} adjacent Enemy piece (or {count:1} random Enemy piece if none are adjacent).",
+      "{trigger:On place:} {remove:remove} {count:1} enemy piece (prefer adjacent).",
+    keywords: ["volatile"],
+    tags: ["cleansing", "control", "remove", "single-use", "volatile"],
     visual: {
       icon: "i-material-symbols-cleaning-services",
       bgClass: "bg-np-chitose",
@@ -209,8 +217,9 @@ export const VOLATILES = [
     slot: "volatile",
     name: "Guarding",
     category: "Volatile · Survival",
-    description:
-      "On piece played: Gain {count:2} Aegis.",
+    description: "{trigger:On place:} {shield:+2 shield}.",
+    keywords: ["volatile", "shield"],
+    tags: ["guarding", "shield", "single-use", "survival", "volatile"],
     visual: {
       icon: "i-material-symbols-shield",
       bgClass: "bg-np-chitose",
@@ -226,8 +235,9 @@ export const VOLATILES = [
     slot: "volatile",
     name: "Gilding",
     category: "Volatile · Currency",
-    description:
-      "When scored, gain {coins:$} scaling logarithmically with total score (max {coins:$8}).",
+    description: "Gain more {coins:$} based on damage done (max {coins:$8}).",
+    keywords: ["volatile"],
+    tags: ["coins", "currency", "gilding", "single-use", "volatile"],
     visual: {
       icon: "i-material-symbols-monetization-on",
       bgClass: "bg-np-kyara",
@@ -250,7 +260,9 @@ export const VOLATILES = [
     name: "Rewinding",
     category: "Volatile · Tempo",
     description:
-      "When scored, destroy all Enemy pieces on the board and refund {count:1} Discard All.",
+      "{trigger:On score:} {remove:remove} all enemy pieces and {discard:+1 discard}.",
+    keywords: ["volatile", "discard"],
+    tags: ["discard", "remove", "rewinding", "single-use", "tempo", "volatile"],
     triggersBoardRewind: true,
     visual: {
       icon: "i-material-symbols-history",

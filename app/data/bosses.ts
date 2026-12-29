@@ -2,10 +2,10 @@ import { tryNegateBossSealCrackLock } from "../engine/effects";
 import { defineBossRule } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
 
-// 19 Minor Bosses (non-multiples of 12) + 7 Major Bosses (multiples of 12).
+// 18 Minor Bosses (non-multiples of 12) + 7 Major Bosses (multiples of 12).
 export const BOSS_RULES = [
   // =========================================================================
-  // MINOR BOSSES (19)
+  // MINOR BOSSES (18)
   // =========================================================================
   defineBossRule({
     id: "gatekeeper",
@@ -13,6 +13,8 @@ export const BOSS_RULES = [
     bossClass: "minor",
     description:
       "Seals {count:1} random non-center cell until your first scored line clear.",
+    keywords: [],
+    tags: ["boss", "center", "minor"],
     visual: {
       icon: "i-material-symbols-lock",
       bgClass: "bg-np-kuwazome/85",
@@ -46,6 +48,8 @@ export const BOSS_RULES = [
     name: "Dampener",
     bossClass: "minor",
     description: "Horizontal and vertical lines deal {mult:25%} damage.",
+    keywords: [],
+    tags: ["boss", "minor"],
     visual: {
       icon: "i-material-symbols-south-east",
       bgClass: "bg-np-kuwazome/85",
@@ -62,6 +66,8 @@ export const BOSS_RULES = [
     bossClass: "minor",
     description:
       "Tiles cost {coins:$1} to fire when scoring (suppressed if under {coins:$1}).",
+    keywords: [],
+    tags: ["boss", "coins", "minor", "tile"],
     visual: {
       icon: "i-material-symbols-payments",
       bgClass: "bg-np-kuwazome/85",
@@ -73,7 +79,9 @@ export const BOSS_RULES = [
     id: "silencer",
     name: "Silencer",
     bossClass: "minor",
-    description: "Plain pieces cannot trigger Beacons.",
+    description: "{plain_piece:Plain} pieces cannot trigger beacons.",
+    keywords: ["plain"],
+    tags: ["beacon", "boss", "minor", "plain"],
     blocksBeaconsOnPlainLine: true,
     visual: {
       icon: "i-material-symbols-volume-off",
@@ -87,7 +95,9 @@ export const BOSS_RULES = [
     name: "Devourer",
     bossClass: "minor",
     description:
-      "When enemy scores a line, destroys the last volatile piece in your tray.",
+      "When enemy scores a line, destroys the last {volatile:volatile} piece in your tray.",
+    keywords: ["volatile"],
+    tags: ["boss", "minor", "tray", "volatile"],
     visual: {
       icon: "i-material-symbols-pest-control",
       bgClass: "bg-np-kuwazome/85",
@@ -112,7 +122,9 @@ export const BOSS_RULES = [
     name: "Jammer",
     bossClass: "minor",
     description:
-      "Immune to any form of speed slows and gauge delays; Action advancing is {count:50%} effective.",
+      "{advance:Advance} and {stagger:stagger} are {count:50%} effective.",
+    keywords: ["advance", "stagger"],
+    tags: ["advance", "boss", "minor", "stagger"],
     immuneToSlowAndDelay: true,
     visual: {
       icon: "i-material-symbols-signal-wifi-off",
@@ -126,7 +138,9 @@ export const BOSS_RULES = [
     name: "Censor",
     bossClass: "minor",
     description:
-      "You can only trigger {count:1} line per piece placement and cannot fork.",
+      "You can only trigger {count:1} line per piece placement and cannot {fork:fork}.",
+    keywords: ["fork"],
+    tags: ["boss", "fork", "minor"],
     suppressesForkBonus: true,
     visual: {
       icon: "i-material-symbols-block",
@@ -140,7 +154,9 @@ export const BOSS_RULES = [
     name: "Nullifier",
     bossClass: "minor",
     description:
-      "Playing a Trick costs {coins:$2} (disabled if under {coins:$2}).",
+      "Playing a trick costs {coins:$2} (disabled if under {coins:$2}).",
+    keywords: [],
+    tags: ["boss", "coins", "minor", "trick"],
     trickCoinCost: 2,
     visual: {
       icon: "i-material-symbols-cancel",
@@ -154,7 +170,9 @@ export const BOSS_RULES = [
     name: "Rustmonger",
     bossClass: "minor",
     description:
-      "After scoring, if the finishing piece carries a Material or Engraving, both are permanently removed.",
+      "After scoring, if the finishing piece carries a material or engraving, both are permanently removed.",
+    keywords: [],
+    tags: ["boss", "engraving", "material", "minor"],
     visual: {
       icon: "i-material-symbols-hardware",
       bgClass: "bg-np-kuwazome/85",
@@ -167,7 +185,9 @@ export const BOSS_RULES = [
     name: "Eraser",
     bossClass: "minor",
     description:
-      "The first (top-leftmost) piece in any scored line has its Engraving disabled.",
+      "The first (top-leftmost) piece in any scored line has its engraving {disabled:disabled}.",
+    keywords: ["disabled"],
+    tags: ["boss", "disabled", "engraving", "minor"],
     disablesFirstEngraving: true,
     visual: {
       icon: "i-material-symbols-ink-eraser",
@@ -180,7 +200,9 @@ export const BOSS_RULES = [
     id: "miser",
     name: "Miser",
     bossClass: "minor",
-    description: "Discard All is disabled for this combat.",
+    description: "{discard:Discard} is disabled for this combat.",
+    keywords: ["discard"],
+    tags: ["boss", "discard", "minor"],
     disablesDiscardAll: true,
     visual: {
       icon: "i-material-symbols-do-not-disturb-on",
@@ -194,6 +216,8 @@ export const BOSS_RULES = [
     name: "Taxman",
     bossClass: "minor",
     description: "All in-combat rewards are reduced to {coins:$0}.",
+    keywords: [],
+    tags: ["boss", "coins", "minor"],
     zeroesCombatCoins: true,
     visual: {
       icon: "i-material-symbols-account-balance",
@@ -208,7 +232,9 @@ export const BOSS_RULES = [
     name: "Sovereign",
     bossClass: "minor",
     description:
-      "Once: Hits dealing more than {count:10×} the Boss HP will be negated and lock {count:1} random Charm until Board Wipe.",
+      "{trigger:Once:} hits dealing more than {count:10×} Boss HP are negated and lock {count:1} random charm until {wipe:wipe}.",
+    keywords: ["wipe"],
+    tags: ["boss", "charm", "minor", "wipe"],
     sovereignNegateOverkillMult: 10,
     visual: {
       icon: "i-material-symbols-workspace-premium",
@@ -222,7 +248,9 @@ export const BOSS_RULES = [
     name: "Auditor",
     bossClass: "minor",
     description:
-      "Board Wipes deal {dmg:0%} Boss damage and steal up to {coins:$3}.",
+      "{wipe:Wipes} deal {dmg:0%} Boss damage and steal up to {coins:$3}.",
+    keywords: ["wipe"],
+    tags: ["boss", "coins", "minor", "wipe"],
     wipeBossPctOverride: 0,
     visual: {
       icon: "i-material-symbols-receipt-long",
@@ -236,7 +264,9 @@ export const BOSS_RULES = [
     name: "The Rotator",
     bossClass: "minor",
     description:
-      "After every scored line clear, remaining pieces rotate {count:90°} clockwise (Tiles & Beacons stay fixed).",
+      "After every scored line clear, remaining pieces rotate {count:90°} clockwise (tiles and beacons stay fixed).",
+    keywords: [],
+    tags: ["beacon", "boss", "minor", "tile"],
     rotatesBoardOnClear: true,
     visual: {
       icon: "i-material-symbols-rotate-right",
@@ -249,7 +279,9 @@ export const BOSS_RULES = [
     id: "bastion",
     name: "The Bastion",
     bossClass: "minor",
-    description: "Boss Max HP is {dmg:2×} normal.",
+    description: "Boss max HP is {dmg:2×} normal.",
+    keywords: [],
+    tags: ["boss", "minor"],
     hpMult: 2,
     visual: {
       icon: "i-material-symbols-shield",
@@ -263,7 +295,9 @@ export const BOSS_RULES = [
     name: "The Pacemaker",
     bossClass: "minor",
     description:
-      "Enemy Speed {dmg:+20%} (additive with slows) and starts combat at {count:50%} Action Gauge.",
+      "Enemy speed {dmg:+20%} and starts combat at {count:50%} action gauge.",
+    keywords: [],
+    tags: ["boss", "minor", "speed"],
     enemySpeedPctBonus: 0.2,
     enemyStartGauge: 50,
     visual: {
@@ -277,7 +311,9 @@ export const BOSS_RULES = [
     id: "shroud",
     name: "The Shroud",
     bossClass: "minor",
-    description: "All installed Tiles are disabled until a Board Wipe occurs.",
+    description: "All installed tiles are {disabled:disabled} until a {wipe:wipe} occurs.",
+    keywords: ["disabled", "wipe"],
+    tags: ["boss", "disabled", "minor", "tile", "wipe"],
     disablesTilesUntilWipe: true,
     visual: {
       icon: "i-material-symbols-visibility-off",
@@ -295,7 +331,9 @@ export const BOSS_RULES = [
     name: "Fracture",
     bossClass: "major",
     description:
-      "{count:1} random cleared cell locks after each line clear until the next Board Wipe (max {count:2}).",
+      "{count:1} random cleared cell locks after each line clear until the next {wipe:wipe} (max {count:2}).",
+    keywords: ["wipe"],
+    tags: ["boss", "major", "wipe"],
     visual: {
       icon: "i-material-symbols-broken-image",
       bgClass: "bg-np-kachi/95",
@@ -337,7 +375,9 @@ export const BOSS_RULES = [
     name: "The Eclipse",
     bossClass: "major",
     description:
-      "Each retrigger reduces final line damage by {dmg:5%} (min {dmg:1%} damage).",
+      "Each {retrigger:retrigger} reduces final line damage by {dmg:5%} (min {dmg:1%} damage).",
+    keywords: ["retrigger"],
+    tags: ["boss", "major", "retrigger"],
     retriggerDamagePenaltyPct: 0.05,
     visual: {
       icon: "i-material-symbols-dark-mode",
@@ -351,7 +391,9 @@ export const BOSS_RULES = [
     name: "Chronophage",
     bossClass: "major",
     description:
-      "Increases Enemy speed by {count:+15%} after every scored line clear (resets on Wipe). Board Wipes deal {dmg:0%} Boss damage.",
+      "Enemy speed {count:+15%} after every scored line clear (resets on {wipe:wipe}). {wipe:Wipes} deal {dmg:0%} Boss damage.",
+    keywords: ["wipe"],
+    tags: ["boss", "major", "speed", "wipe"],
     wipeBossPctOverride: 0,
     speedGainPerClear: 0.15,
     visual: {
@@ -365,7 +407,9 @@ export const BOSS_RULES = [
     id: "monolith",
     name: "The Monolith",
     bossClass: "major",
-    description: "Boss Max HP is {dmg:4×} normal.",
+    description: "Boss max HP is {dmg:4×} normal.",
+    keywords: [],
+    tags: ["boss", "major"],
     hpMult: 4,
     visual: {
       icon: "i-material-symbols-account-balance",
@@ -379,7 +423,9 @@ export const BOSS_RULES = [
     name: "The Crucible",
     bossClass: "major",
     description:
-      "On dealing more than {count:10×} Boss Max HP in {count:1} scoring: cap damage to {dmg:25%} of Boss Max HP and take {dmg:1 HP} damage.",
+      "{trigger:Hits dealing more than} {count:10×} {trigger:Boss max HP:} cap damage to {dmg:25%} of Boss max HP and take {dmg:1 HP} damage.",
+    keywords: [],
+    tags: ["boss", "major"],
     overkillCapThresholdMult: 10,
     overkillCapDamagePct: 0.25,
     overkillCapPlayerDmg: 1,
@@ -395,7 +441,9 @@ export const BOSS_RULES = [
     name: "The Saboteur",
     bossClass: "major",
     description:
-      "After scoring, disables {count:1} piece from each scored line for the rest of the round (prioritizes non-disabled pieces).",
+      "After scoring, {disabled:disables} {count:1} piece from each scored line for the rest of the round.",
+    keywords: ["disabled"],
+    tags: ["boss", "disabled", "major"],
     disablesOnePiecePerScoredLine: true,
     visual: {
       icon: "i-material-symbols-block",
@@ -409,7 +457,9 @@ export const BOSS_RULES = [
     name: "The Tithe",
     bossClass: "major",
     description:
-      "Disables {count:1} random Charm at combat start; disabled Charm changes after each scored line.",
+      "{disabled:Disables} {count:1} random charm at combat start; changes after each scored line.",
+    keywords: ["disabled"],
+    tags: ["boss", "charm", "disabled", "major"],
     titheRotatesDisabledCharm: true,
     visual: {
       icon: "i-material-symbols-lock",

@@ -29,7 +29,8 @@ function inspectActiveBoss() {
   hoverInspector.inspectInfo(
     bossDef.name,
     bossDef.description,
-    bossDef.bossClass === 'major' ? 'Major Boss' : 'Minor Boss'
+    bossDef.bossClass === 'major' ? 'Major Boss' : 'Minor Boss',
+    { keywords: bossDef.keywords }
   )
 }
 </script>
@@ -59,9 +60,10 @@ function inspectActiveBoss() {
         <div
           v-if="(combat?.aegisStacks ?? 0) > 0"
           class="flex items-center gap-1 rounded-lg bg-cyan-950/80 border border-cyan-400/60 px-2 py-1 text-xs font-bold text-cyan-300"
+          :title="`Shield: ${combat?.aegisStacks} / ${runStore.effectiveConfig.aegisMaxStacks}`"
         >
           <UIcon name="i-material-symbols-shield" class="text-sm" />
-          <span>{{ combat?.aegisStacks }}</span>
+          <span>{{ combat?.aegisStacks }}/{{ runStore.effectiveConfig.aegisMaxStacks }}</span>
         </div>
 
         <div class="flex items-center gap-1 rounded-lg bg-np-yamabuki border border-amber-300/80 px-2.5 py-1 text-xs font-bold text-amber-950 shadow">
@@ -82,12 +84,6 @@ function inspectActiveBoss() {
             >
               {{ activeBossDef ? activeBossDef.name : roundSpec.label }}
             </span>
-            <span
-              v-if="combat?.fatigueActive"
-              class="rounded bg-amber-500/20 border border-amber-400/50 px-1.5 py-0 text-[10px] font-bold text-amber-300"
-            >
-              FATIGUE
-            </span>
           </div>
           <span class="text-base font-extrabold text-sky-400 leading-none">
             {{ Math.max(0, combat?.enemyHp ?? 0) }} HP
@@ -105,7 +101,7 @@ function inspectActiveBoss() {
           <span class="text-sky-400">{{ runStore.wipePreview.bossDamage }} Boss</span>
           <span class="text-slate-600">·</span>
           <span class="text-orange-400">
-            {{ runStore.wipePreview.negatedBySmoke ? '0 (Smoke)' : runStore.wipePreview.blockedByAegis ? '0 (Aegis)' : `-${runStore.wipePreview.playerDamage} You` }}
+            {{ runStore.wipePreview.negatedBySmoke ? '0 (Smoke)' : runStore.wipePreview.blockedByAegis ? (runStore.wipePreview.playerDamage > 0 ? `-${runStore.wipePreview.playerDamage} (Shield)` : '0 (Shield)') : `-${runStore.wipePreview.playerDamage} You` }}
           </span>
         </div>
       </div>

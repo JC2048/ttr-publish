@@ -1,23 +1,15 @@
-import { advancePlayerGauge } from "../engine/actionGauge";
+import { advancePlayerGauge, staggerEnemyGauge } from "../engine/actionGauge";
 import { getEffectiveConfig } from "../engine/config";
 import {
   addAegis,
   addVolatileToTray,
-  applyEngravingToPiece,
-  applyMaterialToPiece,
   createVolatilePiece,
-  getEffectivePermanentBagSize,
   getVolatileTrayCap,
   notifyEnemyRemovedUnscored,
 } from "../engine/effects";
 import { defineTrick } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
-import {
-  VOLATILE_IDS,
-  type EngravingId,
-  type MaterialId,
-  type VisualToken,
-} from "../engine/types";
+import { VOLATILE_IDS, type MaterialId } from "../engine/types";
 
 // Amber is excluded from Volatile material rolls (V6 Rule 3A). Copper IS included.
 const BASE_MATERIAL_IDS: readonly MaterialId[] = [
@@ -30,187 +22,15 @@ const BASE_MATERIAL_IDS: readonly MaterialId[] = [
   "copper",
 ] as const;
 
-const MATERIAL_IMBUE_SPECS: readonly {
-  id: MaterialId;
-  name: string;
-  visual: VisualToken;
-}[] = [
-  {
-    id: "steel",
-    name: "Steel",
-    visual: {
-      icon: "i-material-symbols-shield",
-      bgClass: "bg-np-noshime",
-      borderClass: "border-np-masuhana",
-      iconColorClass: "text-np-sora",
-    },
-  },
-  {
-    id: "gold",
-    name: "Gold",
-    visual: {
-      icon: "i-material-symbols-monetization-on",
-      bgClass: "bg-np-kyara",
-      borderClass: "border-np-yamabuki",
-      iconColorClass: "text-np-yamabuki",
-    },
-  },
-  {
-    id: "glass",
-    name: "Glass",
-    visual: {
-      icon: "i-material-symbols-diamond",
-      bgClass: "bg-np-onando/45",
-      borderClass: "border-np-mizu border-dashed",
-      iconColorClass: "text-np-mizu",
-    },
-  },
-  {
-    id: "jade",
-    name: "Jade",
-    visual: {
-      icon: "i-material-symbols-hexagon",
-      bgClass: "bg-np-chitose",
-      borderClass: "border-np-wakatake",
-      iconColorClass: "text-np-byakuroku",
-    },
-  },
-  {
-    id: "obsidian",
-    name: "Obsidian",
-    visual: {
-      icon: "i-material-symbols-security",
-      bgClass: "bg-np-tetsukon",
-      borderClass: "border-np-fuji",
-      iconColorClass: "text-np-fuji",
-    },
-  },
-  {
-    id: "neon",
-    name: "Neon",
-    visual: {
-      icon: "i-material-symbols-bolt",
-      bgClass: "bg-np-kuwazome",
-      borderClass: "border-np-nadeshiko",
-      iconColorClass: "text-np-nadeshiko",
-    },
-  },
-  {
-    id: "amber",
-    name: "Amber",
-    visual: {
-      icon: "i-material-symbols-spa",
-      bgClass: "bg-np-kyara",
-      borderClass: "border-np-kohaku",
-      iconColorClass: "text-np-usugaki",
-    },
-  },
-  {
-    id: "copper",
-    name: "Copper",
-    visual: {
-      icon: "i-material-symbols-cable",
-      bgClass: "bg-np-kyara",
-      borderClass: "border-np-usugaki",
-      iconColorClass: "text-np-rokusyoh",
-    },
-  },
-];
-
-const ENGRAVING_IMBUE_SPECS: readonly {
-  id: EngravingId;
-  name: string;
-  visual: VisualToken;
-}[] = [
-  {
-    id: "blazing",
-    name: "Blazing",
-    visual: {
-      icon: "i-material-symbols-local-fire-department",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-imayoh",
-    },
-  },
-  {
-    id: "wandering",
-    name: "Wandering",
-    visual: {
-      icon: "i-material-symbols-explore",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-sora",
-    },
-  },
-  {
-    id: "resonant",
-    name: "Resonant",
-    visual: {
-      icon: "i-material-symbols-waves",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-benimidori",
-    },
-  },
-  {
-    id: "fated",
-    name: "Fated",
-    visual: {
-      icon: "i-material-symbols-casino",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-fuji",
-    },
-  },
-  {
-    id: "swift",
-    name: "Swift",
-    visual: {
-      icon: "i-material-symbols-bolt",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-yamabuki",
-    },
-  },
-  {
-    id: "chilling",
-    name: "Chilling",
-    visual: {
-      icon: "i-material-symbols-ac-unit",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-mizu",
-    },
-  },
-  {
-    id: "crowning",
-    name: "Crowning",
-    visual: {
-      icon: "i-material-symbols-crown",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-yamabuki",
-    },
-  },
-  {
-    id: "warding",
-    name: "Warding",
-    visual: {
-      icon: "i-material-symbols-health-and-safety",
-      bgClass: "bg-np-sumi",
-      borderClass: "border-np-ainezumi",
-      iconColorClass: "text-np-wakatake",
-    },
-  },
-];
-
 // TODO: Confirm provisional Trick prices, rarities, and Material Symbols icons.
-const UTILITY_TRICKS = [
+export const TRICKS = [
   defineTrick({
     id: "vanishing_act",
     name: "Vanishing Act",
     category: "Trick · Control",
-    description: "Remove {count:1} Enemy piece from the board this turn.",
+    description: "{remove:Remove} {count:1} enemy piece.",
+    keywords: ["trick"],
+    tags: ["common", "control", "remove", "trick", "utility"],
     rarity: "common",
     cost: 2,
     trickGroup: "utility",
@@ -226,19 +46,19 @@ const UTILITY_TRICKS = [
       if (target && typeof target.cell === "number") {
         const p = run.combat.grid[target.cell];
         if (!p || p.owner !== "enemy")
-          return { ok: false, reason: "Pick an enemy O" };
+          return { ok: false, reason: "Pick an enemy piece" };
       } else {
         const hasO = run.combat.grid.some((p) => p?.owner === "enemy");
-        if (!hasO) return { ok: false, reason: "No enemy O on board" };
+        if (!hasO) return { ok: false, reason: "No enemy piece on board" };
       }
       return { ok: true };
     },
     execute(ctx, target) {
       if (target?.cell === undefined)
-        return { ok: false, error: "Select an enemy O" };
+        return { ok: false, error: "Select an enemy piece" };
       const p = ctx.state.grid[target.cell];
       if (!p || p.owner !== "enemy")
-        return { ok: false, error: "Target must be enemy O" };
+        return { ok: false, error: "Target must be enemy piece" };
       ctx.state.grid[target.cell] = null;
       ctx.events.push({
         type: "PIECE_CLEARED",
@@ -254,7 +74,9 @@ const UTILITY_TRICKS = [
     id: "shell_game",
     name: "Shell Game",
     category: "Trick · Spatial",
-    description: "Swap any {count:2} occupied pieces on the grid.",
+    description: "Swap any {count:2} pieces on the board.",
+    keywords: ["trick"],
+    tags: ["spatial", "trick", "uncommon", "utility"],
     rarity: "uncommon",
     cost: 3,
     trickGroup: "utility",
@@ -304,7 +126,9 @@ const UTILITY_TRICKS = [
     name: "Hat Trick",
     category: "Trick · Bag/Gen",
     description:
-      "Generate {count:2} random upgraded Volatile pieces in your Tray.",
+      "{count:+2} random {volatile:volatiles} to tray. Usable in shop.",
+    keywords: ["trick", "volatile"],
+    tags: ["bag", "tray", "trick", "uncommon", "utility", "volatile"],
     rarity: "uncommon",
     cost: 3,
     trickGroup: "utility",
@@ -323,8 +147,7 @@ const UTILITY_TRICKS = [
     },
     execute(ctx) {
       for (let i = 0; i < 2; i++) {
-        const trait =
-          pickRandom(VOLATILE_IDS, ctx.rngState) ?? "smoldering";
+        const trait = pickRandom(VOLATILE_IDS, ctx.rngState) ?? "smoldering";
         const mat = pickRandom(BASE_MATERIAL_IDS, ctx.rngState) ?? "steel";
         const piece = createVolatilePiece(ctx.run, ctx.config, {
           material: mat,
@@ -346,8 +169,7 @@ const UTILITY_TRICKS = [
       const cap = getVolatileTrayCap({ charms: run.charms }, config);
       for (let i = 0; i < 2; i++) {
         if (run.volatileTray.length >= cap) break;
-        const trait =
-          pickRandom(VOLATILE_IDS, run.rngState) ?? "smoldering";
+        const trait = pickRandom(VOLATILE_IDS, run.rngState) ?? "smoldering";
         const mat = pickRandom(BASE_MATERIAL_IDS, run.rngState) ?? "steel";
         const piece = createVolatilePiece(run, config, {
           material: mat,
@@ -363,7 +185,9 @@ const UTILITY_TRICKS = [
     id: "misdirection",
     name: "Misdirection",
     category: "Trick · Tempo",
-    description: "Skip the next enemy turn.",
+    description: "Skip the enemy's next turn.",
+    keywords: ["trick"],
+    tags: ["rare", "tempo", "trick", "utility"],
     rarity: "rare",
     cost: 4,
     trickGroup: "utility",
@@ -393,8 +217,9 @@ const UTILITY_TRICKS = [
     id: "smoke_and_mirrors",
     name: "Smoke & Mirrors",
     category: "Trick · Survival",
-    description:
-      "Negate the next HP damage you will take.",
+    description: "Block the next {hp:HP} damage you take.",
+    keywords: ["trick"],
+    tags: ["common", "survival", "trick", "utility"],
     rarity: "common",
     cost: 2,
     trickGroup: "utility",
@@ -413,7 +238,7 @@ const UTILITY_TRICKS = [
       ctx.events.push({
         type: "TRIGGER_BADGE",
         source: "Smoke & Mirrors",
-        label: "Next Wipe Negated",
+        label: "Next Hit Negated",
         tone: "hp",
       });
       return { ok: true };
@@ -423,7 +248,9 @@ const UTILITY_TRICKS = [
     id: "time_stop",
     name: "Time Stop",
     category: "Trick · Tempo",
-    description: "Advance action {count:100%}.",
+    description: "{advance:Advance} {count:100%}.",
+    keywords: ["trick", "advance"],
+    tags: ["advance", "rare", "tempo", "trick", "utility"],
     rarity: "rare",
     cost: 4,
     trickGroup: "utility",
@@ -459,12 +286,14 @@ const UTILITY_TRICKS = [
     name: "Mirror Palm",
     category: "Trick · Bag/Copy",
     description:
-      "Select a template piece in Hand (cannot select Slot 1). Overwrite Slot 1 as an exact copy of it. Usable in Shop and Combat.",
+      "Overwrite hand slot 1 as a copy of another selected piece in hand.",
+    keywords: ["trick"],
+    tags: ["bag", "copy", "hand", "trick", "uncommon", "utility"],
     rarity: "uncommon",
     cost: 3,
     trickGroup: "utility",
     targetMode: "HAND_PIECE",
-    usableInShop: true,
+    usableInShop: false,
     visual: {
       icon: "i-material-symbols-content-copy",
       bgClass: "bg-np-kachi",
@@ -472,33 +301,17 @@ const UTILITY_TRICKS = [
       iconColorClass: "text-np-mizu",
     },
     canUse(run, target) {
-      if (run.combat) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Hand Piece first" };
-        const slot1 = run.combat.hand[0];
-        if (!slot1) return { ok: false, reason: "Slot 1 is empty" };
-        if (slot1.uid === target.pieceUid)
-          return { ok: false, reason: "Cannot select Slot 1" };
-        const found = run.combat.hand.find((p) => p?.uid === target.pieceUid);
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Hand" };
-      }
-      if (run.phase === "SHOP" && run.shop) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Sample Hand Piece first" };
-        const slot1 = run.shop.previewHand[0];
-        if (!slot1) return { ok: false, reason: "Slot 1 is empty" };
-        if (slot1.uid === target.pieceUid)
-          return { ok: false, reason: "Cannot select Slot 1" };
-        const found = run.shop.previewHand.find(
-          (p) => p.uid === target.pieceUid,
-        );
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Sample Hand" };
-      }
-      return { ok: false, reason: "Shop or Combat only" };
+      if (!run.combat) return { ok: false, reason: "Combat only" };
+      if (!target?.pieceUid)
+        return { ok: false, reason: "Select a Hand Piece first" };
+      const slot1 = run.combat.hand[0];
+      if (!slot1) return { ok: false, reason: "Slot 1 is empty" };
+      if (slot1.uid === target.pieceUid)
+        return { ok: false, reason: "Cannot select Slot 1" };
+      const found = run.combat.hand.find((p) => p?.uid === target.pieceUid);
+      return found
+        ? { ok: true }
+        : { ok: false, reason: "Select a Piece in Hand" };
     },
     execute(ctx, target) {
       const slot1 = ctx.state.hand[0];
@@ -523,41 +336,19 @@ const UTILITY_TRICKS = [
       });
       return { ok: true };
     },
-    executeInShop(run, target) {
-      const slot1 = run.shop?.previewHand[0];
-      const template = run.shop?.previewHand.find(
-        (p) => p.uid === target?.pieceUid,
-      );
-      if (!slot1 || !template || slot1.uid === template.uid) {
-        return { ok: false, error: "Select a non-Slot-1 Piece in Sample Hand" };
-      }
-      const copyProps = (dst: typeof slot1) => {
-        dst.baseValue = template.baseValue;
-        dst.bonusBase = template.bonusBase;
-        dst.bonusMult = template.bonusMult;
-        dst.jadeMult = template.jadeMult;
-        dst.wanderingBase = template.wanderingBase;
-        dst.material = template.material;
-        dst.engraving = template.engraving;
-        dst.runtime = template.runtime ? { ...template.runtime } : undefined;
-      };
-      copyProps(slot1);
-      const bagSlot1 = run.permanentBag.find((p) => p.uid === slot1.uid);
-      if (bagSlot1 && bagSlot1 !== slot1) copyProps(bagSlot1);
-      return { ok: true };
-    },
   }),
   defineTrick({
     id: "flash_paper",
     name: "Flash Paper",
     category: "Trick · Bag/Destroy",
-    description:
-      "Permanently destroy the selected piece in Hand. Usable in Shop and Combat.",
+    description: "Permanently {break:destroy} {count:1} piece in hand.",
+    keywords: ["trick", "break"],
+    tags: ["bag", "break", "hand", "trick", "uncommon", "utility"],
     rarity: "uncommon",
     cost: 3,
     trickGroup: "utility",
     targetMode: "HAND_PIECE",
-    usableInShop: true,
+    usableInShop: false,
     visual: {
       icon: "i-material-symbols-local-fire-department",
       bgClass: "bg-np-kuwazome",
@@ -565,25 +356,13 @@ const UTILITY_TRICKS = [
       iconColorClass: "text-np-usugaki",
     },
     canUse(run, target) {
-      if (run.combat) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Hand Piece first" };
-        const found = run.combat.hand.find((p) => p?.uid === target.pieceUid);
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Hand" };
-      }
-      if (run.phase === "SHOP" && run.shop) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Sample Hand Piece first" };
-        const found = run.shop.previewHand.find(
-          (p) => p.uid === target.pieceUid,
-        );
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Sample Hand" };
-      }
-      return { ok: false, reason: "Shop or Combat only" };
+      if (!run.combat) return { ok: false, reason: "Combat only" };
+      if (!target?.pieceUid)
+        return { ok: false, reason: "Select a Hand Piece first" };
+      const found = run.combat.hand.find((p) => p?.uid === target.pieceUid);
+      return found
+        ? { ok: true }
+        : { ok: false, reason: "Select a Piece in Hand" };
     },
     execute(ctx, target) {
       const idx = ctx.state.hand.findIndex((p) => p?.uid === target?.pieceUid);
@@ -594,35 +373,9 @@ const UTILITY_TRICKS = [
       ctx.events.push({
         type: "TRIGGER_BADGE",
         source: "Flash Paper",
-        label: "Destroyed Piece",
+        label: "Broken Piece",
         tone: "dmg",
       });
-      return { ok: true };
-    },
-    executeInShop(run, target) {
-      if (!run.shop || !target?.pieceUid)
-        return { ok: false, error: "Select a Piece first" };
-      const idx = run.shop.previewHand.findIndex(
-        (p) => p.uid === target.pieceUid,
-      );
-      if (idx < 0) return { ok: false, error: "Select a Piece in Sample Hand" };
-      const removed = run.shop.previewHand[idx];
-      if (removed) {
-        run.permanentBag = run.permanentBag.filter(
-          (p) => p.uid !== removed.uid,
-        );
-        run.piecesDestroyedOrVanishedThisRun =
-          (run.piecesDestroyedOrVanishedThisRun ?? 0) + 1;
-      }
-      const inHand = new Set(run.shop.previewHand.map((p) => p.uid));
-      const replacement = run.permanentBag.find(
-        (piece) => !inHand.has(piece.uid),
-      );
-      if (replacement) {
-        run.shop.previewHand[idx] = replacement;
-      } else {
-        run.shop.previewHand.splice(idx, 1);
-      }
       return { ok: true };
     },
   }),
@@ -630,7 +383,9 @@ const UTILITY_TRICKS = [
     id: "slow_motion",
     name: "Slow Motion",
     category: "Trick · Counterplay",
-    description: "Halve Enemy Speed for the next {count:2} enemy actions.",
+    description: "{stagger:Stagger} enemy {count:100%}.",
+    keywords: ["trick", "stagger"],
+    tags: ["counterplay", "stagger", "trick", "uncommon", "utility"],
     rarity: "uncommon",
     cost: 3,
     trickGroup: "utility",
@@ -645,13 +400,7 @@ const UTILITY_TRICKS = [
       return run.combat ? { ok: true } : { ok: false, reason: "Combat only" };
     },
     execute(ctx) {
-      ctx.state.enemySlowActionsRemaining += 2;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Slow Motion",
-        label: "Enemy ½ Spd (2)",
-        tone: "dmg",
-      });
+      staggerEnemyGauge(ctx.state, 100, ctx.events, "Slow Motion");
       return { ok: true };
     },
   }),
@@ -659,7 +408,9 @@ const UTILITY_TRICKS = [
     id: "tonic_vial",
     name: "Tonic Vial",
     category: "Trick · Survival",
-    description: "Heal {hp:+1 HP}.",
+    description: "Heal {hp:1 HP}. Usable in shop.",
+    keywords: ["trick"],
+    tags: ["common", "heal", "survival", "trick", "utility"],
     rarity: "common",
     cost: 3,
     trickGroup: "utility",
@@ -673,8 +424,6 @@ const UTILITY_TRICKS = [
     },
     canUse(run) {
       if (run.combat) {
-        if (run.combat.fatigueActive)
-          return { ok: false, reason: "Blocked during Fatigue" };
         if (run.combat.playerHp >= run.combat.playerMaxHp)
           return { ok: false, reason: "Already at full HP" };
         return { ok: true };
@@ -687,8 +436,6 @@ const UTILITY_TRICKS = [
       return { ok: false, reason: "Shop or Combat only" };
     },
     execute(ctx) {
-      if (ctx.state.fatigueActive)
-        return { ok: false, error: "Blocked during Fatigue" };
       if (ctx.state.playerHp >= ctx.state.playerMaxHp)
         return { ok: false, error: "Already at full HP" };
       ctx.state.playerHp = Math.min(
@@ -715,7 +462,9 @@ const UTILITY_TRICKS = [
     id: "paper_talisman",
     name: "Paper Talisman",
     category: "Trick · Survival",
-    description: "Gain {count:1} Aegis.",
+    description: "{shield:+2 shield}.",
+    keywords: ["trick", "shield"],
+    tags: ["common", "shield", "survival", "trick", "utility"],
     rarity: "common",
     cost: 2,
     trickGroup: "utility",
@@ -729,146 +478,21 @@ const UTILITY_TRICKS = [
     canUse(run) {
       if (!run.combat) return { ok: false, reason: "Combat only" };
       const maxStacks =
-        getEffectiveConfig(run.difficultyTier, run.setId).aegisMaxStacks ?? 2;
+        getEffectiveConfig(run.difficultyTier, run.setId).aegisMaxStacks ?? 3;
       if (run.combat.aegisStacks >= maxStacks)
-        return { ok: false, reason: "Already at max Aegis" };
+        return { ok: false, reason: "Already at max Shield" };
       return { ok: true };
     },
     execute(ctx) {
       const gained = addAegis(
         ctx.state,
         ctx.config,
-        1,
+        2,
         ctx.events,
         "Paper Talisman",
       );
-      if (gained <= 0) return { ok: false, error: "Already at max Aegis" };
+      if (gained <= 0) return { ok: false, error: "Already at max Shield" };
       return { ok: true };
     },
   }),
-];
-
-const MATERIAL_IMBUE_TRICKS = MATERIAL_IMBUE_SPECS.map((spec) =>
-  defineTrick({
-    id: `imbue_${spec.id}`,
-    name: `Coat: ${spec.name}`,
-    category: "Trick · Material Imbue",
-    description: `Select a piece in hand, then use to permanently imbue it with ${spec.name}. Usable in Shop and Combat.`,
-    rarity: "common",
-    cost: 3, // TODO: Confirm final Imbue Trick pricing
-    trickGroup: "material_imbue",
-    targetMode: "HAND_PIECE",
-    usableInShop: true,
-    visual: spec.visual,
-    canUse(run, target) {
-      if (run.combat) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Hand Piece first" };
-        const found = run.combat.hand.find((p) => p?.uid === target.pieceUid);
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Hand" };
-      }
-      if (run.phase === "SHOP" && run.shop) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Sample Hand Piece first" };
-        const found = run.shop.previewHand.find(
-          (p) => p.uid === target.pieceUid,
-        );
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Sample Hand" };
-      }
-      return { ok: false, reason: "Shop or Combat only" };
-    },
-    execute(ctx, target) {
-      const piece = ctx.state.hand.find((p) => p?.uid === target?.pieceUid);
-      if (!piece) return { ok: false, error: "Select a Piece in Hand first" };
-      applyMaterialToPiece(piece, spec.id);
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: `Coat: ${spec.name}`,
-        label: `Imbued ${spec.name}`,
-        tone: "base",
-      });
-      return { ok: true };
-    },
-    executeInShop(run, target) {
-      const piece =
-        run.shop?.previewHand.find((p) => p.uid === target?.pieceUid) ??
-        run.permanentBag.find((p) => p.uid === target?.pieceUid);
-      if (!piece) return { ok: false, error: "Select a Piece first" };
-      applyMaterialToPiece(piece, spec.id);
-      // Keep permanentBag entry synced with previewHand instance
-      const bagPiece = run.permanentBag.find((p) => p.uid === piece.uid);
-      if (bagPiece && bagPiece !== piece)
-        applyMaterialToPiece(bagPiece, spec.id);
-      return { ok: true };
-    },
-  }),
-);
-
-const ENGRAVING_IMBUE_TRICKS = ENGRAVING_IMBUE_SPECS.map((spec) =>
-  defineTrick({
-    id: `imbue_${spec.id}`,
-    name: `Etch: ${spec.name}`,
-    category: "Trick · Engraving Imbue",
-    description: `Select a piece in hand, then use to permanently engrave it with ${spec.name}. Usable in Shop and Combat.`,
-    rarity: "common",
-    cost: 3, // TODO: Confirm final Imbue Trick pricing
-    trickGroup: "engraving_imbue",
-    targetMode: "HAND_PIECE",
-    usableInShop: true,
-    visual: spec.visual,
-    canUse(run, target) {
-      if (run.combat) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Hand Piece first" };
-        const found = run.combat.hand.find((p) => p?.uid === target.pieceUid);
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Hand" };
-      }
-      if (run.phase === "SHOP" && run.shop) {
-        if (!target?.pieceUid)
-          return { ok: false, reason: "Select a Sample Hand Piece first" };
-        const found = run.shop.previewHand.find(
-          (p) => p.uid === target.pieceUid,
-        );
-        return found
-          ? { ok: true }
-          : { ok: false, reason: "Select a Piece in Sample Hand" };
-      }
-      return { ok: false, reason: "Shop or Combat only" };
-    },
-    execute(ctx, target) {
-      const piece = ctx.state.hand.find((p) => p?.uid === target?.pieceUid);
-      if (!piece) return { ok: false, error: "Select a Piece in Hand first" };
-      applyEngravingToPiece(piece, spec.id);
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: `Etch: ${spec.name}`,
-        label: `Engraved ${spec.name}`,
-        tone: "mult",
-      });
-      return { ok: true };
-    },
-    executeInShop(run, target) {
-      const piece =
-        run.shop?.previewHand.find((p) => p.uid === target?.pieceUid) ??
-        run.permanentBag.find((p) => p.uid === target?.pieceUid);
-      if (!piece) return { ok: false, error: "Select a Piece first" };
-      applyEngravingToPiece(piece, spec.id);
-      const bagPiece = run.permanentBag.find((p) => p.uid === piece.uid);
-      if (bagPiece && bagPiece !== piece)
-        applyEngravingToPiece(bagPiece, spec.id);
-      return { ok: true };
-    },
-  }),
-);
-
-export const TRICKS = [
-  ...UTILITY_TRICKS,
-  ...MATERIAL_IMBUE_TRICKS,
-  ...ENGRAVING_IMBUE_TRICKS,
 ];

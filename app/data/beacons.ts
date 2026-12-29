@@ -1,7 +1,4 @@
-import {
-  addEnemySpeedSlowPct,
-  advancePlayerGauge,
-} from "../engine/actionGauge";
+import { advancePlayerGauge } from "../engine/actionGauge";
 import {
   addCoins,
   getEffectiveMaterial,
@@ -43,7 +40,6 @@ const FORTUNE_STYLE = {
   iconColorClass: "text-np-yamabuki",
 } as const;
 
-
 const TYPELESS_STYLE = {
   bgClass: "bg-np-sumi",
   borderClass: "border-np-shironezumi",
@@ -59,7 +55,9 @@ export const BEACONS = [
     beaconCategory: "typeless",
     category: "Typeless · Utility",
     description:
-      "Friendly chance rolls on any cell in this line (including intersecting lines) roll {count:2 / 3 / 4 / 5} times and take the best outcome.",
+      "Positive chance rolls on this line roll {count:2 / 3 / 4 / 5}× (keep best).",
+    keywords: [],
+    tags: ["beacon", "chance", "typeless", "uncommon", "utility"],
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -72,14 +70,16 @@ export const BEACONS = [
     },
   }),
 
-  // --- Radiant (5 — Mult) ---
+  // --- Radiant (3 — Mult) ---
   defineBeacon({
     id: "momentum_flare",
     name: "Momentum Flare",
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On Neon piece in a scored line: {mult:+2 / +3 / +4 / +5 Mult}.",
+      "{neon:Neon} {trigger:scored on this line:} {mult:+2 / +3 / +4 / +5 mult}.",
+    keywords: ["neon"],
+    tags: ["beacon", "common", "mult", "neon", "radiant"],
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -100,7 +100,9 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On piece in a scored line: {mult:+1 / +1.5 / +2 / +2.5 Mult} per enhancement (Material or Engraving) on that piece.",
+      "{trigger:Piece scored on this line:} {mult:+1 / +1.5 / +2 / +2.5 mult} per {material:material} or {engraving:engraving} on it.",
+    keywords: ["material", "engraving"],
+    tags: ["beacon", "common", "engraving", "material", "mult", "radiant"],
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -112,8 +114,7 @@ export const BEACONS = [
     },
     onPieceScoredOnLine(ctx, _lineId, _item, level, _cell, piece) {
       const enhCount =
-        (getEffectiveMaterial(piece) ? 1 : 0) +
-        (piece.engraving ? 1 : 0);
+        (getEffectiveMaterial(piece) ? 1 : 0) + (piece.engraving ? 1 : 0);
       if (enhCount <= 0) return;
       const perEnh = pickLevelValue([1, 1.5, 2, 2.5], level);
       ctx.addMult(Number((perEnh * enhCount).toFixed(2)), "Ember Sconce");
@@ -125,7 +126,17 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "On line scored: {mult:+X Mult} (from growth). If all {count:3} pieces have a Material OR all {count:3} pieces have an Engraving, permanently gain {mult:+0.5 / +1 / +1.5 / +2 Mult}.",
+      "{trigger:Line scored:} {mult:+X mult}. If all {count:3} have {material:materials} or all {count:3} have {engraving:engravings}, permanently {mult:+0.5 / +1 / +1.5 / +2 mult}.",
+    keywords: ["material", "engraving"],
+    tags: [
+      "beacon",
+      "engraving",
+      "growth",
+      "material",
+      "mult",
+      "radiant",
+      "uncommon",
+    ],
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -145,11 +156,7 @@ export const BEACONS = [
         Boolean(getEffectiveMaterial(p.piece)),
       );
       const allEng = ctx.pieces.every((p) => Boolean(p.piece.engraving));
-      if (
-        !ctx.state.fatigueActive &&
-        ctx.pieces.length === 3 &&
-        (allMat || allEng)
-      ) {
+      if (ctx.pieces.length === 3 && (allMat || allEng)) {
         const gain = pickLevelValue([0.5, 1, 1.5, 2], level);
         item.runtime.bonusMult = Number((m + gain).toFixed(2));
         ctx.events.push({
@@ -168,14 +175,16 @@ export const BEACONS = [
     },
   }),
 
-  // --- Vanguard (6 — Base; Vesper Beacon listed at end) ---
+  // --- Vanguard (4 — Base) ---
   defineBeacon({
     id: "power_beam",
     name: "Power Beam",
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On piece in a scored line: {base:+8 / +12 / +16 / +20 Base}; doubles for the finishing piece.",
+      "{trigger:Piece scored on this line:} {base:+8 / +12 / +16 / +20 base} ({count:2×} if finishing piece).",
+    keywords: [],
+    tags: ["base", "beacon", "common", "vanguard"],
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -197,7 +206,9 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On Enemy piece played: {base:+10 / +15 / +20 / +25 Base} for the rest of the round.",
+      "{trigger:Enemy piece placed here:} this beacon gains {base:+10 / +15 / +20 / +25 base} this round.",
+    keywords: [],
+    tags: ["base", "beacon", "common", "vanguard"],
     rarity: "common",
     cost: 2,
     copyable: true,
@@ -240,7 +251,9 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On line scored: Permanently gains {base:+6 / +12 / +18 / +24 Base} for {count:3} same-Material or {count:3} different-Material pieces.",
+      "{trigger:Line scored:} {base:+X base}. If {count:3} same or {count:3} different {material:materials}, permanently {base:+6 / +12 / +18 / +24 base}.",
+    keywords: ["material"],
+    tags: ["base", "beacon", "growth", "material", "uncommon", "vanguard"],
     rarity: "uncommon",
     cost: 3,
     copyable: true,
@@ -256,7 +269,7 @@ export const BEACONS = [
       const b =
         typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
       if (b > 0) ctx.addBase(b, "Prism Beam");
-      if (ctx.state.fatigueActive || ctx.pieces.length < 3) return;
+      if (ctx.pieces.length < 3) return;
       const mats = ctx.pieces.map((p) => getEffectiveMaterial(p.piece));
       if (mats.some((m) => !m)) return;
       const concrete = mats.filter(
@@ -284,14 +297,16 @@ export const BEACONS = [
     },
   }),
 
-  // --- Kinetic (5 — Action) ---
+  // --- Kinetic (2 — Action) ---
   defineBeacon({
     id: "tailwind_beam",
     name: "Tailwind Beam",
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "While ≥ {count:1} player piece sits on this line: increase Player Speed by {count:5 / 10 / 15 / 20}.",
+      "{trigger:While your piece is on this line:} {count:+5 / +10 / +15 / +20} speed.",
+    keywords: [],
+    tags: ["action", "beacon", "common", "kinetic", "speed"],
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -315,7 +330,9 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "On Enemy piece played: Advance action {count:20% / 30% / 40% / 50%}.",
+      "{trigger:Enemy piece placed here:} {advance:advance} {count:20 / 30 / 40 / 50}%.",
+    keywords: ["advance"],
+    tags: ["action", "advance", "beacon", "common", "kinetic"],
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -341,14 +358,16 @@ export const BEACONS = [
     },
   }),
 
-  // --- Fortune (3 — Currency) ---
+  // --- Fortune (2 — Currency) ---
   defineBeacon({
     id: "toll_lantern",
     name: "Toll Lantern",
     beaconCategory: "fortune",
     category: "Fortune · Currency",
     description:
-      "Once: On Enemy piece played: Gain {coins:$1 / $1 / $2 / $3}. (Reset: Enemy line)",
+      "{trigger:Enemy piece placed here:} {coins:+$1 / $1 / $2 / $3} (resets on enemy line).",
+    keywords: [],
+    tags: ["beacon", "coins", "common", "currency", "fortune"],
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -360,7 +379,6 @@ export const BEACONS = [
       iconColorClass: "text-np-usugaki",
     },
     onEnemyPlaced(ctx, _lineId, item, level) {
-      if (ctx.state.fatigueActive) return;
       if (item.runtime.usedSinceEnemyLine) return;
       const payout = pickLevelValue([1, 1, 2, 3], level);
       item.runtime.usedSinceEnemyLine = true;
@@ -380,7 +398,9 @@ export const BEACONS = [
     beaconCategory: "fortune",
     category: "Fortune · Currency",
     description:
-      "Once: On Volatile cleared: Gain {coins:$2 / $3 / $4 / $5}. (Reset: Round)",
+      "{trigger:First} {volatile:volatile} {trigger:cleared on this line each round:} {coins:+$2 / $3 / $4 / $5}.",
+    keywords: ["volatile"],
+    tags: ["beacon", "coins", "common", "currency", "fortune", "volatile"],
     rarity: "common",
     cost: 2,
     copyable: false,
@@ -392,28 +412,17 @@ export const BEACONS = [
     },
     onPostClear(ctx, _lineId, item, level) {
       if (!ctx.clearedPieces.some((cp) => cp.piece.isVolatile)) return;
-      withPerRoundCap(
-        ctx.state,
-        `salvage_flare_${item.uid}`,
-        1,
-        () => {
-          const payout = pickLevelValue([2, 3, 4, 5], level);
-          const gained = addCoins(
-            ctx.state,
-            payout,
-            ctx.events,
-            "Salvage Flare",
-          );
-          notifyFortuneBeaconCoins(
-            ctx.run,
-            ctx.state,
-            ctx.config,
-            gained,
-            ctx.events,
-          );
-        },
-        { respectFatigue: true },
-      );
+      withPerRoundCap(ctx.state, `salvage_flare_${item.uid}`, 1, () => {
+        const payout = pickLevelValue([2, 3, 4, 5], level);
+        const gained = addCoins(ctx.state, payout, ctx.events, "Salvage Flare");
+        notifyFortuneBeaconCoins(
+          ctx.run,
+          ctx.state,
+          ctx.config,
+          gained,
+          ctx.events,
+        );
+      });
     },
   }),
 
@@ -423,7 +432,9 @@ export const BEACONS = [
     beaconCategory: "vanguard",
     category: "Vanguard · Base",
     description:
-      "On piece in a scored line: {base:+4 / +6 / +8 / +10 Base} for each piece in Hand sharing its Material.",
+      "{trigger:Piece scored on this line:} {base:+4 / +6 / +8 / +10 base} per matching {material:material} in hand.",
+    keywords: ["material"],
+    tags: ["base", "beacon", "hand", "material", "uncommon", "vanguard"],
     rarity: "uncommon",
     cost: 3,
     copyable: true,

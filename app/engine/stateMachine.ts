@@ -154,7 +154,6 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
     piecesDestroyedOrVanishedThisRun: 0,
     engravingImbuesThisRun: 0,
     scoredStandardLinesThisRun: [],
-    focalTypesTriggeredThisRun: [],
     friendlyRollsPassedThisRun: 0,
     forgeSpeedBonus: 0,
     forgeSpeedPurchases: 0,

@@ -6,8 +6,9 @@ import { getItemGrowthBadges, getPieceGrowthBadges, getTileGrowthBadges, isXMult
 import { formatBeaconCategory } from '~/composables/useItemDisplay'
 import { tailwindColorToCss } from '~/composables/usePolygonShape'
 import { buildPieceTooltip } from '~/composables/usePieceTooltip'
-import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
-import { computeAllFocalTiles, getBeaconLevel, getBeaconStepsToNextLevel, getMirroredMaterialForCell } from '~/engine/effects'
+import { resolveKeywordTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import type { KeywordId } from '~/data/keywords'
+import { getBeaconLevel, getBeaconStepsToNextLevel, getMirroredMaterialForCell } from '~/engine/effects'
 import { getBeaconDef, getBossRuleDef, getPieceUpgrade, getTileDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
@@ -32,7 +33,7 @@ const activeBossDef = computed(() =>
 const bossExtraCards = computed<KeywordTooltipCard[]>(() => {
   const boss = activeBossDef.value
   if (!boss) return []
-  return resolveReferencedTooltips([boss.description], [boss.name])
+  return resolveKeywordTooltips(boss.keywords)
 })
 
 const selectedPieceFallback = computed<InspectedTarget | null>(() => {
@@ -59,18 +60,15 @@ const effectiveTarget = computed<InspectedTarget | null>(() => {
     const combat = run.combat
     const grid = playbackStore.displayGrid ?? combat?.grid ?? null
     const tiles = combat?.tiles ?? run.tiles
-    const beacons = combat?.beacons ?? run.beacons
     const locked = Boolean(
       combat && (combat.sealedCells.includes(raw.cell) || combat.crackedCells.includes(raw.cell))
     )
-    const focal = computeAllFocalTiles(beacons)[raw.cell] ?? null
     return {
       kind: 'cell',
       cell: raw.cell,
       piece: grid ? (grid[raw.cell] ?? null) : null,
       tile: tiles[raw.cell] ?? null,
-      locked,
-      focal
+      locked
     }
   }
   if (raw.kind === 'beacon') {
@@ -113,6 +111,7 @@ const tileMeta = computed(() => {
     name: def.name,
     category: def.category,
     description: def.description,
+    keywords: def.keywords,
     growthBadges: getTileGrowthBadges(item.tile),
     icon: def.visual.icon,
     iconColorClass: def.visual.iconColorClass
@@ -143,6 +142,7 @@ const beaconMeta = computed(() => {
     category: `${formatBeaconCategory(def)} · ${levelLabel}`,
     rarity: def.rarity,
     description: def.description,
+    keywords: def.keywords,
     level: lvl,
     beaconTag: item.beacon.beaconTag,
     liveValue: def.getLiveBadge?.(item.beacon),
@@ -200,33 +200,21 @@ const cellCardBorder = computed<{ borderClass: string; borderStyle?: Record<stri
 const extraCards = computed<KeywordTooltipCard[]>(() => {
   const item = effectiveTarget.value
   if (!item) return []
-  const texts: string[] = []
-  const excludeTitles: string[] = []
 
   if (item.kind === 'info') {
-    if (item.sections && item.sections.length > 0) {
-      excludeTitles.push(item.title, ...item.sections.map(s => s.title))
-      texts.push(...item.sections.map(s => s.description))
-    } else {
-      texts.push(item.description)
-      excludeTitles.push(item.title)
-    }
-    if (item.itemTag) texts.push(item.itemTag)
-  } else if (item.kind === 'beacon' && beaconMeta.value) {
-    texts.push(beaconMeta.value.description)
-    if (beaconMeta.value.beaconTag) texts.push(beaconMeta.value.beaconTag)
-    excludeTitles.push(beaconMeta.value.name)
-  } else {
-    if (pieceMeta.value) {
-      excludeTitles.push(pieceMeta.value.name, ...pieceMeta.value.sections.map(s => s.title))
-      texts.push(...pieceMeta.value.sections.map(s => s.description))
-    }
-    if (tileMeta.value) {
-      excludeTitles.push(tileMeta.value.name)
-      texts.push(tileMeta.value.description)
-    }
+    return resolveKeywordTooltips(item.keywords, item.itemTag)
   }
-  return resolveReferencedTooltips(texts, excludeTitles)
+  if (item.kind === 'beacon' && beaconMeta.value) {
+    return resolveKeywordTooltips(beaconMeta.value.keywords, beaconMeta.value.beaconTag)
+  }
+  const kwSet: KeywordId[] = []
+  if (pieceMeta.value?.keywords) {
+    kwSet.push(...pieceMeta.value.keywords)
+  }
+  if (tileMeta.value?.keywords) {
+    kwSet.push(...tileMeta.value.keywords)
+  }
+  return resolveKeywordTooltips(kwSet)
 })
 </script>
 
@@ -265,7 +253,7 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
 
     <div v-else class="flex flex-col gap-2">
       <div
-        v-if="isCellLocked || pieceMeta || tileMeta || (effectiveTarget.kind === 'cell' && !effectiveTarget.focal)"
+        v-if="isCellLocked || pieceMeta || tileMeta || effectiveTarget.kind === 'cell'"
         class="rounded-xl border bg-slate-950/85 p-3 shadow-lg"
         :class="cellCardBorder.borderClass"
         :style="cellCardBorder.borderStyle"
@@ -356,43 +344,14 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
       </div>
 
       <div
-        v-if="!pieceMeta && !tileMeta && effectiveTarget.kind === 'cell' && !effectiveTarget.focal"
+        v-if="!pieceMeta && !tileMeta && effectiveTarget.kind === 'cell'"
         class="text-xs text-slate-500 italic"
       >
         Empty Board Cell
       </div>
       </div>
 
-      <div
-        v-if="effectiveTarget.kind === 'cell' && effectiveTarget.focal"
-        class="rounded-xl border p-3 shadow-lg"
-        :class="{
-          'border-np-imayoh/60 bg-np-kuwazome/30': effectiveTarget.focal.category === 'radiant',
-          'border-np-sora/60 bg-np-noshime/30': effectiveTarget.focal.category === 'vanguard',
-          'border-np-rokusyoh/60 bg-np-onando/30': effectiveTarget.focal.category === 'kinetic',
-          'border-np-yamabuki/60 bg-np-kyara/30': effectiveTarget.focal.category === 'fortune'
-        }"
-      >
-        <div class="flex items-center justify-between text-sm font-bold leading-tight">
-          <span class="capitalize text-slate-100">{{ effectiveTarget.focal.category }} Focal Tile</span>
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Lv {{ effectiveTarget.focal.level }}</span>
-        </div>
-        <div class="mt-2 pt-2 border-t border-slate-800/60 text-xs leading-snug text-slate-200">
-          <CommonSemanticText
-            :text="
-              effectiveTarget.focal.category === 'radiant'
-                ? `Multiply line Mult by {mult:×${([1.5, 1.75, 2.0][effectiveTarget.focal.level - 1] ?? 1.5)}}.`
-                : effectiveTarget.focal.category === 'vanguard'
-                  ? `Add {base:+${([40, 80, 160][effectiveTarget.focal.level - 1] ?? 40)} Base} to line.`
-                  : effectiveTarget.focal.category === 'kinetic'
-                    ? `Advance action {count:${([30, 60, 100][effectiveTarget.focal.level - 1] ?? 30)}%} (once/scoring).`
-                    : `Gain {coins:+$${([1, 3, 6][effectiveTarget.focal.level - 1] ?? 1)}} (once/scoring).`
-            "
-          />
-        </div>
-      </div>
-
-      <!-- Separate Depth-1 Referenced Keyword / Upgrade Boxes (compacted when dual-hovering Piece + Tile) -->
+      <!-- Separate Depth-1 Explicit Keyword Boxes (compacted when dual-hovering Piece + Tile) -->
       <div
         v-for="card in extraCards"
         :key="card.key"

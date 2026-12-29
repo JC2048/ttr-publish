@@ -21,15 +21,7 @@ export const EDGE_CELLS: readonly CellIndex[] = [1, 3, 5, 7] as const
 
 export type MaterialId = 'steel' | 'gold' | 'glass' | 'jade' | 'obsidian' | 'neon' | 'amber' | 'copper' | 'clear_jade' | 'fiberglass'
 export type BeaconCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune' | 'typeless'
-export type FocalCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune'
-
-export interface FocalTileInfo {
-  cell: CellIndex
-  category: FocalCategory
-  level: 1 | 2 | 3
-  lines: LineId[]
-  tied?: boolean
-}
+export type TypedBeaconCategory = Exclude<BeaconCategory, 'typeless'>
 
 export type EngravingId =
   | 'blazing'
@@ -41,7 +33,6 @@ export type EngravingId =
   | 'solitary'
   | 'homing'
   | 'crowning'
-  | 'focusing'
   | 'fated'
   | 'swift'
   | 'chilling'
@@ -60,6 +51,23 @@ export const VOLATILE_IDS = [
   'rewinding'
 ] as const
 export type VolatileId = (typeof VOLATILE_IDS)[number]
+export const TILE_IDS = [
+  'forge_tile',
+  'alloy_tile',
+  'mint_tile',
+  'spike_tile',
+  'aegis_tile',
+  'conveyor_tile',
+  'fabricator_tile',
+  'roulette_tile',
+  'tempo_tile',
+  'foundry_tile',
+  'quarry_tile',
+  'kiln_tile',
+  'annealing_tile',
+  'mirror_tile'
+] as const
+export type TileId = (typeof TILE_IDS)[number]
 export type ActionActor = 'player' | 'enemy'
 export type GridKeyLayout = 'default' | 'numpad' | 'magic_square' | 'chaotic'
 
@@ -230,7 +238,6 @@ export interface WipePreview {
   blockedByAegis: boolean
   negatedBySmoke: boolean
   nextWipeNumber: number
-  fatigueWillTrigger: boolean
 }
 
 export interface LastLineBreakdown {
@@ -264,8 +271,8 @@ export interface ScoredLineSnapshot {
   allVolatile: boolean
   allPlain: boolean
   engravedAmberCount: number
-  goldOnMintWithFortuneFocal: boolean
-  allThreeTilesWatchedByVanguard: boolean
+  goldOnMint: boolean
+  goldOnMintWithFortuneBeacon: boolean
   engravingTriggersCount: number
   upgradedInHandCount: number
   finishingMaterial: MaterialId | null
@@ -303,18 +310,11 @@ export interface CombatState {
   enemyStaggerRemaining: number
   queuedPlayerTurns: number
   queuedEnemyTurns?: number
-  playerSpeedSurgeRemaining: number
   playerBaseSpeed: number
   playerBonusSpeedThisRound: number
   enemyBaseSpeed: number
   enemySpeedPenaltyTurns: number
-  enemySlowActionsRemaining: number
-  enemyChillStacks: number
-  enemySlowPctUntilNextMove: number
-  spikeTileSlowActive?: boolean
-  focalTriggeredCellsThisSession: CellIndex[]
   crowningActiveThisSession: boolean
-  sessionFocalCache?: Partial<Record<CellIndex, FocalTileInfo | null>>
   momentumFlareDoubledThisSession?: boolean
   pillarPinUsedThisSession?: boolean
   pillarPinUsedByUid?: string[]
@@ -330,16 +330,15 @@ export interface CombatState {
   paperLanternBurnedOut?: boolean
   consecutivePlayerActions: number
   enemyTurnsTakenThisRound: number
-  gaugeAdvanceUsedThisScore: number
+  playerPiecesPlacedThisRound: number
+  sameTypeBeaconMultiTriggersThisRound: number
   scoringSessions: number
-  focalTriggersThisRound: number
   forksThisRound: number
   runicTabletEngraving: EngravingId | null
   censorsSealUsedThisRound: boolean
   wipeCountThisFight: number
   wipeBasePlayerOverride: number | null
   wipeBossPctOverride: number | null
-  fatigueActive: boolean
   lastScoredLineId: string | null
   lastPlacedCell: CellIndex | null
   lastPlacedBy: 'player' | 'enemy' | null
@@ -414,7 +413,10 @@ export type PackKind =
   | 'rare_charm'
   | 'general_tricks'
   | 'big_tricks'
-  | 'upgrade_tricks'
+  | 'coating'
+  | 'mega_coating'
+  | 'chisel'
+  | 'mega_chisel'
 
 export interface ShopPackOffer {
   uid: string
@@ -425,7 +427,7 @@ export interface ShopPackOffer {
 
 export interface PackOption {
   uid: string
-  kind: 'new_permanent_piece' | 'volatile_piece' | 'tile' | 'beacon' | 'charm' | 'trick'
+  kind: 'new_permanent_piece' | 'volatile_piece' | 'tile' | 'beacon' | 'charm' | 'trick' | 'material_imbue' | 'engraving_imbue'
   defId: string
   label: string
   piece?: PieceInstance
@@ -438,6 +440,7 @@ export interface PackOpenState {
   packKind: PackKind
   options: PackOption[]
   picksRemaining: number
+  targetPieces?: PieceInstance[]
 }
 
 export type ForgeSectionKind =
@@ -567,7 +570,6 @@ export interface RunState {
   piecesDestroyedOrVanishedThisRun?: number
   engravingImbuesThisRun?: number
   scoredStandardLinesThisRun?: LineId[]
-  focalTypesTriggeredThisRun?: FocalCategory[]
   friendlyRollsPassedThisRun?: number
   forgeSpeedBonus?: number
   forgeSpeedPurchases?: number
@@ -610,7 +612,6 @@ export type GameEvent =
   | { type: 'PIECE_SHATTERED'; pieceUid: string; reason: string }
   | { type: 'VOLATILE_GAINED'; pieceUid: string; source: string }
   | { type: 'VOLATILE_FIZZLED'; source: string }
-  | { type: 'FATIGUE_ACTIVE'; reason: 'wipe' | 'turn' }
   | { type: 'BOARD_WIPED'; wipeNumber: number; bossDamage: number; playerDamage: number }
   | { type: 'BOSS_EVENT'; bossRule: string; message: string; cell?: CellIndex }
   | { type: 'TURN_CHANGED'; turn: number; next: 'player' | 'enemy' }
@@ -623,15 +624,13 @@ export type GameEvent =
   | { type: 'ITEM_SOLD'; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; name: string; payout: number }
   | { type: 'BEACON_BROKEN'; lineId: LineId; defId: string; reason: string }
   | { type: 'BEACON_UPGRADED'; lineId: LineId; defId: string; level: number; progress: number; required: number }
-  | { type: 'FOCAL_TRIGGERED'; cell: CellIndex; category: FocalCategory; level: 1 | 2 | 3 }
   | { type: 'BOARD_REWIND'; source: string }
-  | { type: 'ENEMY_CHILLED'; stacks: number; source: string; cell?: CellIndex }
   | { type: 'ENEMY_PIECE_DESTROYED'; cell: CellIndex; pieceUid: string; source: string }
   | { type: 'ROUND_ENDED'; winner: 'player' | 'enemy'; reason: string }
 
 export type ScoreLogCategory =
   | 'session' | 'line' | 'group' | 'piece' | 'retrigger'
-  | 'tile' | 'copper_tile' | 'focal' | 'beacon_piece'
+  | 'tile' | 'copper_tile' | 'beacon_piece'
   | 'beacon_line' | 'charm' | 'boss' | 'fork'
 
 export interface ScoreLogNode {

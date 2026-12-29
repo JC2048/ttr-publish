@@ -6,7 +6,6 @@ import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
 import { formatBeaconCategory, type DetailIconKind } from '~/composables/useItemDisplay'
-import { resolveReferencedTooltips } from '~/composables/useTooltipKeywords'
 import { formatCharmCategory, type VisualToken } from '~/engine/types'
 
 export type TierCategoryId = 'pieces' | 'tiles' | 'beacons' | 'charms' | 'tricks'
@@ -35,25 +34,6 @@ export interface TierListItem {
   searchTags: string[]
 }
 
-const SEARCHABLE_KEYWORDS: readonly string[] = [
-  'piece', 'material', 'engraving', 'volatile', 'tile', 'beacon', 'charm', 'trick',
-  'common', 'uncommon', 'rare', 'mythic', 'cursed',
-  'radiant', 'vanguard', 'kinetic', 'fortune', 'typeless',
-  'line', 'fork', 'place', 'enhancement', 'currency', 'tempo', 'combat', 'passive',
-  'base', 'mult', 'retrigger', 'action', 'survival', 'utility',
-  'aegis', 'focal', 'wipe', 'fatigue', 'fragile', 'anchoring', 'everlasting', 'rental',
-  'guiding star', 'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
-]
-
-function extractDescKeywords(desc: string): string[] {
-  const lower = desc.toLowerCase()
-  const matched = new Set<string>(SEARCHABLE_KEYWORDS.filter(kw => lower.includes(kw)))
-  for (const card of resolveReferencedTooltips([desc])) {
-    matched.add(card.title.toLowerCase())
-  }
-  return Array.from(matched)
-}
-
 export function buildTierListCatalog(): TierListItem[] {
   const list: TierListItem[] = []
 
@@ -76,7 +56,7 @@ export function buildTierListCatalog(): TierListItem[] {
       description: m.description,
       visual: m.visual,
       iconKind: 'piece',
-      searchTags: ['piece', 'material', m.id.toLowerCase(), ...extractDescKeywords(m.description)]
+      searchTags: Array.from(new Set(['piece', 'material', m.id.toLowerCase(), ...(m.tags ?? [])]))
     })
   }
 
@@ -92,7 +72,7 @@ export function buildTierListCatalog(): TierListItem[] {
       description: e.description,
       visual: e.visual,
       iconKind: 'piece',
-      searchTags: ['piece', 'engraving', e.id.toLowerCase(), ...extractDescKeywords(e.description)]
+      searchTags: Array.from(new Set(['piece', 'engraving', e.id.toLowerCase(), ...(e.tags ?? [])]))
     })
   }
 
@@ -108,7 +88,7 @@ export function buildTierListCatalog(): TierListItem[] {
       description: v.description,
       visual: v.visual,
       iconKind: 'volatile',
-      searchTags: ['piece', 'volatile', v.id.toLowerCase(), ...extractDescKeywords(v.description)]
+      searchTags: Array.from(new Set(['piece', 'volatile', v.id.toLowerCase(), ...(v.tags ?? [])]))
     })
   }
 
@@ -124,7 +104,7 @@ export function buildTierListCatalog(): TierListItem[] {
       description: v.description,
       visual: v.visual,
       iconKind: 'volatile',
-      searchTags: ['piece', 'volatile', v.slot.toLowerCase(), v.id.toLowerCase(), ...extractDescKeywords(v.description)]
+      searchTags: Array.from(new Set(['piece', 'volatile', v.slot.toLowerCase(), v.id.toLowerCase(), ...(v.tags ?? [])]))
     })
   }
 
@@ -142,7 +122,7 @@ export function buildTierListCatalog(): TierListItem[] {
       visual: t.visual,
       iconKind: 'tile',
       price: t.cost,
-      searchTags: ['tile', t.category.toLowerCase(), t.id.toLowerCase(), ...extractDescKeywords(t.description)]
+      searchTags: Array.from(new Set(['tile', t.id.toLowerCase(), ...(t.tags ?? [])]))
     })
   }
 
@@ -161,14 +141,13 @@ export function buildTierListCatalog(): TierListItem[] {
       iconKind: 'beacon',
       rarity: b.rarity,
       price: b.cost,
-      searchTags: [
+      searchTags: Array.from(new Set([
         'beacon',
         b.rarity.toLowerCase(),
         b.beaconCategory.toLowerCase(),
-        categoryLabel.toLowerCase(),
         b.id.toLowerCase(),
-        ...extractDescKeywords(b.description)
-      ]
+        ...(b.tags ?? [])
+      ]))
     })
   }
 
@@ -187,15 +166,14 @@ export function buildTierListCatalog(): TierListItem[] {
       iconKind: 'charm',
       rarity: c.rarity,
       price: c.cost,
-      searchTags: [
+      searchTags: Array.from(new Set([
         'charm',
         c.rarity.toLowerCase(),
         c.trigger.toLowerCase(),
         c.effect.toLowerCase(),
-        categoryLabel.toLowerCase(),
         c.id.toLowerCase(),
-        ...extractDescKeywords(c.description)
-      ]
+        ...(c.tags ?? [])
+      ]))
     })
   }
 
@@ -213,14 +191,13 @@ export function buildTierListCatalog(): TierListItem[] {
       iconKind: 'trick',
       rarity: t.rarity,
       price: t.cost,
-      searchTags: [
+      searchTags: Array.from(new Set([
         'trick',
         t.rarity.toLowerCase(),
         t.trickGroup.toLowerCase(),
-        t.category.toLowerCase(),
         t.id.toLowerCase(),
-        ...extractDescKeywords(t.description)
-      ]
+        ...(t.tags ?? [])
+      ]))
     })
   }
 

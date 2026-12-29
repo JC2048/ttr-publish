@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { animateArriveFromTop, animateBagCountBump, animateLeaveUpFade } from '~/composables/useFlyAnimation'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { formatBeaconCategory, stripCharmPrefix } from '~/composables/useItemDisplay'
 import { tailwindColorToCss } from '~/composables/usePolygonShape'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
-import { getBeaconDef, getCharmDef, getTileDef, getTrickDef } from '~/engine/factories'
+import type { KeywordId } from '~/data/keywords'
+import { getBeaconDef, getCharmDef, getPieceUpgrade, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
-import { formatCharmCategory, type PackOption, type VisualToken } from '~/engine/types'
+import { formatCharmCategory, type PackOption, type PieceInstance, type VisualToken } from '~/engine/types'
 import { useRunStore } from '~/stores/useRunStore'
 
 const props = defineProps<{
@@ -19,7 +20,20 @@ const runStore = useRunStore()
 const hoverInspector = useHoverInspector()
 const openPack = computed(() => runStore.run?.shop?.openPack ?? null)
 const pendingTileDefId = computed(() => runStore.run?.shop?.pendingTileDefId ?? null)
+const isImbuePack = computed(() => {
+  const pk = openPack.value?.packKind
+  return pk === 'coating' || pk === 'mega_coating' || pk === 'chisel' || pk === 'mega_chisel'
+})
+const targetPieces = computed<PieceInstance[]>(() => openPack.value?.targetPieces ?? [])
 const isAnySectionFull = computed(() => Boolean(openPack.value?.options.some(o => isOptionSlotFull(o))))
+
+const selectedOptionUid = ref<string | null>(null)
+const selectedPieceUid = ref<string | null>(null)
+
+watch(() => openPack.value?.packUid, () => {
+  selectedOptionUid.value = null
+  selectedPieceUid.value = null
+})
 
 function isOptionSlotFull(opt: PackOption): boolean {
   const r = runStore.run
@@ -43,17 +57,31 @@ function optionMeta(opt: PackOption): {
   category: string
   rarity?: string
   description: string
+  keywords?: readonly KeywordId[]
   sections?: TooltipSection[]
   visual: VisualToken
   iconKind: 'piece' | 'volatile' | 'tile' | 'beacon' | 'charm' | 'trick'
   plainRect?: boolean
 } {
+  if (opt.kind === 'material_imbue' || opt.kind === 'engraving_imbue') {
+    const def = getPieceUpgrade(opt.defId)
+    return {
+      name: def?.name ?? opt.label,
+      category: opt.kind === 'material_imbue' ? 'Material Coating' : 'Engraving Chisel',
+      description: def?.description ?? '',
+      keywords: def?.keywords,
+      visual: def?.visual ?? fallbackVisual,
+      iconKind: 'piece',
+      plainRect: opt.kind === 'material_imbue'
+    }
+  }
   if (opt.kind === 'tile') {
     const def = getTileDef(opt.defId)
     return {
       name: def?.name ?? opt.label,
       category: def?.category ?? 'Tile',
       description: def?.description ?? '',
+      keywords: def?.keywords,
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'tile'
     }
@@ -65,6 +93,7 @@ function optionMeta(opt: PackOption): {
       category: def ? formatBeaconCategory(def) : 'Beacon',
       rarity: def?.rarity,
       description: def?.description ?? '',
+      keywords: def?.keywords,
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'beacon'
     }
@@ -76,6 +105,7 @@ function optionMeta(opt: PackOption): {
       category: def ? stripCharmPrefix(formatCharmCategory(def)) : 'Charm',
       rarity: def?.rarity,
       description: def?.description ?? '',
+      keywords: def?.keywords,
       visual: def?.visual ?? fallbackVisual,
       iconKind: 'charm'
     }
@@ -87,8 +117,7 @@ function optionMeta(opt: PackOption): {
       return {
         ...tip,
         rarity: def.rarity,
-        iconKind: 'trick',
-        plainRect: def.trickGroup === 'material_imbue'
+        iconKind: 'trick'
       }
     }
     return {
@@ -115,6 +144,10 @@ function optionMeta(opt: PackOption): {
   }
 }
 
+function pieceMeta(piece: PieceInstance) {
+  return buildPieceTooltip(piece, null, runStore.run, runStore.run?.combat ?? null)
+}
+
 function onOptionEnter(opt: PackOption) {
   if (opt.piece && !isOptionSlotFull(opt)) {
     hoverInspector.inspectPiece(opt.piece)
@@ -127,8 +160,9 @@ function onOptionEnter(opt: PackOption) {
   hoverInspector.inspectInfo(meta.name, desc, meta.category, {
     rarity: meta.rarity,
     sections: meta.sections,
+    keywords: meta.keywords,
     itemTag: opt.charmTag ?? opt.beaconTag,
-    cardKind: opt.kind,
+    cardKind: opt.kind === 'material_imbue' || opt.kind === 'engraving_imbue' ? 'piece' : opt.kind,
     accentBorderColor: opt.kind === 'tile'
       ? (tailwindColorToCss(meta.visual.iconColorClass, 'text', '') || undefined)
       : undefined
@@ -141,6 +175,10 @@ function onOptionLeave() {
 
 function onSelectOption(opt: PackOption, ev: MouseEvent) {
   if (isOptionSlotFull(opt)) return
+  if (isImbuePack.value) {
+    selectedOptionUid.value = selectedOptionUid.value === opt.uid ? null : opt.uid
+    return
+  }
   hoverInspector.clearInspected()
   const srcEl = (ev.currentTarget as HTMLElement | null) ?? null
 
@@ -163,24 +201,40 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
     animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null)
   })
 }
+
+function onSelectTargetPiece(piece: PieceInstance) {
+  selectedPieceUid.value = selectedPieceUid.value === piece.uid ? null : piece.uid
+}
+
+const canApplyImbue = computed(() =>
+  Boolean(isImbuePack.value && selectedOptionUid.value && selectedPieceUid.value)
+)
+
+function onApplyImbue() {
+  if (!selectedOptionUid.value || !selectedPieceUid.value) return
+  hoverInspector.clearInspected()
+  runStore.shopPickPackOption(selectedOptionUid.value, { pieceUid: selectedPieceUid.value })
+  selectedOptionUid.value = null
+  selectedPieceUid.value = null
+}
 </script>
 
 <template>
   <div
     v-if="openPack"
     :class="props.anchored
-      ? 'absolute inset-0 z-40 flex items-center justify-center rounded-xl border-2 border-sky-400/75 bg-slate-950/95 px-3 py-2 shadow-2xl backdrop-blur-md'
+      ? 'absolute inset-0 z-40 flex items-center justify-center rounded-xl border-2 border-sky-400/75 bg-slate-950/95 px-3 py-2.5 shadow-2xl backdrop-blur-md'
       : 'absolute inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm'"
   >
     <div
       :class="props.anchored
-        ? 'w-full h-full flex flex-col justify-between gap-1.5'
+        ? 'w-full h-full flex flex-col justify-between gap-2'
         : 'min-w-[560px] max-w-[820px] rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl flex flex-col gap-5'"
     >
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <div class="text-[10px] font-bold uppercase tracking-wider text-sky-400 capitalize truncate">
-            {{ openPack.packKind.replace(/_/g, ' ') }} Pack · Choose 1
+            {{ openPack.packKind.replace(/_/g, ' ') }} Pack · {{ isImbuePack ? 'Select 1 Upgrade + 1 Piece' : 'Choose 1' }}
           </div>
           <div v-if="isAnySectionFull" class="text-[10px] font-semibold text-rose-400">
             Section full — sell an item or Skip
@@ -189,13 +243,98 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
             Choose 1 Option
           </h2>
         </div>
-        <UButton size="xs" color="neutral" variant="soft" @click="hoverInspector.clearInspected(); runStore.shopSkipPack()">
-          Skip
-        </UButton>
+        <div class="flex items-center gap-2 shrink-0">
+          <UButton
+            v-if="isImbuePack"
+            size="xs"
+            color="primary"
+            variant="solid"
+            :disabled="!canApplyImbue"
+            @click="onApplyImbue"
+          >
+            Apply
+          </UButton>
+          <UButton size="xs" color="neutral" variant="soft" @click="hoverInspector.clearInspected(); runStore.shopSkipPack()">
+            Skip
+          </UButton>
+        </div>
       </div>
 
-      <!-- Option Selection -->
+      <!-- Coating / Chisel Pack: Upgrade Options + 5-Piece Bag Tray -->
+      <template v-if="isImbuePack">
+        <div class="flex-1 min-h-0 flex flex-col justify-center gap-3">
+          <div class="flex flex-col items-center gap-1.5">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+              1. Pick {{ openPack.packKind.includes('coating') ? 'Material' : 'Engraving' }}
+            </div>
+            <div class="flex justify-center flex-wrap items-center gap-3">
+              <div
+                v-for="opt in openPack.options"
+                :key="opt.uid"
+                :data-pack-opt-uid="opt.uid"
+                class="relative flex flex-col items-center gap-1 transition-all rounded-xl p-1.5 cursor-pointer border"
+                :class="selectedOptionUid === opt.uid
+                  ? 'border-sky-400 ring-2 ring-sky-400/70 bg-sky-500/15 scale-105'
+                  : 'border-transparent hover:border-slate-700 hover:bg-slate-900/60'"
+                @pointerenter="onOptionEnter(opt)"
+                @pointerleave="onOptionLeave"
+                @click="onSelectOption(opt, $event)"
+              >
+                <CommonAppIcon
+                  :kind="optionMeta(opt).iconKind"
+                  :visual="optionMeta(opt).visual"
+                  :name="optionMeta(opt).name"
+                  :category="optionMeta(opt).category"
+                  :description="optionMeta(opt).description"
+                  :keywords="optionMeta(opt).keywords"
+                  :plain-rect="optionMeta(opt).plainRect"
+                  :suppress-floating-tooltip="true"
+                  size="md"
+                />
+                <span class="font-bold text-slate-200 text-center truncate text-[10px] max-w-[78px]">{{ opt.label }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-800/80 pt-2.5 flex flex-col items-center gap-1.5">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+              2. Pick Target Bag Piece
+            </div>
+            <div class="flex justify-center flex-wrap items-center gap-3">
+              <div
+                v-for="piece in targetPieces"
+                :key="piece.uid"
+                :data-pack-target-uid="piece.uid"
+                class="relative flex flex-col items-center gap-1 transition-all rounded-xl p-1.5 cursor-pointer border"
+                :class="selectedPieceUid === piece.uid
+                  ? 'border-amber-400 ring-2 ring-amber-400/70 bg-amber-500/15 scale-105'
+                  : 'border-transparent hover:border-slate-700 hover:bg-slate-900/60'"
+                @pointerenter="hoverInspector.inspectPiece(piece)"
+                @pointerleave="onOptionLeave"
+                @click="onSelectTargetPiece(piece)"
+              >
+                <CommonAppIcon
+                  kind="piece"
+                  :visual="pieceMeta(piece).visual"
+                  :name="pieceMeta(piece).name"
+                  :category="pieceMeta(piece).category"
+                  :description="pieceMeta(piece).description"
+                  :keywords="pieceMeta(piece).keywords"
+                  :sections="pieceMeta(piece).sections"
+                  :growth-badges="getPieceGrowthBadges(piece, runStore.run, null)"
+                  :suppress-floating-tooltip="true"
+                  size="md"
+                />
+                <span class="font-semibold text-slate-300 text-center truncate text-[10px] max-w-[78px]">{{ pieceMeta(piece).name }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- Standard Pack Option Selection -->
       <div
+        v-else
         class="flex justify-center flex-wrap items-center"
         :class="props.anchored ? 'gap-3 py-0.5 flex-1 min-h-0' : 'gap-6 py-4'"
       >
@@ -220,6 +359,7 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
             :category="optionMeta(opt).category"
             :rarity="optionMeta(opt).rarity"
             :description="isOptionSlotFull(opt) ? `${optionMeta(opt).description} (Section full — sell an item or Skip)` : optionMeta(opt).description"
+            :keywords="optionMeta(opt).keywords"
             :sections="optionMeta(opt).sections"
             :growth-badges="opt.piece ? getPieceGrowthBadges(opt.piece, runStore.run, runStore.run?.combat ?? null) : undefined"
             :volatile="opt.kind === 'volatile_piece'"

@@ -51,7 +51,7 @@ function getCharmMeta(item: OwnedItemState) {
       ? item.runtime.targetLineId
       : runStore.run?.combat?.tridentCrestLineId
     if (lineId) {
-      baseDesc = baseDesc.replace('the target line', `line {count:${lineId}}`)
+      baseDesc = baseDesc.replace('target line', `line {count:${lineId}}`)
     }
   }
   const liveSuffix = getCharmDynamicValueSuffix(
@@ -65,9 +65,10 @@ function getCharmMeta(item: OwnedItemState) {
     category: def ? stripCharmPrefix(formatCharmCategory(def)) : 'Charm',
     rarity: def?.rarity,
     description: liveSuffix ? `${baseDesc}\n${liveSuffix}` : baseDesc,
+    keywords: def?.keywords,
     visual: def?.visual ?? fallbackVisual,
     liveValue: def?.getLiveBadge?.(item),
-    growthBadges: getItemGrowthBadges(item),
+    growthBadges: getItemGrowthBadges(item, runStore.run, runStore.run?.combat ?? null, runStore.effectiveConfig),
     sellValue: getSellValueForCharm(item, runStore.effectiveConfig)
   }
 }
@@ -315,6 +316,7 @@ function sellActiveCharm() {
                 :category="getCharmMeta(item).category"
                 :rarity="getCharmMeta(item).rarity"
                 :description="getCharmMeta(item).description"
+                :keywords="getCharmMeta(item).keywords"
                 :live-value="getCharmMeta(item).liveValue"
                 :growth-badges="getCharmMeta(item).growthBadges"
                 :active-glow="!isDraggingAny && charmIsGlowing(idx)"

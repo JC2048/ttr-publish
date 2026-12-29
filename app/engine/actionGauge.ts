@@ -18,11 +18,10 @@ export interface GaugeStepResult {
   filledEnemyGauge: number
   nextPlayerGauge: number
   nextEnemyGauge: number
-  nextPlayerSpeedSurgeRemaining: number
   nextEnemyStaggerRemaining: number
 }
 
-export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { playerSpeed: number; enemySpeed: number; enemySlowPct: number; brokenHourglassSpeedReduced: number } {
+export function getEffectiveSpeeds(state: CombatState): { playerSpeed: number; enemySpeed: number; brokenHourglassSpeedReduced: number } {
   let playerSpeed = state.playerBaseSpeed + (state.playerBonusSpeedThisRound ?? 0)
   let enemySpeed = state.enemyBaseSpeed
   const isJammer = getEffectiveBossRuleId(state) === 'jammer'
@@ -56,20 +55,7 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
   const effectiveBossId = getEffectiveBossRuleId(state)
   const bossDef = getBossRuleDef(effectiveBossId)
   const pacemakerBonus = bossDef?.enemySpeedPctBonus ?? 0
-  let enemySlowPct = 0
-  if (!isJammer) {
-    const baseEnemyBeforeSlow = Math.max(1, enemySpeed)
-    let flatPenaltyPct = 0
-    if (state.enemySpeedPenaltyTurns > 0) {
-      flatPenaltyPct = 10 / baseEnemyBeforeSlow
-    }
-    const slowMotionPct = state.enemySlowActionsRemaining > 0 ? 0.5 : 0
-    const chillPct = state.enemyChillStacks > 0 ? state.enemyChillStacks * 0.1 : 0
-    const pctSlow = state.enemySlowPctUntilNextMove ?? 0
-    const spikeSlowPct = state.spikeTileSlowActive ? 0.15 : 0
-    enemySlowPct = Math.min(globalSlowCap, flatPenaltyPct + slowMotionPct + chillPct + pctSlow + spikeSlowPct)
-    enemySpeed = Math.max(1, Math.round(baseEnemyBeforeSlow * Math.max(0.05, 1 + pacemakerBonus - enemySlowPct)))
-  } else if (pacemakerBonus > 0) {
+  if (pacemakerBonus > 0) {
     enemySpeed = Math.max(1, Math.round(Math.max(1, enemySpeed) * (1 + pacemakerBonus)))
   }
 
@@ -77,19 +63,17 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
     enemySpeed = Math.round(enemySpeed * (1 + 0.15 * state.chronophageStacks))
   }
 
-  // Sandglass Pendant: multiplicative 0.9x Enemy Speed per active copy (respects Jammer immunity).
-  if (!isJammer) {
-    let sandglassCount = 0
-    for (let i = 0; i < state.charms.length; i++) {
-      const charm = state.charms[i]!
-      if (!isCharmActive(state, charm.uid)) continue
-      if (charm.defId === 'sandglass_pendant') sandglassCount += 1
-      const copied = snapshots.charmCopies.get(i)
-      if (copied?.defId === 'sandglass_pendant') sandglassCount += 1
-    }
-    if (sandglassCount > 0) {
-      enemySpeed = Math.max(1, Math.round(enemySpeed * Math.pow(0.9, sandglassCount)))
-    }
+  // Sandglass Pendant: passive multiplicative 0.9x Enemy Speed per active copy (outside Jammer's scope).
+  let sandglassCount = 0
+  for (let i = 0; i < state.charms.length; i++) {
+    const charm = state.charms[i]!
+    if (!isCharmActive(state, charm.uid)) continue
+    if (charm.defId === 'sandglass_pendant') sandglassCount += 1
+    const copied = snapshots.charmCopies.get(i)
+    if (copied?.defId === 'sandglass_pendant') sandglassCount += 1
+  }
+  if (sandglassCount > 0) {
+    enemySpeed = Math.max(1, Math.round(enemySpeed * Math.pow(0.9, sandglassCount)))
   }
 
   // Broken Hourglass: subtract 10% of final Player Speed per active owned copy (Blueprint Prism does not double-penalize).
@@ -106,13 +90,12 @@ export function getEffectiveSpeeds(state: CombatState, globalSlowCap = 0.8): { p
   return {
     playerSpeed: Math.max(10, playerSpeed),
     enemySpeed: Math.max(1, enemySpeed),
-    enemySlowPct,
     brokenHourglassSpeedReduced
   }
 }
 
 /**
- * Pure ATB-style Action Gauge advancement with 2× Player Speed Surge overflow.
+ * Pure ATB-style Action Gauge advancement.
  * Tie-break: if both reach `goal` simultaneously, Player acts first.
  */
 export function advanceToNextActor(
@@ -121,36 +104,27 @@ export function advanceToNextActor(
   playerSpeed: number,
   enemySpeed: number,
   goal = 100,
-  playerSpeedSurgeRemaining = 0,
-  surgeMult = 2,
   enemyStaggerRemaining = 0
 ): GaugeStepResult {
   const safePSpeed = Math.max(1, playerSpeed)
   const safeESpeed = Math.max(1, enemySpeed)
   let pG = playerGauge
   let eG = enemyGauge
-  let surge = Math.max(0, playerSpeedSurgeRemaining)
   let stagger = Math.max(0, enemyStaggerRemaining)
   let totalDt = 0
 
   for (let i = 0; i < 16; i++) {
-    const pSpeed = surge > 1e-9 ? safePSpeed * surgeMult : safePSpeed
-    const dtP = Math.max(0, (goal - pG) / pSpeed)
+    const dtP = Math.max(0, (goal - pG) / safePSpeed)
     const dtE = stagger > 1e-9 ? Infinity : Math.max(0, (goal - eG) / safeESpeed)
-    const dtSurgeEnd = surge > 1e-9 ? surge / pSpeed : Infinity
     const dtStaggerEnd = stagger > 1e-9 ? stagger / safeESpeed : Infinity
-    const dtStep = Math.min(dtP, dtE, dtSurgeEnd, dtStaggerEnd)
+    const dtStep = Math.min(dtP, dtE, dtStaggerEnd)
 
-    pG = Math.min(goal, pG + pSpeed * dtStep)
+    pG = Math.min(goal, pG + safePSpeed * dtStep)
     if (stagger > 1e-9) {
       stagger = Math.max(0, stagger - safeESpeed * dtStep)
       if (stagger < 1e-9) stagger = 0
     } else {
       eG = Math.min(goal, eG + safeESpeed * dtStep)
-    }
-    if (surge > 1e-9) {
-      surge = Math.max(0, surge - pSpeed * dtStep)
-      if (surge < 1e-9) surge = 0
     }
     totalDt += dtStep
 
@@ -162,7 +136,6 @@ export function advanceToNextActor(
         filledEnemyGauge: eG,
         nextPlayerGauge: 0,
         nextEnemyGauge: Number(eG.toFixed(4)),
-        nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4)),
         nextEnemyStaggerRemaining: Number(stagger.toFixed(4))
       }
     }
@@ -174,7 +147,6 @@ export function advanceToNextActor(
         filledEnemyGauge: eG,
         nextPlayerGauge: Number(pG.toFixed(4)),
         nextEnemyGauge: 0,
-        nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4)),
         nextEnemyStaggerRemaining: 0
       }
     }
@@ -187,7 +159,6 @@ export function advanceToNextActor(
     filledEnemyGauge: eG,
     nextPlayerGauge: pG >= eG ? 0 : Number(pG.toFixed(4)),
     nextEnemyGauge: pG >= eG ? Number(eG.toFixed(4)) : 0,
-    nextPlayerSpeedSurgeRemaining: Number(surge.toFixed(4)),
     nextEnemyStaggerRemaining: Number(stagger.toFixed(4))
   }
 }
@@ -205,7 +176,6 @@ export function predictNextActors(
   const queue: ActionActor[] = []
   let pG = state.playerGauge
   let eG = state.enemyGauge
-  let surge = state.playerSpeedSurgeRemaining ?? 0
   let stagger = state.enemyStaggerRemaining ?? 0
 
   if (state.subPhase === 'PLAYER_INPUT') {
@@ -228,10 +198,9 @@ export function predictNextActors(
       queue.push('player')
       continue
     }
-    const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal, surge, 2, stagger)
+    const step = advanceToNextActor(pG, eG, playerSpeed, enemySpeed, goal, stagger)
     pG = step.nextPlayerGauge
     eG = step.nextEnemyGauge
-    surge = step.nextPlayerSpeedSurgeRemaining
     stagger = step.nextEnemyStaggerRemaining
     if (step.actor === 'enemy' && pendingSkips > 0) {
       pendingSkips -= 1
@@ -245,29 +214,23 @@ export function predictNextActors(
 
 export function advancePlayerGauge(
   state: CombatState,
-  amount: number,
+  rawAmount: number,
   config: GameConfig,
   events: GameEvent[],
   source: string,
   opts: { cell?: CellIndex; fromLineScore?: boolean; run?: RunState } = {}
 ): number {
   const hasTachyon = hasActiveCharm(state, 'tachyon')
-  let allowed = Math.max(0, amount)
+  let allowed = Math.max(0, rawAmount)
   if (getEffectiveBossRuleId(state) === 'jammer') {
     allowed *= 0.5
   }
   if (hasTachyon) {
     allowed *= 2
   }
-  if (opts.fromLineScore) {
-    const cap = hasTachyon ? config.maxGaugeAdvancePerScore * 2 : config.maxGaugeAdvancePerScore
-    const remaining = Math.max(0, cap - state.gaugeAdvanceUsedThisScore)
-    allowed = Math.min(allowed, remaining)
-    state.gaugeAdvanceUsedThisScore += allowed
-  }
   if (allowed <= 0) return 0
 
-  // Notify Jetstream Dial / advance listeners (each advance event counts as 1 trigger regardless of %).
+  // Notify advance listeners (each advance event counts as 1 trigger regardless of %).
   if (opts.run) {
     const hookCtx = { run: opts.run, state, config, rngState: opts.run.rngState, events }
     for (const charm of state.charms) {
@@ -276,19 +239,51 @@ export function advancePlayerGauge(
     }
   }
 
-  const bankCap = hasTachyon ? config.maxActionAdvanceBank * 2 : config.maxActionAdvanceBank
-  const surgeCap = hasTachyon ? config.maxActionAdvanceSurge * 2 : config.maxActionAdvanceSurge
-  const total = state.playerGauge + allowed
-  const nextGauge = Math.min(bankCap, total)
-  const overflow = Math.max(0, total - bankCap)
-  state.playerGauge = Number(nextGauge.toFixed(2))
-  if (overflow > 0) {
-    state.playerSpeedSurgeRemaining = Number(
-      Math.min(surgeCap, (state.playerSpeedSurgeRemaining ?? 0) + overflow).toFixed(2)
-    )
+  const beforeGauge = state.playerGauge
+  let remainingRaw = allowed
+
+  // Step A — Fill current turn (playerGauge < 100) at 100% efficiency
+  if (state.playerGauge < 100) {
+    const toFill = 100 - state.playerGauge
+    if (remainingRaw < toFill) {
+      state.playerGauge += remainingRaw
+      remainingRaw = 0
+    } else {
+      remainingRaw -= toFill
+      state.playerGauge = 100
+    }
   }
 
-  const applied = Number(allowed.toFixed(2))
+  // Step B — Diminishing banked AA (playerGauge >= 100)
+  if (remainingRaw > 1e-9) {
+    let banked = Math.max(0, state.playerGauge - 100)
+    const freeBank = hasTachyon ? 300 : 100
+    while (remainingRaw > 1e-9) {
+      let eff: number
+      let bandSpace: number
+      if (banked < freeBank) {
+        eff = 1.0
+        bandSpace = freeBank - banked
+      } else {
+        const tier = Math.floor((banked - freeBank) / 100) + 1
+        eff = Math.pow(0.5, tier)
+        bandSpace = 100 - ((banked - freeBank) % 100)
+      }
+      const rawNeededForBand = bandSpace / eff
+      if (remainingRaw >= rawNeededForBand) {
+        banked += bandSpace
+        remainingRaw -= rawNeededForBand
+      } else {
+        banked += remainingRaw * eff
+        remainingRaw = 0
+      }
+    }
+    state.playerGauge = Number((100 + banked).toFixed(2))
+  } else {
+    state.playerGauge = Number(state.playerGauge.toFixed(2))
+  }
+
+  const applied = Number((state.playerGauge - beforeGauge).toFixed(2))
   events.push({
     type: 'GAUGE_MODIFIED',
     target: 'player',
@@ -298,31 +293,6 @@ export function advancePlayerGauge(
     cell: opts.cell
   })
   return applied
-}
-
-export function addEnemySpeedSlowPct(
-  state: CombatState,
-  pct: number,
-  events: GameEvent[],
-  source: string,
-  cell?: CellIndex
-): number {
-  if (getEffectiveBossRuleId(state) === 'jammer') {
-    events.push({ type: 'BOSS_EVENT', bossRule: 'jammer', message: `${source} blocked (Immune to slow)`, cell })
-    return 0
-  }
-  const add = Math.max(0, pct)
-  if (add <= 0) return 0
-  state.enemySlowPctUntilNextMove = Number(Math.min(0.8, (state.enemySlowPctUntilNextMove ?? 0) + add).toFixed(4))
-  const totalPct = Math.round(state.enemySlowPctUntilNextMove * 100)
-  events.push({
-    type: 'TRIGGER_BADGE',
-    source,
-    label: `Slow -${totalPct}%`,
-    cell,
-    tone: 'dmg'
-  })
-  return add
 }
 
 export function staggerEnemyGauge(

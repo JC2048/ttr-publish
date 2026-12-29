@@ -500,7 +500,7 @@ function onClearAllTiles() {
           </div>
         </div>
 
-        <!-- Cap-Based Tiles: Mint, Aegis, Fabricator, Tempo -->
+        <!-- Cap-Based Tiles: Mint, Shield, Fabricator, Tempo -->
         <div v-else-if="CAP_BASED_TILES.has(selectedDefId)" class="flex items-center justify-between gap-2">
           <div>
             <div class="text-xs font-bold text-slate-200">

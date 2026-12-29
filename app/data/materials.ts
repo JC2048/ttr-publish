@@ -12,7 +12,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Steel",
     category: "Material · Additive",
-    description: "{base:+25 Base} when scored.",
+    description: "{base:+25 base}.",
+    keywords: ["material"],
+    tags: ["additive", "base", "material", "steel"],
     visual: {
       icon: "i-material-symbols-shield",
       bgClass: "bg-np-noshime",
@@ -28,7 +30,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Gold",
     category: "Material · Currency",
-    description: "{coins:+$2} when scored ({coins:+$1} if cleared by Wipe).",
+    description: "{coins:+$2} on score ({coins:+$1} on {wipe:wipe}).",
+    keywords: ["material", "wipe"],
+    tags: ["coins", "currency", "gold", "material", "wipe"],
     visual: {
       icon: "i-material-symbols-monetization-on",
       bgClass: "bg-np-kyara",
@@ -45,7 +49,9 @@ export const MATERIALS = [
     name: "Glass",
     category: "Material · Mult / Hazard",
     description:
-      "{mult:×2 Mult} on score. {chance:1 / 3} chance to shatter permanently after scoring.",
+      "{mult:×2 mult}. {chance:1/3} chance to {break:break} after scoring.",
+    keywords: ["material", "break"],
+    tags: ["break", "chance", "glass", "hazard", "material", "mult", "xmult"],
     visual: {
       icon: "i-material-symbols-diamond",
       bgClass: "bg-np-onando/45",
@@ -61,8 +67,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Jade",
     category: "Material · Growth",
-    description:
-      "Permanently gains {mult:+0.5 Mult} every time this piece scores.",
+    description: "{trigger:On score:} permanently {mult:+0.5 mult}.",
+    keywords: ["material"],
+    tags: ["growth", "jade", "material", "mult"],
     visual: {
       icon: "i-material-symbols-hexagon",
       bgClass: "bg-np-chitose",
@@ -70,26 +77,24 @@ export const MATERIALS = [
       iconColorClass: "text-np-byakuroku",
     },
     onScore(ctx) {
-      if (!ctx.state.fatigueActive) {
-        let growthMult = 1;
-        for (const c of ctx.state.charms) {
-          if (!isCharmActive(ctx.state, c.uid)) continue;
-          const gm = getCharmDef(c.defId)?.jadeGrowthMult;
-          if (gm && gm > growthMult) growthMult = gm;
-        }
-        const gain = Number((0.5 * growthMult).toFixed(2));
-        ctx.piece.jadeMult = Number(
-          ((ctx.piece.jadeMult ?? 0) + gain).toFixed(2),
-        );
-        ctx.events.push({
-          type: "TRIGGER_BADGE",
-          source: "Jade",
-          label: `Grew +${gain} Mult`,
-          cell: ctx.cell,
-          value: gain,
-          tone: "mult",
-        });
+      let growthMult = 1;
+      for (const c of ctx.state.charms) {
+        if (!isCharmActive(ctx.state, c.uid)) continue;
+        const gm = getCharmDef(c.defId)?.jadeGrowthMult;
+        if (gm && gm > growthMult) growthMult = gm;
       }
+      const gain = Number((0.5 * growthMult).toFixed(2));
+      ctx.piece.jadeMult = Number(
+        ((ctx.piece.jadeMult ?? 0) + gain).toFixed(2),
+      );
+      ctx.events.push({
+        type: "TRIGGER_BADGE",
+        source: "Jade",
+        label: `Grew +${gain} Mult`,
+        cell: ctx.cell,
+        value: gain,
+        tone: "mult",
+      });
     },
   }),
   definePieceUpgrade({
@@ -97,7 +102,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Obsidian",
     category: "Material · Survival",
-    description: "Survives {count:1} line clear or Board Wipe.",
+    description: "{protected:Protected} when placed on board.",
+    keywords: ["material", "protected"],
+    tags: ["material", "obsidian", "protected", "survival", "wipe"],
     survivesFirstClearOrWipe: true,
     visual: {
       icon: "i-material-symbols-security",
@@ -112,7 +119,9 @@ export const MATERIALS = [
     name: "Amber",
     category: "Material · Support",
     description:
-      "Cannot trigger a line score when placed. Retriggers its Engraving {count:1} extra time. Excluded from Volatiles.",
+      "{important:Cannot finish a line.} {retrigger:Retriggers} its engraving {count:+1} time.",
+    keywords: ["material", "retrigger"],
+    tags: ["amber", "engraving", "material", "retrigger", "support"],
     cannotCompleteLine: true,
     excludeFromVolatile: true,
     visual: {
@@ -128,7 +137,9 @@ export const MATERIALS = [
     name: "Copper",
     category: "Material · Spatial",
     description:
-      "When scored, triggers all the Tile beneath every connected Copper piece (cannot be retriggered).",
+      "{trigger:On score:} triggers tiles under all connected copper pieces.",
+    keywords: ["material"],
+    tags: ["copper", "material", "spatial", "tile"],
     triggersConnectedCopperTiles: true,
     visual: {
       icon: "i-material-symbols-cable",
@@ -142,8 +153,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Neon",
     category: "Material · Wild",
-    description:
-      "Counts as any Material for Beacon, Charm and Tile conditions.",
+    description: "Counts as any {material:material}.",
+    keywords: ["material"],
+    tags: ["material", "neon", "wild"],
     isWildMaterial: true,
     visual: {
       icon: "i-material-symbols-bolt",
@@ -157,8 +169,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Clear Jade",
     category: "Volatile Material",
-    description:
-      "{mult:+5 Mult} plus {mult:+0.5 Mult} per round, or equal to the highest-valued Jade in your Bag (whichever is higher).",
+    description: "{mult:+5 mult} ({mult:+0.5} per round).",
+    keywords: ["material", "volatile"],
+    tags: ["growth", "jade", "material", "mult", "volatile"],
     volatileOnly: true,
     visual: {
       icon: "i-material-symbols-hexagon",
@@ -175,7 +188,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Fiberglass",
     category: "Volatile Material",
-    description: "Fixed {mult:×2 Mult} on score (cannot shatter).",
+    description: "{mult:×2 mult}. Cannot break.",
+    keywords: ["material", "volatile"],
+    tags: ["glass", "material", "mult", "volatile", "xmult"],
     volatileOnly: true,
     cannotShatter: true,
     visual: {

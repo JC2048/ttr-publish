@@ -20,7 +20,7 @@ const combat = computed(() => runStore.run?.combat ?? null)
 
 const effectiveSpeeds = computed(() => {
   if (!combat.value) return null
-  return getEffectiveSpeeds(combat.value, runStore.effectiveConfig.globalEnemySlowCap)
+  return getEffectiveSpeeds(combat.value)
 })
 
 const minorBossRules = computed(() => BOSS_RULES.filter(b => b.bossClass === 'minor'))
@@ -373,9 +373,7 @@ async function onTriggerWipe() {
           <div class="flex items-center gap-1 min-w-0">
             <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Advance</span>
             <span class="text-[10px] font-bold tabular-nums text-sky-300 truncate">
-              ({{ Math.round(combat?.playerGauge ?? 0) }}%<template v-if="(combat?.playerSpeedSurgeRemaining ?? 0) > 0">
-                <span class="text-purple-300"> +{{ Math.round(combat!.playerSpeedSurgeRemaining) }}%</span>
-              </template>)
+              ({{ Math.round(combat?.playerGauge ?? 0) }}%)
             </span>
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -482,10 +480,10 @@ async function onTriggerWipe() {
         </div>
       </div>
 
-      <!-- Aegis -->
+      <!-- Shield -->
       <div class="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1 flex items-center justify-between gap-1.5">
         <div class="flex items-center gap-1 min-w-0">
-          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Aegis</span>
+          <span class="text-[11px] font-bold text-slate-200 whitespace-nowrap">Shield</span>
           <span class="text-[10px] text-cyan-300 font-bold tabular-nums">
             ({{ combat?.aegisStacks ?? 0 }})
           </span>
@@ -527,45 +525,6 @@ async function onTriggerWipe() {
             @click="notify(runStore.devSetPlayerStatus('smoke', !combat?.smokeActive))"
           >
             {{ combat?.smokeActive ? 'ON' : 'OFF' }}
-          </UButton>
-        </div>
-        <div class="flex items-center justify-between gap-1 text-[10px]">
-          <span class="text-purple-300 font-semibold tabular-nums">
-            2× Surge ({{ Math.round(combat?.playerSpeedSurgeRemaining ?? 0) }}%)
-          </span>
-          <div class="flex items-center gap-1">
-            <UButton
-              size="xs"
-              color="error"
-              variant="soft"
-              class="w-11 justify-center px-1 font-bold"
-              :disabled="!inCombat || (combat?.playerSpeedSurgeRemaining ?? 0) <= 0"
-              @click="notify(runStore.devSetPlayerStatus('surge', Math.max(0, (combat?.playerSpeedSurgeRemaining ?? 0) - 50)))"
-            >
-              -
-            </UButton>
-            <UButton
-              size="xs"
-              color="success"
-              variant="soft"
-              class="w-11 justify-center px-1 font-bold"
-              :disabled="!inCombat"
-              @click="notify(runStore.devSetPlayerStatus('surge', (combat?.playerSpeedSurgeRemaining ?? 0) + 50))"
-            >
-              +50
-            </UButton>
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-1 text-[10px]">
-          <span class="text-amber-300 font-semibold">Fatigue</span>
-          <UButton
-            size="xs"
-            :color="combat?.fatigueActive ? 'warning' : 'neutral'"
-            variant="soft"
-            :disabled="!inCombat"
-            @click="notify(runStore.devSetPlayerStatus('fatigue', !combat?.fatigueActive))"
-          >
-            {{ combat?.fatigueActive ? 'ON' : 'OFF' }}
           </UButton>
         </div>
       </div>
@@ -759,8 +718,8 @@ async function onTriggerWipe() {
           </div>
         </div>
         <div class="flex items-center justify-between gap-1 text-[10px]">
-          <span class="text-cyan-300 font-semibold tabular-nums">
-            Chill ({{ combat?.enemyChillStacks ?? 0 }})
+          <span class="text-slate-200 font-semibold tabular-nums">
+            Stagger ({{ Math.round(combat?.enemyStaggerRemaining ?? 0) }}%)
           </span>
           <div class="flex items-center gap-1">
             <UButton
@@ -768,10 +727,10 @@ async function onTriggerWipe() {
               color="error"
               variant="soft"
               class="w-11 justify-center px-1 font-bold"
-              :disabled="!inCombat || (combat?.enemyChillStacks ?? 0) <= 0"
-              @click="notify(runStore.devSetEnemyDebuff('chill', (combat?.enemyChillStacks ?? 0) - 1))"
+              :disabled="!inCombat || (combat?.enemyStaggerRemaining ?? 0) <= 0"
+              @click="notify(runStore.devSetEnemyDebuff('stagger', (combat?.enemyStaggerRemaining ?? 0) - 25))"
             >
-              -
+              -25%
             </UButton>
             <UButton
               size="xs"
@@ -779,63 +738,9 @@ async function onTriggerWipe() {
               variant="soft"
               class="w-11 justify-center px-1 font-bold"
               :disabled="!inCombat"
-              @click="notify(runStore.devSetEnemyDebuff('chill', (combat?.enemyChillStacks ?? 0) + 1))"
+              @click="notify(runStore.devSetEnemyDebuff('stagger', (combat?.enemyStaggerRemaining ?? 0) + 25))"
             >
-              +
-            </UButton>
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-1 text-[10px]">
-          <span class="text-emerald-300 font-semibold tabular-nums">
-            Slow ({{ Math.round((combat?.enemySlowPctUntilNextMove ?? 0) * 100) }}%)
-          </span>
-          <div class="flex items-center gap-1">
-            <UButton
-              size="xs"
-              color="error"
-              variant="soft"
-              class="w-11 justify-center px-1 font-bold"
-              :disabled="!inCombat || (combat?.enemySlowPctUntilNextMove ?? 0) <= 0"
-              @click="notify(runStore.devSetEnemyDebuff('slowPct', (combat?.enemySlowPctUntilNextMove ?? 0) - 0.1))"
-            >
-              -10%
-            </UButton>
-            <UButton
-              size="xs"
-              color="success"
-              variant="soft"
-              class="w-11 justify-center px-1 font-bold"
-              :disabled="!inCombat || (combat?.enemySlowPctUntilNextMove ?? 0) >= 0.8"
-              @click="notify(runStore.devSetEnemyDebuff('slowPct', (combat?.enemySlowPctUntilNextMove ?? 0) + 0.1))"
-            >
-              +10%
-            </UButton>
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-1 text-[10px]">
-          <span class="text-cyan-200 font-semibold tabular-nums">
-            Slow Motion ({{ combat?.enemySlowActionsRemaining ?? 0 }})
-          </span>
-          <div class="flex items-center gap-1">
-            <UButton
-              size="xs"
-              color="error"
-              variant="soft"
-              class="w-11 justify-center px-1 font-bold"
-              :disabled="!inCombat || (combat?.enemySlowActionsRemaining ?? 0) <= 0"
-              @click="notify(runStore.devSetEnemyDebuff('slowActions', (combat?.enemySlowActionsRemaining ?? 0) - 1))"
-            >
-              -
-            </UButton>
-            <UButton
-              size="xs"
-              color="success"
-              variant="soft"
-              class="w-11 justify-center px-1 font-bold"
-              :disabled="!inCombat"
-              @click="notify(runStore.devSetEnemyDebuff('slowActions', (combat?.enemySlowActionsRemaining ?? 0) + 1))"
-            >
-              +
+              +25%
             </UButton>
           </div>
         </div>

@@ -34,7 +34,10 @@ export interface ShopTuningConfig {
     rare_charm: number;
     general_tricks: number;
     big_tricks: number;
-    upgrade_tricks: number;
+    coating: number;
+    mega_coating: number;
+    chisel: number;
+    mega_chisel: number;
   };
   itemRarityWeights: {
     common: number;
@@ -74,8 +77,6 @@ export interface GameConfig {
   bossCadence: number;
   bossClearHeal: number;
   hpCurveTier: HpCurveTier;
-  aegisAbsorb: number;
-  aegisCap: number;
   aegisMaxStacks: number;
   everlastingEnabled: boolean;
   anchoringEnabled: boolean;
@@ -85,8 +86,6 @@ export interface GameConfig {
   baseLineMult: number;
   forkBonusStep: number;
   retriggerHardCap: number;
-  fatigueWipeThreshold: number;
-  fatigueTurnThreshold: number;
   defaultBossWipePct: number;
   defaultWipeBasePlayerDmg: number;
   debtLimit: number;
@@ -94,16 +93,10 @@ export interface GameConfig {
   playerBaseSpeed: number;
   enemyBaseSpeed: number;
   actionGaugeGoal: number;
-  maxGaugeAdvancePerScore: number;
-  globalEnemySlowCap: number;
-  actionAdvanceSurgeMult: number;
-  maxActionAdvanceBank: number;
-  maxActionAdvanceSurge: number;
   enemySpeedRoundScalingEnabled: boolean;
   enemySpeedRoundStepInterval: number;
   enemySpeedRoundStepBase: number;
   enemySpeedRoundStepEndless: number;
-  maxExtraTurnsPerAdvance: number;
   maxEnemyPiecesOnBoard: number | null;
   minimaxFlags: MinimaxBehaviorFlags;
   economy: EconomyConfig;
@@ -206,9 +199,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   bossCadence: 4,
   bossClearHeal: 3,
   hpCurveTier: 1,
-  aegisAbsorb: Infinity,
-  aegisCap: 0,
-  aegisMaxStacks: 2,
+  aegisMaxStacks: 3,
   everlastingEnabled: false,
   anchoringEnabled: false,
   rentalEnabled: false,
@@ -217,8 +208,6 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   baseLineMult: 6,
   forkBonusStep: 0.25,
   retriggerHardCap: 12,
-  fatigueWipeThreshold: 4,
-  fatigueTurnThreshold: 20,
   defaultBossWipePct: 0.1,
   defaultWipeBasePlayerDmg: 1,
   debtLimit: -15,
@@ -226,16 +215,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   playerBaseSpeed: 100,
   enemyBaseSpeed: 50,
   actionGaugeGoal: 100,
-  maxGaugeAdvancePerScore: 300,
-  globalEnemySlowCap: 0.8,
-  actionAdvanceSurgeMult: 2,
-  maxActionAdvanceBank: 100,
-  maxActionAdvanceSurge: 300,
   enemySpeedRoundScalingEnabled: false,
   enemySpeedRoundStepInterval: 6,
   enemySpeedRoundStepBase: 5,
   enemySpeedRoundStepEndless: 10,
-  maxExtraTurnsPerAdvance: 2,
   maxEnemyPiecesOnBoard: null,
   minimaxFlags: {
     avoidDestroy: false,
@@ -260,9 +243,9 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   },
   // TODO: Provisional shop slot counts, pack prices, and rarity weights pending final balance pass.
   shop: {
-    charmBeaconSlots: 3,
+    charmBeaconSlots: 4,
     beaconOfferChance: 0.6,
-    trickSlots: 2,
+    trickSlots: 0,
     packSlotCount: 3,
     packOfferCount: 3,
     packPrices: {
@@ -277,7 +260,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
       rare_charm: 8,
       general_tricks: 3,
       big_tricks: 5,
-      upgrade_tricks: 4,
+      coating: 4,
+      mega_coating: 6,
+      chisel: 4,
+      mega_chisel: 6,
     },
     itemRarityWeights: {
       common: 4,
@@ -378,8 +364,7 @@ export function getEffectiveConfig(
   const everlastingEnabled = tier >= 4;
   const enemySpeedRoundScalingEnabled = tier >= 4;
   const anchoringEnabled = tier >= 6;
-  const aegisAbsorb = tier >= 6 ? 1 : Infinity;
-  const aegisCap = tier >= 6 ? 1 : 0;
+  const aegisMaxStacks = tier >= 6 ? 2 : base.aegisMaxStacks;
   const bossClearHeal = tier >= 10 ? 2 : base.bossClearHeal;
   const volatileTrayCap =
     tier >= 7 ? Math.max(1, base.volatileTrayCap - 1) : base.volatileTrayCap;
@@ -402,9 +387,7 @@ export function getEffectiveConfig(
     enemyLineDamage,
     bossLineDamage,
     hpCurveTier,
-    aegisAbsorb,
-    aegisCap,
-    aegisMaxStacks: base.aegisMaxStacks,
+    aegisMaxStacks,
     everlastingEnabled,
     enemySpeedRoundScalingEnabled,
     anchoringEnabled,

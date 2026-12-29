@@ -16,7 +16,8 @@ import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { getSetDef } from '~/data/sets'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
-import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import { resolveKeywordTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import type { KeywordId } from '~/data/keywords'
 import type { SetPieceShape, VisualToken } from '~/engine/types'
 
 export type AppIconKind = DetailIconKind
@@ -27,6 +28,7 @@ const props = withDefaults(defineProps<{
   name: string
   category?: string
   description: string
+  keywords?: readonly KeywordId[]
   sections?: TooltipSection[]
   liveValue?: string
   growthBadges?: GrowthBadgeSegment[]
@@ -73,20 +75,10 @@ const props = withDefaults(defineProps<{
 
 const tagInfo = computed(() => (props.itemTag ? ITEM_TAG_META[props.itemTag] : null))
 
-// Depth-1 referenced keyword/upgrade cards rendered as separate boxes
-const extraCards = computed<KeywordTooltipCard[]>(() => {
-  const texts = props.sections && props.sections.length > 0
-    ? props.sections.map(s => s.description)
-    : [props.description]
-  if (tagInfo.value) {
-    texts.push(tagInfo.value.label)
-  }
-  const excludeTitles = [
-    props.name,
-    ...(props.sections?.map(s => s.title) ?? [])
-  ]
-  return resolveReferencedTooltips(texts, excludeTitles)
-})
+// Explicit keyword sub-cards (O(1) lookup, zero regex)
+const extraCards = computed<KeywordTooltipCard[]>(() =>
+  resolveKeywordTooltips(props.keywords, props.itemTag)
+)
 
 const effectiveKind = computed<AppIconKind>(() => {
   if (props.kind) return props.kind

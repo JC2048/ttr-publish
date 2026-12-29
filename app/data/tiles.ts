@@ -1,4 +1,4 @@
-import { advancePlayerGauge } from "../engine/actionGauge";
+import { advancePlayerGauge, staggerEnemyGauge } from "../engine/actionGauge";
 import {
   addCoins,
   addVolatileToTray,
@@ -20,8 +20,9 @@ export const TILES = [
     id: "forge_tile",
     name: "Forge-Tile",
     category: "Tile · Additive",
-    description:
-      "On piece scored here: If piece has a Material, {mult:+2 Mult}.",
+    description: "{trigger:Scored piece with material:} {mult:+2 mult}.",
+    keywords: [],
+    tags: ["additive", "material", "mult", "tile"],
     cost: 4,
     visual: {
       icon: "i-material-symbols-local-fire-department",
@@ -40,7 +41,9 @@ export const TILES = [
     name: "Alloy Tile",
     category: "Tile · Mult",
     description:
-      "On piece scored here: If piece has a Material, {mult:×1.25 Mult}.",
+      "{trigger:Scored piece with} {material:material}{trigger::} {mult:×1.25 mult}.",
+    keywords: ["material"],
+    tags: ["material", "mult", "tile", "xmult"],
     cost: 5,
     visual: {
       icon: "i-material-symbols-layers",
@@ -58,7 +61,9 @@ export const TILES = [
     id: "mint_tile",
     name: "Mint Tile",
     category: "Tile · Currency",
-    description: "Once: On piece played here: Gain {coins:+$2}. (Reset: Round)",
+    description: "{trigger:First piece played here each round:} {coins:+$2}.",
+    keywords: [],
+    tags: ["coins", "currency", "tile"],
     cost: 4,
     visual: {
       icon: "i-material-symbols-savings",
@@ -67,21 +72,14 @@ export const TILES = [
       iconColorClass: "text-np-yamabuki",
     },
     onPiecePlaced(ctx, item) {
-      withPerRoundCap(
-        ctx.state,
-        `mint_${item.uid}`,
-        1,
-        () => {
-          addCoins(ctx.state, 2, ctx.events, "Mint Tile");
-        },
-        { respectFatigue: true },
-      );
+      withPerRoundCap(ctx.state, `mint_${item.uid}`, 1, () => {
+        addCoins(ctx.state, 2, ctx.events, "Mint Tile");
+      });
     },
     isDormant(item, state) {
       return (
         (state.capUsage[`mint_${item.uid}`] ?? 0) >= 1 ||
-        Boolean(item.runtime.usedThisRound) ||
-        state.fatigueActive
+        Boolean(item.runtime.usedThisRound)
       );
     },
   }),
@@ -90,7 +88,9 @@ export const TILES = [
     name: "Spike Tile",
     category: "Tile · Counterplay",
     description:
-      "On Enemy piece played here: Gain {coins:+$1} and reduce Enemy speed by {dmg:15%} until next Enemy action (cannot stack).",
+      "{trigger:Enemy piece placed here:} {coins:+$1} and {stagger:stagger} enemy {count:25%}.",
+    keywords: ["stagger"],
+    tags: ["coins", "counterplay", "stagger", "tile"],
     cost: 4,
     visual: {
       icon: "i-material-symbols-crisis-alert",
@@ -100,22 +100,17 @@ export const TILES = [
     },
     onEnemyPlaced(ctx) {
       addCoins(ctx.state, 1, ctx.events, "Spike Tile");
-      ctx.state.spikeTileSlowActive = true;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Spike Tile",
-        label: "Slow -15%",
-        cell: ctx.cell,
-        tone: "dmg",
-      });
+      staggerEnemyGauge(ctx.state, 25, ctx.events, "Spike Tile", ctx.cell);
     },
   }),
   defineTile({
     id: "aegis_tile",
-    name: "Aegis Tile",
+    name: "Shield Tile",
     category: "Tile · Survival",
     description:
-      "Once: On piece scored here: Gain {count:1} Aegis. (Reset: Round)",
+      "{trigger:First piece scored here each round:} {shield:+1 shield}.",
+    keywords: ["shield"],
+    tags: ["shield", "survival", "tile"],
     cost: 5,
     visual: {
       icon: "i-material-symbols-shield",
@@ -125,7 +120,7 @@ export const TILES = [
     },
     onScorePiece(ctx, item) {
       withPerRoundCap(ctx.state, `aegis_${item.uid}`, 1, () => {
-        ctx.gainAegis(1, "Aegis Tile");
+        ctx.gainAegis(1, "Shield Tile");
       });
     },
     isDormant(item, state) {
@@ -137,7 +132,9 @@ export const TILES = [
     name: "Conveyor Tile",
     category: "Tile · Spatial",
     description:
-      "Once: On piece played here: Push piece in the arrow direction (destroys Enemy pieces; enters locked cells). Direction randomizes each round. (Reset: Turn)",
+      "{trigger:On place:} slide piece {count:1} cell along arrow (can {remove:remove} enemy piece). Rotates each round.",
+    keywords: [],
+    tags: ["remove", "spatial", "tile"],
     cost: 4,
     initRuntime: () => ({ direction: "right" }),
     visual: {
@@ -199,7 +196,9 @@ export const TILES = [
     name: "Fabricator Tile",
     category: "Tile · Bag/Gen",
     description:
-      "Once: On line cleared through here: Generate {count:1} random Volatile piece in Tray. (Reset: Round)",
+      "{trigger:First line scored here each round:} {count:+1} random {volatile:volatile}.",
+    keywords: ["volatile"],
+    tags: ["bag", "tile", "tray", "volatile"],
     cost: 5,
     visual: {
       icon: "i-material-symbols-precision-manufacturing",
@@ -209,8 +208,7 @@ export const TILES = [
     },
     onLineCleared(ctx, item) {
       withPerRoundCap(ctx.state, `fab_${item.uid}`, 1, () => {
-        const trait =
-          pickRandom(VOLATILE_IDS, ctx.rngState) ?? "smoldering";
+        const trait = pickRandom(VOLATILE_IDS, ctx.rngState) ?? "smoldering";
         const piece = createVolatilePiece(ctx.run, ctx.config, {
           volatileTrait: trait,
           rngState: ctx.rngState,
@@ -233,7 +231,9 @@ export const TILES = [
     name: "Roulette Tile",
     category: "Tile · Probability",
     description:
-      "On piece scored here: {chance:1 / 5} chance for {mult:×2 Mult}, {chance:1 / 5} chance to lose {coins:$2}.",
+      "{trigger:On score:} {chance:1/5} chance for {mult:×2 mult}; {chance:1/5} chance to lose {coins:$2}.",
+    keywords: [],
+    tags: ["chance", "coins", "mult", "probability", "tile", "xmult"],
     cost: 5,
     visual: {
       icon: "i-material-symbols-casino",
@@ -283,7 +283,9 @@ export const TILES = [
     name: "Tempo Tile",
     category: "Tile · Tempo",
     description:
-      "Once: On piece played here: Advance action {count:15%}. (Reset: Turn)",
+      "{trigger:Piece played here:} {advance:advance} {count:15%} (1/turn).",
+    keywords: ["advance"],
+    tags: ["advance", "tempo", "tile"],
     cost: 5,
     visual: {
       icon: "i-material-symbols-speed",
@@ -317,7 +319,9 @@ export const TILES = [
     name: "Foundry Tile",
     category: "Tile · Growth",
     description:
-      "On Steel or Copper piece scored here: Permanently gain {base:+5 Base} on this Tile.",
+      "{steel:Steel} {trigger:or} {copper:copper} {trigger:scored here:} tile permanently gains {base:+5 base}.",
+    keywords: ["steel", "copper"],
+    tags: ["base", "copper", "growth", "steel", "tile"],
     cost: 5,
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
@@ -334,8 +338,7 @@ export const TILES = [
         getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, [
           "steel",
           "copper",
-        ]) &&
-        !ctx.state.fatigueActive
+        ])
       ) {
         const next = cur + 5;
         item.runtime.bonusBase = next;
@@ -349,10 +352,8 @@ export const TILES = [
         });
       }
     },
-    isDormant(item, state) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      return b <= 0 && state.fatigueActive;
+    isDormant() {
+      return false;
     },
   }),
   defineTile({
@@ -360,7 +361,9 @@ export const TILES = [
     name: "Quarry Tile",
     category: "Tile · Conditional",
     description:
-      "On piece scored here: If piece has no Engraving, {base:+30 Base}.",
+      "{trigger:Scored piece without} {engraving:engraving}{trigger::} {base:+30 base}.",
+    keywords: ["engraving"],
+    tags: ["base", "conditional", "engraving", "tile"],
     cost: 4,
     visual: {
       icon: "i-material-symbols-terrain",
@@ -379,7 +382,9 @@ export const TILES = [
     name: "Kiln Tile",
     category: "Tile · Conditional",
     description:
-      "Limit: {count:2}: On Obsidian or Volatile placed here: Permanently gain {mult:+0.5 Mult} on this Tile. (Reset: Score)",
+      "{obsidian:Obsidian} {trigger:or} {volatile:volatile} {trigger:played here:} tile permanently gains {mult:+0.5 mult} (max {count:2}/score).",
+    keywords: ["obsidian", "volatile"],
+    tags: ["conditional", "growth", "mult", "obsidian", "tile", "volatile"],
     cost: 5,
     initRuntime: () => ({ bonusMult: 0, placeGrows: 0 }),
     visual: {
@@ -393,7 +398,6 @@ export const TILES = [
         Boolean(ctx.piece.isVolatile) ||
         getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["obsidian"]);
       if (!qualifies) return;
-      if (ctx.state.fatigueActive) return;
       const grows =
         typeof item.runtime.placeGrows === "number"
           ? item.runtime.placeGrows
@@ -417,7 +421,7 @@ export const TILES = [
       if (bonusMult > 0) ctx.addMult(bonusMult, "Kiln Tile");
       item.runtime.placeGrows = 0;
     },
-    isDormant(item, state) {
+    isDormant(item) {
       const b =
         typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
       if (b > 0) return false;
@@ -425,7 +429,7 @@ export const TILES = [
         typeof item.runtime.placeGrows === "number"
           ? item.runtime.placeGrows
           : 0;
-      return g >= 2 || state.fatigueActive;
+      return g >= 2;
     },
   }),
   defineTile({
@@ -433,7 +437,9 @@ export const TILES = [
     name: "Annealing Tile",
     category: "Tile · Protection",
     description:
-      "Passive: On Glass break here, prevent breaking and disable the piece for the rest of the round. Vanishing pieces have a fixed {chance:1 / 2} chance to lose Vanishing when leaving the board.",
+      "{glass:Glass} scored here cannot break; instead {disabled:disable} it this round. {vanishing:Vanishing} pieces have a fixed {chance:1/2} chance to not vanish.",
+    keywords: ["glass", "disabled", "vanishing"],
+    tags: ["disabled", "glass", "protection", "tile", "vanishing"],
     cost: 5,
     preventsGlassShatter: true,
     visual: {
@@ -447,8 +453,9 @@ export const TILES = [
     id: "mirror_tile",
     name: "Mirror Tile",
     category: "Tile · Spatial",
-    description:
-      "Player piece here dynamically mimics the Material behavior of the player piece in Center without modifying the piece. Growth is disabled",
+    description: "Piece here copies center piece's {material:material trait}.",
+    keywords: ["material"],
+    tags: ["center", "material", "spatial", "tile"],
     cost: 5,
     visual: {
       icon: "i-material-symbols-flip",

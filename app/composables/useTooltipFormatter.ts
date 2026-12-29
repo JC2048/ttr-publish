@@ -1,8 +1,59 @@
 import { isCharmActive } from '~/engine/effects'
 import { useRunStore } from '~/stores/useRunStore'
-import { getCombinedKeywordRegex, getKeywordColorClass } from './useTooltipKeywords'
 
-export type SemanticTone = 'plain' | 'base' | 'mult' | 'coins' | 'hp' | 'dmg' | 'chance' | 'count'
+export type SemanticTone =
+  | 'plain'
+  | 'trigger'
+  | 'important'
+  | 'base'
+  | 'mult'
+  | 'coins'
+  | 'hp'
+  | 'dmg'
+  | 'chance'
+  | 'count'
+  | 'shield'
+  | 'advance'
+  | 'stagger'
+  | 'break'
+  | 'remove'
+  | 'discard'
+  | 'fork'
+  | 'wipe'
+  | 'vanishing'
+  | 'protected'
+  | 'disabled'
+  | 'volatile'
+  | 'trick'
+  | 'plain_piece'
+  | 'material'
+  | 'engraving'
+  | 'retrigger'
+  | 'radiant'
+  | 'vanguard'
+  | 'kinetic'
+  | 'fortune'
+  | 'steel'
+  | 'gold'
+  | 'glass'
+  | 'jade'
+  | 'obsidian'
+  | 'amber'
+  | 'copper'
+  | 'neon'
+  | 'clear_jade'
+  | 'fiberglass'
+  | 'blazing'
+  | 'wandering'
+  | 'vampiric'
+  | 'resonant'
+  | 'fated'
+  | 'swift'
+  | 'chilling'
+  | 'destined'
+  | 'seasoned'
+  | 'crowning'
+  | 'warding'
 
 export interface TooltipSegment {
   text: string
@@ -20,16 +71,63 @@ export interface ChanceModifierContext {
 
 const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   plain: 'text-slate-300',
+  trigger: 'text-slate-200 font-semibold',
+  important: 'text-yellow-200 font-semibold underline underline-offset-2',
   base: 'text-sky-400 font-semibold',
   mult: 'text-rose-500 font-semibold',
   coins: 'text-amber-400 font-semibold',
   hp: 'text-emerald-400 font-semibold',
   dmg: 'text-orange-400 font-semibold',
   chance: 'text-purple-400 font-semibold',
-  count: 'text-slate-50 font-semibold'
+  count: 'text-slate-50 font-semibold',
+  shield: 'text-cyan-300 font-semibold',
+  advance: 'text-np-sora font-semibold',
+  stagger: 'text-blue-300 font-semibold',
+  break: 'text-orange-400 font-semibold',
+  remove: 'text-rose-400 font-semibold',
+  discard: 'text-sky-300 font-semibold',
+  fork: 'text-indigo-300 font-semibold',
+  wipe: 'text-orange-400 font-semibold',
+  vanishing: 'text-np-usugaki font-semibold',
+  protected: 'text-np-fuji font-semibold',
+  disabled: 'text-rose-400 font-semibold',
+  volatile: 'text-orange-400 font-semibold',
+  trick: 'text-np-fuji font-semibold',
+  plain_piece: 'text-slate-100 font-semibold',
+  material: 'text-amber-300 font-semibold',
+  engraving: 'text-sky-300 font-semibold',
+  retrigger: 'text-np-benimidori font-semibold',
+  radiant: 'text-np-imayoh font-semibold',
+  vanguard: 'text-np-sora font-semibold',
+  kinetic: 'text-np-rokusyoh font-semibold',
+  fortune: 'text-np-yamabuki font-semibold',
+  // Materials (10)
+  steel: 'text-np-sora font-semibold',
+  gold: 'text-np-yamabuki font-semibold',
+  glass: 'text-np-mizu font-semibold',
+  jade: 'text-np-byakuroku font-semibold',
+  obsidian: 'text-np-fuji font-semibold',
+  amber: 'text-np-usugaki font-semibold',
+  copper: 'text-np-rokusyoh font-semibold',
+  neon: 'text-np-nadeshiko font-semibold',
+  clear_jade: 'text-np-byakuroku font-semibold',
+  fiberglass: 'text-np-mizu font-semibold',
+  // Engravings (11)
+  blazing: 'text-np-imayoh font-semibold',
+  wandering: 'text-np-sora font-semibold',
+  vampiric: 'text-np-wakatake font-semibold',
+  resonant: 'text-np-benimidori font-semibold',
+  fated: 'text-np-fuji font-semibold',
+  swift: 'text-np-yamabuki font-semibold',
+  chilling: 'text-np-mizu font-semibold',
+  destined: 'text-np-nadeshiko font-semibold',
+  seasoned: 'text-np-byakuroku font-semibold',
+  crowning: 'text-np-yamabuki font-semibold',
+  warding: 'text-np-wakatake font-semibold',
 }
 
-const TOKEN_PATTERN = /\{(base|mult|coins|hp|dmg|chance|count):([^}]+)\}/g
+const TOKEN_PATTERN =
+  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|retrigger|radiant|vanguard|kinetic|fortune|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
 const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
 
 export function resolveChanceDisplay(
@@ -47,7 +145,7 @@ export function resolveChanceDisplay(
   }
 
   if (!ctx) {
-    return { text: `${baseNum} / ${den}`, modified: false }
+    return { text: `${baseNum}/${den}`, modified: false }
   }
 
   const lower = (sourceHint ?? '').toLowerCase()
@@ -55,9 +153,9 @@ export function resolveChanceDisplay(
     lower.includes('hazardous')
     || lower.includes('chance to shatter')
     || lower.includes('chance to break')
-    || lower.includes('chance to burn up')
+    || lower.includes('chance to burn')
     || lower.includes('hazard')
-    || (!lower.includes('chance to ') && !lower.includes('chance for ') && (lower.includes('shatter') || lower.includes('break')))
+    || (!lower.includes('chance to ') && !lower.includes('chance for ') && (lower.includes('shatter') || lower.includes('break') || lower.includes('burn')))
   )
 
   let effNum = baseNum
@@ -68,11 +166,9 @@ export function resolveChanceDisplay(
   const finalProb = (!isHazard && ctx.hasGuidingStar) ? (1 - Math.pow(1 - singleProb, 2)) : singleProb
   const modified = effNum !== baseNum || Math.abs(finalProb - baseProb) > 1e-6
 
-  // Display scales independently from clamped probability (no simplification, no den/den cap).
-  const displayedNum = effNum
   const label = (!isHazard && ctx.hasGuidingStar && effNum < den && Math.abs(finalProb - singleProb) > 1e-6)
-    ? `${displayedNum} / ${den}★`
-    : `${displayedNum} / ${den}`
+    ? `${effNum}/${den}★`
+    : `${effNum}/${den}`
   return { text: label, modified }
 }
 
@@ -101,40 +197,6 @@ function getActiveChanceContext(): ChanceModifierContext | null {
   }
 }
 
-function pushHighlightedPlain(segments: TooltipSegment[], plain: string): void {
-  if (!plain) return
-  const kwRegex = getCombinedKeywordRegex()
-  let lastIdx = 0
-  let kwMatch: RegExpExecArray | null
-  kwRegex.lastIndex = 0
-
-  while ((kwMatch = kwRegex.exec(plain)) !== null) {
-    if (kwMatch.index > lastIdx) {
-      segments.push({
-        text: plain.slice(lastIdx, kwMatch.index),
-        className: TONE_CLASS_MAP.plain,
-        tone: 'plain'
-      })
-    }
-    const word = kwMatch[0]
-    const kwColor = getKeywordColorClass(word)
-    segments.push({
-      text: word,
-      className: kwColor ? `${kwColor} font-semibold` : TONE_CLASS_MAP.plain,
-      tone: 'plain'
-    })
-    lastIdx = kwMatch.index + word.length
-  }
-
-  if (lastIdx < plain.length) {
-    segments.push({
-      text: plain.slice(lastIdx),
-      className: TONE_CLASS_MAP.plain,
-      tone: 'plain'
-    })
-  }
-}
-
 const FADED_STEP_CLASS = 'text-slate-500/60 font-normal'
 
 function pushLevelSplitSegments(
@@ -147,7 +209,6 @@ function pushLevelSplitSegments(
   const parts = rawText.split(' / ')
   if (parts.length < 2) return false
 
-  // Extract optional leading wrapper before the first value (e.g. "×(1 + ")
   let prefix = ''
   let firstVal = parts[0]!
   const leadMatch = /^([×x]?\([^)]*[+\s]+)([+\-$]?\d.*)$/i.exec(firstVal)
@@ -156,7 +217,6 @@ function pushLevelSplitSegments(
     firstVal = leadMatch[2]!
   }
 
-  // Extract optional trailing unit/wrapper from the last value (e.g. " Mult", " × Charge)")
   let suffix = ''
   let lastVal = parts[parts.length - 1]!
   const trailMatch = /^([+\-$]?\d[\d.,%]*)(\s+.*|\).*)$/.exec(lastVal)
@@ -174,7 +234,7 @@ function pushLevelSplitSegments(
   }
   values.forEach((val, idx) => {
     if (idx > 0) {
-      segments.push({ text: ' / ', className: FADED_STEP_CLASS, tone: 'plain' })
+      segments.push({ text: '/', className: FADED_STEP_CLASS, tone: 'plain' })
     }
     segments.push({
       text: val,
@@ -190,7 +250,7 @@ function pushLevelSplitSegments(
 
 export function parseSemanticTooltip(
   input: string,
-  highlightKeywords = true,
+  _highlightKeywords = false,
   chanceContext?: ChanceModifierContext | null,
   activeLevel?: number
 ): TooltipSegment[] {
@@ -202,12 +262,11 @@ export function parseSemanticTooltip(
   TOKEN_PATTERN.lastIndex = 0
   while ((match = TOKEN_PATTERN.exec(input)) !== null) {
     if (match.index > lastIdx) {
-      const plain = input.slice(lastIdx, match.index)
-      if (highlightKeywords) {
-        pushHighlightedPlain(segments, plain)
-      } else {
-        segments.push({ text: plain, className: TONE_CLASS_MAP.plain, tone: 'plain' })
-      }
+      segments.push({
+        text: input.slice(lastIdx, match.index),
+        className: TONE_CLASS_MAP.plain,
+        tone: 'plain'
+      })
     }
     const tone = match[1] as SemanticTone
     const rawText = match[2] ?? ''
@@ -243,12 +302,11 @@ export function parseSemanticTooltip(
   }
 
   if (lastIdx < input.length) {
-    const plain = input.slice(lastIdx)
-    if (highlightKeywords) {
-      pushHighlightedPlain(segments, plain)
-    } else {
-      segments.push({ text: plain, className: TONE_CLASS_MAP.plain, tone: 'plain' })
-    }
+    segments.push({
+      text: input.slice(lastIdx),
+      className: TONE_CLASS_MAP.plain,
+      tone: 'plain'
+    })
   }
 
   return segments

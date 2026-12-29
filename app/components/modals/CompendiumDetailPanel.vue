@@ -5,7 +5,8 @@ import type { AchievementDef } from '~/data/achievements'
 import type { AchievementDisplayInfo } from '~/composables/useAchievementDisplay'
 import { stripCharmPrefix } from '~/composables/useItemDisplay'
 import { tailwindColorToCss } from '~/composables/usePolygonShape'
-import { resolveReferencedTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import { resolveKeywordTooltips, type KeywordTooltipCard } from '~/composables/useTooltipKeywords'
+import type { KeywordId } from '~/data/keywords'
 import { getBossRuleDef } from '~/engine/factories'
 import type { VisualToken } from '~/engine/types'
 
@@ -14,6 +15,7 @@ export interface CompendiumInspectedEntry {
   title: string
   category: string
   description: string
+  keywords?: readonly KeywordId[]
   unlocked: boolean
   visual: VisualToken
   iconKind: AppIconKind
@@ -106,7 +108,7 @@ defineExpose({
 const referencedCards = computed<KeywordTooltipCard[]>(() => {
   const entry = hoveredEntry.value
   if (!entry || !entry.unlocked) return []
-  return resolveReferencedTooltips([entry.description], [entry.title])
+  return resolveKeywordTooltips(entry.keywords)
 })
 
 const hoveredBossDef = computed(() => {
@@ -200,7 +202,7 @@ const hoveredUpgradeAccentColor = computed(() => {
           </span>
         </div>
         <div class="mt-0.5 text-[11px] leading-snug">
-          <CommonSemanticText :text="card.description" :highlight-keywords="false" />
+          <CommonSemanticText :text="card.description" :chance-context="null" :highlight-keywords="false" />
         </div>
       </div>
     </div>

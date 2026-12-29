@@ -22,7 +22,7 @@ import { MATERIALS } from '~/data/materials'
 import { TILES } from '~/data/tiles'
 import { TRICKS } from '~/data/tricks'
 import { VOLATILES } from '~/data/volatiles'
-import { getKeywordColorClass, resolveReferencedTooltips } from '~/composables/useTooltipKeywords'
+import { KEYWORD_DEFINITIONS, KEYWORD_ORDER, type CoreKeywordId, type KeywordId } from '~/data/keywords'
 import { BEACON_TYPE_LABEL, formatBeaconCategory, RARITY_LABEL } from '~/composables/useItemDisplay'
 import {
   CHARM_EFFECT_META,
@@ -36,7 +36,7 @@ import {
 } from '~/engine/types'
 import { useMetaStore, type CompendiumCategory } from '~/stores/useMetaStore'
 
-type TabId = 'pieces' | 'tiles' | 'beacons' | 'charms' | 'tricks' | 'bosses' | 'achievements'
+type TabId = 'pieces' | 'tiles' | 'beacons' | 'charms' | 'tricks' | 'bosses' | 'achievements' | 'keywords'
 type BeaconSortMode = 'category' | 'rarity' | 'price'
 type CharmSortMode = 'trigger' | 'effect' | 'rarity' | 'cost'
 
@@ -72,12 +72,13 @@ const searchInputRef = ref<HTMLInputElement | null>(null)
 
 const SEARCHABLE_KEYWORDS: readonly string[] = [
   'piece', 'material', 'engraving', 'volatile', 'tile', 'beacon', 'charm', 'trick', 'boss',
-  'common', 'uncommon', 'rare', 'cursed',
+  'common', 'uncommon', 'rare', 'mythic', 'cursed',
   'radiant', 'vanguard', 'kinetic', 'fortune', 'typeless',
   'line', 'fork', 'place', 'enhancement', 'currency', 'tempo', 'combat', 'passive',
-  'base', 'mult', 'retrigger', 'action', 'survival', 'utility',
-  'aegis', 'focal', 'wipe', 'fatigue', 'fragile', 'anchoring', 'everlasting', 'rental',
-  'guiding star', 'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
+  'base', 'mult', 'xmult', 'retrigger', 'action', 'survival', 'utility',
+  'shield', 'advance', 'stagger', 'discard', 'break', 'remove', 'plain', 'wipe',
+  'vanishing', 'protected', 'disabled', 'fragile', 'anchoring', 'everlasting', 'rental',
+  'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
 ]
 
 function toggleBeaconSort(mode: BeaconSortMode) {
@@ -238,7 +239,7 @@ const tabs: readonly { id: TabId; label: string; summary: string }[] = [
   {
     id: 'beacons',
     label: 'Beacons',
-    summary: 'Perimeter line amplifiers; matching-type intersections create Focal Tiles.'
+    summary: 'Perimeter line amplifiers that trigger along the row, column, or diagonal they watch.'
   },
   {
     id: 'charms',
@@ -259,6 +260,11 @@ const tabs: readonly { id: TabId; label: string; summary: string }[] = [
     id: 'achievements',
     label: 'Achievements',
     summary: 'Complete Unlock achievements to expand your Charm & Beacon pools, and uncover hidden Prestige challenges to unlock Mythic Charms.'
+  },
+  {
+    id: 'keywords',
+    label: 'Keywords',
+    summary: 'Always-available glossary of all combat keywords, piece statuses, and Charm/Beacon tags.'
   }
 ]
 
@@ -364,7 +370,8 @@ function hoverEntry(
   iconKind: AppIconKind,
   masteryTier?: number,
   price?: number,
-  rarity?: string
+  rarity?: string,
+  keywords?: readonly KeywordId[]
 ) {
   if (!unlocked) {
     const hiddenCategory =
@@ -383,7 +390,7 @@ function hoverEntry(
     })
     return
   }
-  detailPanelRef.value?.setHoveredEntry({ key, title, category, description, unlocked: true, visual, iconKind, price, rarity, masteryTier })
+  detailPanelRef.value?.setHoveredEntry({ key, title, category, description, keywords, unlocked: true, visual, iconKind, price, rarity, masteryTier })
 }
 
 function clearHover() {
@@ -408,14 +415,19 @@ const volatileVariants = computed(() => [
 const minorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'minor'))
 const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major'))
 
-function extractDescKeywords(desc: string): string[] {
-  const lower = desc.toLowerCase()
-  const matched = new Set<string>(SEARCHABLE_KEYWORDS.filter(kw => lower.includes(kw)))
-  for (const card of resolveReferencedTooltips([desc])) {
-    matched.add(card.title.toLowerCase())
+const keywordGroups = computed(() => {
+  const buckets: Array<{ key: string; label: string; tag: string; items: Array<{ id: CoreKeywordId; def: (typeof KEYWORD_DEFINITIONS)[CoreKeywordId] }> }> = [
+    { key: 'keyword', label: 'Keywords', tag: 'Keyword', items: [] },
+    { key: 'charm_tag', label: 'Charm Tags', tag: 'Charm Tag', items: [] },
+    { key: 'beacon_tag', label: 'Beacon Tags', tag: 'Beacon Tag', items: [] }
+  ]
+  for (const id of KEYWORD_ORDER) {
+    const def = KEYWORD_DEFINITIONS[id]
+    const bucket = buckets.find(b => b.tag === def.tag) ?? buckets[0]!
+    bucket.items.push({ id, def })
   }
-  return Array.from(matched)
-}
+  return buckets.filter(b => b.items.length > 0)
+})
 
 const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
   const list: UnifiedSearchEntry[] = []
@@ -429,10 +441,11 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: m.name,
       category: 'Material',
       description: m.description,
+      keywords: m.keywords,
       unlocked,
       visual: m.visual,
       iconKind: 'piece',
-      tags: ['piece', 'material', m.id.toLowerCase(), ...extractDescKeywords(m.description)]
+      tags: Array.from(new Set(['piece', 'material', m.id.toLowerCase(), ...(m.tags ?? [])]))
     })
   }
   for (const e of stdEngravings.value) {
@@ -444,10 +457,11 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: e.name,
       category: 'Engraving',
       description: e.description,
+      keywords: e.keywords,
       unlocked,
       visual: e.visual,
       iconKind: 'piece',
-      tags: ['piece', 'engraving', e.id.toLowerCase(), ...extractDescKeywords(e.description)]
+      tags: Array.from(new Set(['piece', 'engraving', e.id.toLowerCase(), ...(e.tags ?? [])]))
     })
   }
   for (const v of VOLATILES) {
@@ -459,10 +473,11 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: v.name,
       category: 'Volatile',
       description: v.description,
+      keywords: v.keywords,
       unlocked,
       visual: v.visual,
       iconKind: 'volatile',
-      tags: ['piece', 'volatile', v.id.toLowerCase(), ...extractDescKeywords(v.description)]
+      tags: Array.from(new Set(['piece', 'volatile', v.id.toLowerCase(), ...(v.tags ?? [])]))
     })
   }
   for (const v of volatileVariants.value) {
@@ -474,10 +489,11 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: v.name,
       category: v.category,
       description: v.description,
+      keywords: v.keywords,
       unlocked,
       visual: v.visual,
       iconKind: 'volatile',
-      tags: ['piece', 'volatile', v.slot, v.id.toLowerCase(), ...extractDescKeywords(v.description)]
+      tags: Array.from(new Set(['piece', 'volatile', v.slot, v.id.toLowerCase(), ...(v.tags ?? [])]))
     })
   }
   for (const t of TILES) {
@@ -489,12 +505,13 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: t.name,
       category: t.category,
       description: t.description,
+      keywords: t.keywords,
       unlocked,
       visual: t.visual,
       iconKind: 'tile',
       price: t.cost,
       masteryTier: metaStore.meta.compendium.mastery.tiles[t.id],
-      tags: ['tile', t.category.toLowerCase(), ...extractDescKeywords(t.description)]
+      tags: Array.from(new Set(['tile', t.id.toLowerCase(), ...(t.tags ?? [])]))
     })
   }
   for (const b of BEACONS) {
@@ -506,13 +523,14 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: b.name,
       category: formatBeaconCategory(b),
       description: b.description,
+      keywords: b.keywords,
       unlocked,
       visual: b.visual,
       iconKind: 'beacon',
       price: b.cost,
       rarity: b.rarity,
       masteryTier: metaStore.meta.compendium.mastery.beacons[b.id],
-      tags: ['beacon', b.rarity, b.beaconCategory, formatBeaconCategory(b).toLowerCase(), ...extractDescKeywords(b.description)]
+      tags: Array.from(new Set(['beacon', b.rarity, b.beaconCategory, b.id.toLowerCase(), ...(b.tags ?? [])]))
     })
   }
   for (const c of CHARMS) {
@@ -524,13 +542,14 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: c.name,
       category: formatCharmCategory(c),
       description: c.description,
+      keywords: c.keywords,
       unlocked,
       visual: c.visual,
       iconKind: 'charm',
       price: c.cost,
       rarity: c.rarity,
       masteryTier: metaStore.meta.compendium.mastery.charms[c.id],
-      tags: ['charm', c.rarity, c.trigger, c.effect, ...extractDescKeywords(c.description)]
+      tags: Array.from(new Set(['charm', c.rarity, c.trigger, c.effect, c.id.toLowerCase(), ...(c.tags ?? [])]))
     })
   }
   for (const t of TRICKS) {
@@ -542,12 +561,13 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: t.name,
       category: t.category,
       description: t.description,
+      keywords: t.keywords,
       unlocked,
       visual: t.visual,
       iconKind: 'trick',
       price: t.cost,
       rarity: t.rarity,
-      tags: ['trick', t.rarity, t.trickGroup, t.category.toLowerCase(), ...extractDescKeywords(t.description)]
+      tags: Array.from(new Set(['trick', t.rarity, t.trickGroup, t.id.toLowerCase(), ...(t.tags ?? [])]))
     })
   }
   for (const b of BOSS_RULES) {
@@ -559,10 +579,11 @@ const allUnifiedEntries = computed<UnifiedSearchEntry[]>(() => {
       title: b.name,
       category: b.bossClass === 'major' ? 'Major Boss' : 'Minor Boss',
       description: b.description,
+      keywords: b.keywords,
       unlocked,
       visual: b.visual,
       iconKind: 'circle',
-      tags: ['boss', b.bossClass, ...extractDescKeywords(b.description)]
+      tags: Array.from(new Set(['boss', b.bossClass, b.id.toLowerCase(), ...(b.tags ?? [])]))
     })
   }
   return list
@@ -611,19 +632,29 @@ const TONE_CHIP: Record<string, string> = {
 const KEYWORD_CHIP: Record<string, string> = {
   // Piece & tag types
   volatile: 'border-np-usugaki border-dashed bg-np-kyara/50 text-np-usugaki',
-  aegis: 'border-np-mizu/70 bg-np-onando/60 text-np-mizu',
-  focal: 'border-np-yamabuki/70 bg-np-kyara/50 text-np-yamabuki',
+  trick: 'border-np-fuji/70 bg-np-tetsukon/60 text-np-fuji',
+  shield: 'border-np-mizu/70 bg-np-onando/60 text-np-mizu',
+  advance: 'border-np-sora/70 bg-np-noshime/60 text-np-sora',
+  stagger: 'border-blue-400/70 bg-blue-950/60 text-blue-300',
+  discard: 'border-sky-400/70 bg-sky-950/60 text-sky-300',
+  break: 'border-orange-400/70 bg-orange-950/60 text-orange-300',
+  remove: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
+  plain: 'border-slate-400/60 bg-slate-800/70 text-slate-100',
+  material: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
+  engraving: 'border-sky-400/70 bg-sky-950/60 text-sky-300',
+  vanishing: 'border-np-usugaki/70 bg-np-kyara/40 text-np-usugaki',
+  protected: 'border-np-fuji/70 bg-np-tetsukon/60 text-np-fuji',
+  disabled: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
   wipe: 'border-orange-400/70 bg-orange-950/60 text-orange-300',
-  fatigue: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
   fragile: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
   anchoring: 'border-slate-400/70 bg-slate-800/80 text-slate-200',
   everlasting: 'border-cyan-400/70 bg-cyan-950/60 text-cyan-300',
   rental: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
-  'guiding star': 'border-np-sora/70 bg-np-noshime/60 text-np-sora',
   // Rarities & boss classes
   common: 'border-slate-400/60 bg-slate-800/70 text-slate-200',
   uncommon: 'border-emerald-400/70 bg-emerald-950/60 text-emerald-300',
   rare: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
+  mythic: 'border-fuchsia-400/70 bg-fuchsia-950/60 text-fuchsia-300',
   cursed: 'border-purple-400/70 bg-purple-950/60 text-purple-300',
   minor: 'border-red-400/60 bg-red-950/50 text-red-300',
   major: 'border-amber-400/70 bg-np-kachi/80 text-amber-300'
@@ -644,8 +675,10 @@ function getTagChipClass(tag: string): string {
     const meta = CHARM_TRIGGER_META[key as CharmTrigger]
     return `${meta.borderClass} ${meta.bgClass} text-white`
   }
-  const kwColor = getKeywordColorClass(tag)
-  if (kwColor) return `border-current/60 bg-slate-900/90 ${kwColor}`
+  if (key in KEYWORD_DEFINITIONS) {
+    const def = KEYWORD_DEFINITIONS[key as CoreKeywordId]
+    return `border-current/60 bg-slate-900/90 ${def.headerClass}`
+  }
   return 'border-white/40 bg-slate-800/80 text-white'
 }
 
@@ -826,7 +859,7 @@ async function toggleSearchMode() {
                   v-for="entry in filteredSearchEntries"
                   :key="entry.key"
                   :class="itemSlotClass"
-                  @pointerenter="hoverEntry(entry.key, entry.title, entry.category, entry.description, entry.unlocked, entry.visual, entry.iconKind, entry.masteryTier, entry.price, entry.rarity)"
+                  @pointerenter="hoverEntry(entry.key, entry.title, entry.category, entry.description, entry.unlocked, entry.visual, entry.iconKind, entry.masteryTier, entry.price, entry.rarity, entry.keywords)"
                 >
                   <CommonAppIcon
                     :kind="entry.iconKind"
@@ -857,7 +890,7 @@ async function toggleSearchMode() {
                     v-for="m in stdMaterials"
                     :key="m.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverEntry(`materials:${m.id}`, m.name, 'Material', m.description, isUnlocked('materials', m.id), m.visual, 'piece')"
+                    @pointerenter="hoverEntry(`materials:${m.id}`, m.name, 'Material', m.description, isUnlocked('materials', m.id), m.visual, 'piece', undefined, undefined, undefined, m.keywords)"
                   >
                     <CommonAppIcon
                       kind="piece"
@@ -882,7 +915,7 @@ async function toggleSearchMode() {
                     v-for="e in stdEngravings"
                     :key="e.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverEntry(`engravings:${e.id}`, e.name, 'Engraving', e.description, isUnlocked('engravings', e.id), e.visual, 'piece')"
+                    @pointerenter="hoverEntry(`engravings:${e.id}`, e.name, 'Engraving', e.description, isUnlocked('engravings', e.id), e.visual, 'piece', undefined, undefined, undefined, e.keywords)"
                   >
                     <CommonAppIcon
                       kind="piece"
@@ -907,7 +940,7 @@ async function toggleSearchMode() {
                     v-for="v in VOLATILES"
                     :key="v.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverEntry(`volatiles:${v.id}`, v.name, 'Volatile', v.description, isUnlocked('volatiles', v.id), v.visual, 'volatile')"
+                    @pointerenter="hoverEntry(`volatiles:${v.id}`, v.name, 'Volatile', v.description, isUnlocked('volatiles', v.id), v.visual, 'volatile', undefined, undefined, undefined, v.keywords)"
                   >
                     <CommonAppIcon
                       kind="volatile"
@@ -932,7 +965,7 @@ async function toggleSearchMode() {
                     v-for="v in volatileVariants"
                     :key="v.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverEntry(`volatileVariants:${v.id}`, v.name, v.category, v.description, isUnlocked('volatileVariants', v.id), v.visual, 'volatile')"
+                    @pointerenter="hoverEntry(`volatileVariants:${v.id}`, v.name, v.category, v.description, isUnlocked('volatileVariants', v.id), v.visual, 'volatile', undefined, undefined, undefined, v.keywords)"
                   >
                     <CommonAppIcon
                       kind="volatile"
@@ -959,7 +992,7 @@ async function toggleSearchMode() {
                   v-for="t in sortedTiles"
                   :key="t.id"
                   :class="itemSlotClass"
-                  @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost)"
+                  @pointerenter="hoverEntry(`tiles:${t.id}`, t.name, t.category, t.description, isUnlocked('tiles', t.id), t.visual, 'tile', metaStore.meta.compendium.mastery.tiles[t.id], t.cost, undefined, t.keywords)"
                 >
                   <CommonAppIcon
                     kind="tile"
@@ -1023,7 +1056,7 @@ async function toggleSearchMode() {
                       :class="itemSlotClass"
                       @pointerenter="!metaStore.isBeaconUnlocked(b.id)
                         ? hoverLockedItem(`beacons:${b.id}`, 'beacon', b.id)
-                        : hoverEntry(`beacons:${b.id}`, b.name, formatBeaconCategory(b), b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost, b.rarity)"
+                        : hoverEntry(`beacons:${b.id}`, b.name, formatBeaconCategory(b), b.description, isUnlocked('beacons', b.id), b.visual, 'beacon', metaStore.meta.compendium.mastery.beacons[b.id], b.cost, b.rarity, b.keywords)"
                     >
                       <CommonAppIcon
                         kind="beacon"
@@ -1098,7 +1131,7 @@ async function toggleSearchMode() {
                       :class="itemSlotClass"
                       @pointerenter="!metaStore.isCharmUnlocked(c.id)
                         ? hoverLockedItem(`charms:${c.id}`, 'charm', c.id, c.rarity === 'mythic')
-                        : hoverEntry(`charms:${c.id}`, c.name, formatCharmCategory(c), c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id], c.cost, c.rarity)"
+                        : hoverEntry(`charms:${c.id}`, c.name, formatCharmCategory(c), c.description, isUnlocked('charms', c.id), c.visual, 'charm', metaStore.meta.compendium.mastery.charms[c.id], c.cost, c.rarity, c.keywords)"
                     >
                       <CommonAppIcon
                         kind="charm"
@@ -1126,7 +1159,7 @@ async function toggleSearchMode() {
                   v-for="t in TRICKS"
                   :key="t.id"
                   :class="itemSlotClass"
-                  @pointerenter="hoverEntry(`tricks:${t.id}`, t.name, t.category, t.description, isUnlocked('tricks', t.id), t.visual, 'trick', undefined, t.cost, t.rarity)"
+                  @pointerenter="hoverEntry(`tricks:${t.id}`, t.name, t.category, t.description, isUnlocked('tricks', t.id), t.visual, 'trick', undefined, t.cost, t.rarity, t.keywords)"
                 >
                   <CommonAppIcon
                     kind="trick"
@@ -1152,7 +1185,7 @@ async function toggleSearchMode() {
                     v-for="b in minorBosses"
                     :key="b.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Minor Boss', b.description, isUnlocked('bosses', b.id), b.visual, 'circle')"
+                    @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Minor Boss', b.description, isUnlocked('bosses', b.id), b.visual, 'circle', undefined, undefined, undefined, b.keywords)"
                   >
                     <CommonAppIcon
                       kind="circle"
@@ -1176,7 +1209,7 @@ async function toggleSearchMode() {
                     v-for="b in majorBosses"
                     :key="b.id"
                     :class="itemSlotClass"
-                    @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Major Boss (R12/R24+)', b.description, isUnlocked('bosses', b.id), b.visual, 'circle')"
+                    @pointerenter="hoverEntry(`bosses:${b.id}`, b.name, 'Major Boss (R12/R24+)', b.description, isUnlocked('bosses', b.id), b.visual, 'circle', undefined, undefined, undefined, b.keywords)"
                   >
                     <CommonAppIcon
                       kind="circle"
@@ -1244,6 +1277,35 @@ async function toggleSearchMode() {
                       :locked="!row.unlocked"
                       :visual="row.info.visual"
                     />
+                  </div>
+                </div>
+              </section>
+            </template>
+
+            <!-- KEYWORDS (always available) -->
+            <template v-else-if="activeTab === 'keywords'">
+              <section v-for="group in keywordGroups" :key="group.key">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  {{ group.label }} ({{ group.items.length }})
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div
+                    v-for="kw in group.items"
+                    :key="kw.id"
+                    class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-3 shadow-lg"
+                  >
+                    <div
+                      class="flex items-center gap-1.5 text-xs font-extrabold leading-tight"
+                      :class="kw.def.headerClass"
+                    >
+                      <span>{{ kw.def.label }}</span>
+                      <span class="rounded bg-slate-800/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-300">
+                        {{ kw.def.tag }}
+                      </span>
+                    </div>
+                    <div class="mt-1 text-xs leading-snug text-slate-300">
+                      <CommonSemanticText :text="kw.def.description" :chance-context="null" :highlight-keywords="false" />
+                    </div>
                   </div>
                 </div>
               </section>

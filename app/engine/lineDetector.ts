@@ -78,10 +78,6 @@ export function detectPlayerLines(
     }
   }
 
-  const isCellAmber = (cell: CellIndex, p: PieceInstance): boolean => (
-    getEffectiveMaterial(p) === 'amber' || getMirroredMaterialForCell(state, cell) === 'amber'
-  )
-
   const doubleAgent = hasDoubleAgent(state)
 
   for (const lineId of LINE_ORDER) {
@@ -91,14 +87,6 @@ export function detectPlayerLines(
       && grid[b]?.owner === 'player'
       && grid[c]?.owner === 'player'
     ) {
-      // A line made of 3 Amber pieces remains dormant and does not score.
-      if (
-        isCellAmber(a, grid[a]!)
-        && isCellAmber(b, grid[b]!)
-        && isCellAmber(c, grid[c]!)
-      ) {
-        continue
-      }
       lines.push({
         id: lineId,
         beaconLineId: lineId,
@@ -112,9 +100,6 @@ export function detectPlayerLines(
         cell => grid[cell]?.owner === 'enemy' && EDGE_CELLS.includes(cell)
       )
       if (playerCells.length === 2 && enemyEdgeCells.length === 1) {
-        if (playerCells.every(cell => isCellAmber(cell, grid[cell]!))) {
-          continue
-        }
         lines.push({
           id: lineId,
           beaconLineId: lineId,
@@ -134,13 +119,6 @@ export function detectPlayerLines(
         && grid[b]?.owner === 'player'
         && grid[c]?.owner === 'player'
       ) {
-        if (
-          isCellAmber(a, grid[a]!)
-          && isCellAmber(b, grid[b]!)
-          && isCellAmber(c, grid[c]!)
-        ) {
-          continue
-        }
         lines.push({
           id: bent.id,
           beaconLineId: null,
@@ -160,13 +138,6 @@ export function detectPlayerLines(
         && grid[b]?.owner === 'player'
         && grid[c]?.owner === 'player'
       ) {
-        if (
-          isCellAmber(a, grid[a]!)
-          && isCellAmber(b, grid[b]!)
-          && isCellAmber(c, grid[c]!)
-        ) {
-          continue
-        }
         lines.push({
           id: torus.id,
           beaconLineId: null,

@@ -15,7 +15,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Base",
     name: "Coin Palm",
     description:
-      "Baseline difficulty. Boss every 4 rounds. Aegis negates damage.",
+      "Baseline difficulty. Boss every 4 rounds. Shield blocks 1 HP damage (max {count:3}).",
     visual: {
       icon: "i-material-symbols-stars",
       bgClass: "bg-slate-800",
@@ -28,7 +28,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 1",
     name: "French Drop",
     description:
-      "Previous modifiers apply. Additionally: Base Discard All {count:-1}. Boss reward {coins:-$1}.",
+      "Previous modifiers apply. Additionally: Base discard {count:-1}. Boss reward {coins:-$1}.",
     visual: {
       icon: "i-material-symbols-paid",
       bgClass: "bg-slate-800",
@@ -93,7 +93,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 6",
     name: "Rising Card",
     description:
-      "Previous modifiers apply. Additionally: Beacons can be Anchoring. Aegis reduces incoming damage by {dmg:1} (max {dmg:1} damage taken).",
+      "Previous modifiers apply. Additionally: Beacons can be Anchoring. Max shield reduced to {count:2}.",
     visual: {
       icon: "i-material-symbols-anchor",
       bgClass: "bg-slate-800",

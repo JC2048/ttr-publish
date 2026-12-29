@@ -1,7 +1,6 @@
 import type { AchievementStatKey } from '../data/achievements'
 import { SET_ORDER } from '../data/sets'
 import { getEffectiveSpeeds } from './actionGauge'
-import { getEffectiveConfig } from './config'
 import {
   countPermanentBagPieces,
   getUniqueEngravingsInPermanentBag,
@@ -94,8 +93,6 @@ function checkAllSteel(snap: ScoredLineSnapshot): boolean {
 export function evaluateAchievements(ctx: AchievementEvalContext): void {
   const { run, events, meta } = ctx
   const combat = run.combat
-  const config = getEffectiveConfig(run.difficultyTier, run.setId)
-
   // Keep maxCharmsHeldThisRun synced across any path (including dev grants or shop buys)
   const currentCharmCount = combat ? combat.charms.length : run.charms.length
   if (currentCharmCount > (run.maxCharmsHeldThisRun ?? 0)) {
@@ -126,15 +123,6 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
           meta.incrementAchievementStat('piecesDiscarded', ev.discardedUids.length)
         }
         break
-      case 'FOCAL_TRIGGERED': {
-        const focalList = run.focalTypesTriggeredThisRun ?? (run.focalTypesTriggeredThisRun = [])
-        if (!focalList.includes(ev.category)) focalList.push(ev.category)
-        if (ev.category === 'radiant') {
-          meta.incrementAchievementStat('radiantFocalTriggers', 1)
-          if (ev.level >= 2) meta.unlockAchievement('solar_flare')
-        }
-        break
-      }
       case 'SCORE_LOG_COMMITTED': {
         const dmg = ev.sessionNode.totalDamage ?? 0
         if (dmg > sessionDamageMax) sessionDamageMax = dmg
@@ -203,8 +191,7 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
       if (snap.allHaveMaterial && snap.allHaveEngraving) meta.unlockAchievement('full_ensemble')
       if (snap.upgradedInHandCount >= 3) meta.unlockAchievement('ace_up_your_sleeve')
       if (snap.engravingTriggersCount >= 4) meta.unlockAchievement('double_imprint')
-      if (snap.goldOnMintWithFortuneFocal) meta.unlockAchievement('gold_standard')
-      if (snap.allThreeTilesWatchedByVanguard) meta.unlockAchievement('foundation')
+      if (snap.goldOnMintWithFortuneBeacon) meta.unlockAchievement('gold_standard')
     }
     combat.lineSnapshotsThisAction = []
 
@@ -222,11 +209,11 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
     if ((combat.discardsUsedThisRound ?? 0) >= 3) meta.unlockAchievement('fresh_draw')
     if ((combat.volatilesPlayedThisTurn ?? 0) >= 3) meta.unlockAchievement('chain_ignition')
     if ((combat.tricksPlayedThisTurn ?? 0) >= 5) meta.unlockAchievement('trickster')
-    if (combat.focalTriggersThisRound >= 3) meta.unlockAchievement('focal_convergence')
+    if ((combat.sameTypeBeaconMultiTriggersThisRound ?? 0) >= 3) meta.unlockAchievement('focal_convergence')
     if ((combat.forksThisRound ?? 0) >= 3) meta.unlockAchievement('crossroads')
     if ((combat.coinsEarnedThisRound ?? 0) >= 30) meta.unlockAchievement('cash_flow')
 
-    const { playerSpeed } = getEffectiveSpeeds(combat, config.globalEnemySlowCap)
+    const { playerSpeed } = getEffectiveSpeeds(combat)
     if (playerSpeed >= 150) {
       combat.liveWireTriggered = true
     }

@@ -262,22 +262,18 @@ function trickMeta(item: OwnedItemState) {
         : def?.canUse(runStore.run))
     : { ok: false }
   const tip = def ? buildTrickTooltip(def) : undefined
-  const useLabel = def?.trickGroup === 'engraving_imbue'
-    ? 'Engrave on piece'
-    : def?.trickGroup === 'material_imbue'
-      ? 'Imbue on piece'
-      : 'Use trick'
   return {
     def,
     name: tip?.name ?? item.defId,
     category: tip?.category ?? 'Trick',
     rarity: def?.rarity,
     description: tip?.description ?? '',
+    keywords: tip?.keywords,
     sections: tip?.sections,
     visual: tip?.visual ?? fallbackVisual,
     usable: Boolean(canUse?.ok),
-    useLabel,
-    isMaterialImbue: def?.trickGroup === 'material_imbue',
+    useLabel: 'Use trick',
+    isMaterialImbue: false,
     sellValue: getSellValueForTrick(def)
   }
 }
@@ -832,6 +828,7 @@ onBeforeUnmount(() => {
                 :category="trickMeta(item).category"
                 :rarity="trickMeta(item).rarity"
                 :description="trickMeta(item).description"
+                :keywords="trickMeta(item).keywords"
                 :sections="trickMeta(item).sections"
                 :selected="!isDraggingAny && (interaction.selectedTrickUid.value === item.uid || (mode === 'combat' && interaction.activeTrickUid.value === item.uid))"
                 :plain-rect="trickMeta(item).isMaterialImbue"

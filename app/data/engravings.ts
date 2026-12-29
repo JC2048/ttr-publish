@@ -1,4 +1,4 @@
-import { advancePlayerGauge } from '../engine/actionGauge'
+import { advancePlayerGauge, staggerEnemyGauge } from '../engine/actionGauge'
 import { addCoins, getSeasonedBaseValue, isCharmActive } from '../engine/effects'
 import { definePieceUpgrade } from '../engine/factories'
 import { rollChance } from '../engine/rng'
@@ -10,7 +10,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Blazing',
     category: 'Engraving · Additive',
-    description: '{mult:+3 Mult} when scored.',
+    description: '{mult:+3 mult}.',
+    keywords: ['engraving'],
+    tags: ['additive', 'blazing', 'engraving', 'mult'],
     visual: {
       icon: 'i-material-symbols-local-fire-department',
       bgClass: 'bg-np-sumi',
@@ -26,7 +28,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Wandering',
     category: 'Engraving · Growth',
-    description: 'Permanently gains {base:+2 Base} every time this piece scores.',
+    description: '{trigger:On score:} permanently {base:+2 base}.',
+    keywords: ['engraving'],
+    tags: ['base', 'engraving', 'growth', 'wandering'],
     visual: {
       icon: 'i-material-symbols-explore',
       bgClass: 'bg-np-sumi',
@@ -34,21 +38,19 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-sora'
     },
     onScore(ctx) {
-      if (!ctx.state.fatigueActive) {
-        const compassCount = ctx.state.charms.filter(
-          c => c.defId === 'drafting_compass' && isCharmActive(ctx.state, c.uid)
-        ).length
-        const gain = 2 + 4 * compassCount
-        ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + gain
-        ctx.events.push({
-          type: 'TRIGGER_BADGE',
-          source: 'Wandering',
-          label: `Grew +${gain} Base`,
-          cell: ctx.cell,
-          value: gain,
-          tone: 'base'
-        })
-      }
+      const compassCount = ctx.state.charms.filter(
+        c => c.defId === 'drafting_compass' && isCharmActive(ctx.state, c.uid)
+      ).length
+      const gain = 2 + 4 * compassCount
+      ctx.piece.wanderingBase = (ctx.piece.wanderingBase ?? 0) + gain
+      ctx.events.push({
+        type: 'TRIGGER_BADGE',
+        source: 'Wandering',
+        label: `Grew +${gain} Base`,
+        cell: ctx.cell,
+        value: gain,
+        tone: 'base'
+      })
     }
   }),
   definePieceUpgrade({
@@ -56,7 +58,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Vampiric',
     category: 'Volatile Engraving',
-    description: 'On piece scored: Heal {hp:+1 HP}.',
+    description: '{trigger:On score:} heal {hp:1 HP}.',
+    keywords: ['engraving', 'volatile'],
+    tags: ['engraving', 'heal', 'survival', 'vampiric', 'volatile'],
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-favorite',
@@ -73,7 +77,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Resonant',
     category: 'Engraving · Retrigger',
-    description: 'Retriggers the Tile directly beneath it {count:1} extra time per cycle.',
+    description: '{retrigger:Retriggers} the tile beneath it {count:+1} time.',
+    keywords: ['engraving', 'retrigger'],
+    tags: ['engraving', 'resonant', 'retrigger', 'tile'],
     visual: {
       icon: 'i-material-symbols-waves',
       bgClass: 'bg-np-sumi',
@@ -89,7 +95,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Fated',
     category: 'Engraving · Probability',
-    description: '{chance:1 / 3} chance for {base:+25 Base} and {chance:1 / 5} chance for {coins:+$4}.',
+    description: '{chance:1/3} chance: {base:+25 base}. {chance:1/5} chance: {coins:+$4}.',
+    keywords: ['engraving'],
+    tags: ['base', 'chance', 'coins', 'engraving', 'fated', 'probability'],
     visual: {
       icon: 'i-material-symbols-casino',
       bgClass: 'bg-np-sumi',
@@ -110,7 +118,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Swift',
     category: 'Engraving · Tempo',
-    description: 'On piece scored: Advance action {count:25%}.',
+    description: '{trigger:On score:} {advance:advance} {count:25%}.',
+    keywords: ['engraving', 'advance'],
+    tags: ['advance', 'engraving', 'swift', 'tempo'],
     visual: {
       icon: 'i-material-symbols-bolt',
       bgClass: 'bg-np-sumi',
@@ -126,7 +136,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Chilling',
     category: 'Engraving · Counterplay',
-    description: 'On piece scored: slow Enemy speed by {dmg:10%} (stackable up to {dmg:80%}) until the enemy acts.',
+    description: '{trigger:On score:} {stagger:stagger} enemy {count:10%}.',
+    keywords: ['engraving', 'stagger'],
+    tags: ['chilling', 'counterplay', 'engraving', 'stagger'],
     visual: {
       icon: 'i-material-symbols-ac-unit',
       bgClass: 'bg-np-sumi',
@@ -134,21 +146,7 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-mizu'
     },
     onScore(ctx) {
-      ctx.state.enemyChillStacks += 1
-      ctx.events.push({
-        type: 'ENEMY_CHILLED',
-        stacks: ctx.state.enemyChillStacks,
-        source: 'Chilling',
-        cell: ctx.cell
-      })
-      const totalSlow = Math.min(80, ctx.state.enemyChillStacks * 10)
-      ctx.events.push({
-        type: 'TRIGGER_BADGE',
-        source: 'Chilling',
-        label: `Slow -${totalSlow}%`,
-        cell: ctx.cell,
-        tone: 'dmg'
-      })
+      staggerEnemyGauge(ctx.state, 10, ctx.events, 'Chilling', ctx.cell)
     }
   }),
   definePieceUpgrade({
@@ -156,7 +154,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Destined',
     category: 'Volatile Engraving',
-    description: 'Guaranteed {base:+25 Base} and {chance:1 / 2} chance for {coins:+$4}.',
+    description: '{base:+25 base}. {chance:1/2} chance: {coins:+$4}.',
+    keywords: ['engraving', 'volatile'],
+    tags: ['base', 'chance', 'coins', 'destined', 'engraving', 'probability', 'volatile'],
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-casino',
@@ -176,7 +176,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Seasoned',
     category: 'Volatile Engraving',
-    description: '{base:+50 Base} plus {base:+4 Base} per round, or equal to the highest-valued Wandering piece in your Bag (whichever is higher).',
+    description: '{base:+50 base} ({base:+4} per round).',
+    keywords: ['engraving', 'volatile'],
+    tags: ['base', 'engraving', 'growth', 'seasoned', 'volatile', 'wandering'],
     volatileOnly: true,
     visual: {
       icon: 'i-material-symbols-explore',
@@ -189,25 +191,13 @@ export const ENGRAVINGS = [
     }
   }),
   definePieceUpgrade({
-    id: 'focusing',
-    slot: 'engraving',
-    name: 'Focusing',
-    category: 'Volatile Engraving',
-    description: 'On piece scored: triggers the Focal Tile on this cell regardless of placement order.',
-    volatileOnly: true,
-    visual: {
-      icon: 'i-material-symbols-filter-center-focus',
-      bgClass: 'bg-np-sumi',
-      borderClass: 'border-np-ainezumi',
-      iconColorClass: 'text-np-sora'
-    }
-  }),
-  definePieceUpgrade({
     id: 'crowning',
     slot: 'engraving',
     name: 'Crowning',
     category: 'Engraving · Beacon',
-    description: 'On finishing piece: all Beacons triggered during this scoring instance act as {count:+1} Level (does not stack).',
+    description: '{trigger:If finishing piece:} triggered beacons act as {count:+1} level.',
+    keywords: ['engraving'],
+    tags: ['beacon', 'crowning', 'engraving', 'level'],
     visual: {
       icon: 'i-material-symbols-crown',
       bgClass: 'bg-np-sumi',
@@ -220,7 +210,9 @@ export const ENGRAVINGS = [
     slot: 'engraving',
     name: 'Warding',
     category: 'Engraving · Survival',
-    description: 'On piece scored: {chance:1 / 2} chance to gain {count:1} Aegis.',
+    description: '{trigger:On score:} {chance:1/2} chance for {shield:+1 shield}.',
+    keywords: ['engraving', 'shield'],
+    tags: ['chance', 'engraving', 'shield', 'survival', 'warding'],
     visual: {
       icon: 'i-material-symbols-health-and-safety',
       bgClass: 'bg-np-sumi',
@@ -228,7 +220,6 @@ export const ENGRAVINGS = [
       iconColorClass: 'text-np-wakatake'
     },
     onScore(ctx) {
-      if (ctx.state.fatigueActive) return
       if (rollChance(1, 2, ctx.state, ctx.rngState, {
         hasGuidingStar: ctx.hasGuidingStar,
         guidingStarRolls: ctx.guidingStarRolls
