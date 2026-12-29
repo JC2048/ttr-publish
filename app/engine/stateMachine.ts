@@ -2,7 +2,7 @@ import { createInitialFormations } from '../data/formations'
 import { MOSAIC_TILE_POOL, getSetDef } from '../data/sets'
 import { finalizeCombatStart, initCombat, type InitCombatOptions } from './combatResolver'
 import { getEffectiveConfig, type GameConfig } from './config'
-import { createEmptyBeacons, createStarterBag, createUid, createVolatilePiece } from './effects'
+import { buildTileRuntimeForCell, createEmptyBeacons, createStarterBag, createUid, createVolatilePiece } from './effects'
 import { bossRuleRegistry, getCharmDef, getTileDef, pieceUpgradeRegistry } from './factories'
 import { pickRandom, shuffleInPlace } from './rng'
 import { generateShop } from './shopGenerator'
@@ -181,7 +181,7 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
       run.tiles[cell] = {
         uid: createUid(run, 'tile'),
         defId: tid,
-        runtime: def?.initRuntime ? def.initRuntime() : {}
+        runtime: def ? buildTileRuntimeForCell(def, cell, run.rngState) : {}
       }
     }
   } else if (setDef.startingTiles && setDef.startingTiles.length > 0) {
@@ -200,7 +200,7 @@ export function createNewRun(seed: number, difficultyTier = 0, setId: SetId = 's
       run.tiles[cell] = {
         uid: createUid(run, 'tile'),
         defId: tid,
-        runtime: def?.initRuntime ? def.initRuntime() : {}
+        runtime: def ? buildTileRuntimeForCell(def, cell, run.rngState) : {}
       }
     }
   }

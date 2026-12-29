@@ -649,7 +649,7 @@ export function initCombat(
     tile.runtime.usedThisRound = false;
     tile.runtime.disabledThisRound = false;
     if (tile.defId === "kiln_tile") tile.runtime.placeGrows = 0;
-    if (tile.defId === "conveyor_tile") {
+    if (tile.defId === "conveyor_tile" && typeof tile.runtime.direction !== "string") {
       const cellIdx = state.tiles.indexOf(tile) as CellIndex;
       const { row, col } = getCellCoords(cellIdx);
       const dirs: Array<"up" | "down" | "left" | "right"> = [];
@@ -2507,55 +2507,10 @@ export function placePlayerPiece(
     const didRewind = cleanupLineRecords(scoredLines, opts.includeEnemyOs);
     if (didRewind) rewindRequested = true;
 
-    // Task 27a: Reset Enemy Gauge on every player scoring session
-    state.enemyGauge = 0;
-
-    // Task 27a: Apply Stagger strictly for extra physical lines scored (NOT increased by Trifurca)
+    // Apply Stagger strictly for extra physical lines scored (NOT increased by Trifurca)
     const extraPhysicalLines = Math.max(0, linesToScore.length - 1);
     if (extraPhysicalLines > 0) {
-      staggerEnemyGauge(state, extraPhysicalLines * 50, events, "Fork Stagger");
-    }
-
-    // Task 27a: On Fork (effectiveLineCount >= 2, incl. Trifurca), destroy 1 Enemy O weighted Center(6) > Corner(3) > Edge(1)
-    if (effectiveLineCount >= 2) {
-      const enemyCells: CellIndex[] = [];
-      for (let i = 0; i < 9; i++) {
-        const c = i as CellIndex;
-        if (state.grid[c]?.owner === "enemy") enemyCells.push(c);
-      }
-      if (enemyCells.length > 0) {
-        const cellWeight = (c: CellIndex): number =>
-          c === 4 ? 6 : c === 0 || c === 2 || c === 6 || c === 8 ? 3 : 1;
-        const totalWeight = enemyCells.reduce<number>(
-          (sum, c) => sum + cellWeight(c),
-          0,
-        );
-        let roll = nextFloat(run.rngState) * totalWeight;
-        let victim = enemyCells[enemyCells.length - 1]!;
-        for (const c of enemyCells) {
-          const w = cellWeight(c);
-          if (roll < w) {
-            victim = c;
-            break;
-          }
-          roll -= w;
-        }
-        const victimPiece = state.grid[victim]!;
-        state.grid[victim] = null;
-        events.push({
-          type: "ENEMY_PIECE_DESTROYED",
-          cell: victim,
-          pieceUid: victimPiece.uid,
-          source: "Fork",
-        });
-        events.push({
-          type: "PIECE_CLEARED",
-          cell: victim,
-          pieceUid: victimPiece.uid,
-          reason: "score",
-        });
-        notifyEnemyRemovedUnscored(run, state, config, events);
-      }
+      staggerEnemyGauge(state, extraPhysicalLines * 10, events, "Fork Stagger");
     }
 
     // Coronation: when Crowning triggers, 1/3 chance per active copy (+ Prism) to add +1 copy to 1 random non-maxed triggered Beacon.

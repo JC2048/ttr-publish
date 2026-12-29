@@ -329,7 +329,7 @@ export function staggerEnemyGauge(
   events.push({
     type: 'TRIGGER_BADGE',
     source,
-    label: `Stagger ${Math.round(applied)}%`,
+    label: `Stagger ${Number(applied.toFixed(2))}%`,
     cell,
     tone: 'dmg'
   })

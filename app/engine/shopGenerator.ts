@@ -15,6 +15,7 @@ import {
   applyEngravingToPiece,
   applyMaterialToPiece,
   areBeaconTagsMergeCompatible,
+  buildTileRuntimeForCell,
   canDestroyCharm,
   canSellCharm,
   canSellOrMoveBeacon,
@@ -322,6 +323,46 @@ export const ALL_PACK_KINDS: readonly PackKind[] = [
   "large_blueprint",
 ] as const;
 
+export const PACK_WEIGHTS: Readonly<Partial<Record<PackKind, number>>> = {
+  piece: 2,
+  large_piece: 2,
+  volatile: 1,
+  large_volatile: 1,
+  tile: 2,
+  large_tile: 2,
+  charm: 2,
+  rare_charm: 2,
+  general_tricks: 2,
+  big_tricks: 2,
+  coating: 3,
+  mega_coating: 3,
+  chisel: 3,
+  mega_chisel: 3,
+  blueprint: 2,
+  large_blueprint: 2,
+} as const;
+
+function pickWeightedPackKind(
+  run: RunState,
+  pool: readonly PackKind[],
+): PackKind | null {
+  if (pool.length === 0) return null;
+  let total = 0;
+  const weights = pool.map((pk) => {
+    const w = Math.max(0, PACK_WEIGHTS[pk] ?? 0);
+    total += w;
+    return w;
+  });
+  if (total <= 0) return pickRandom(pool, run.rngState);
+  let r = nextFloat(run.rngState) * total;
+  for (let i = 0; i < pool.length; i++) {
+    const w = weights[i]!;
+    if (r < w) return pool[i]!;
+    r -= w;
+  }
+  return pool[pool.length - 1] ?? null;
+}
+
 function getShopShelfCharmIds(shop: ShopState | null | undefined): Set<string> {
   const set = new Set<string>();
   if (!shop) return set;
@@ -351,17 +392,28 @@ function populateShopOffers(
   run: RunState,
   guaranteeRare = false,
   extraExcludedCharmIds?: ReadonlySet<string>,
+  isReroll = false,
 ): { itemOffers: ShopItemOffer[]; packOffers: ShopPackOffer[] } {
   const config = getEffectiveConfig(run.difficultyTier, run.setId);
   const totalSlots = config.shop.charmBeaconSlots + run.wholesaleBonusSlots;
   const itemOffers: ShopItemOffer[] = [];
   const rolledCharmIds = new Set<string>(extraExcludedCharmIds);
+  const isFirstShopInitial = run.round === 1 && !isReroll;
 
   for (let i = 0; i < totalSlots; i++) {
-    const kind: "charm" | "beacon" =
-      nextFloat(run.rngState) < config.shop.beaconOfferChance
-        ? "beacon"
-        : "charm";
+    let kind: "charm" | "beacon";
+    if (isFirstShopInitial && i < config.shop.charmBeaconSlots) {
+      kind = "charm";
+    } else if (i === 0) {
+      kind = "charm";
+    } else if (i === 1) {
+      kind = "beacon";
+    } else {
+      kind =
+        nextFloat(run.rngState) < config.shop.beaconOfferChance
+          ? "beacon"
+          : "charm";
+    }
     const offer = pickOfferForKind(
       run,
       kind,
@@ -373,11 +425,27 @@ function populateShopOffers(
       itemOffers.push(offer);
     }
   }
+  shuffleInPlace(itemOffers, run.rngState);
 
-  // Reworked Packs shelf: 3 packs rolled from the 14 active types (repeats allowed)
+  // Reworked Packs shelf: 3 distinct weighted packs rolled from the 16 active types.
+  // First shop (Round 1 cleared) guarantees a Charm Pack in slot 0 with no roll needed.
   const packOffers: ShopPackOffer[] = [];
-  for (let i = 0; i < config.shop.packSlotCount; i++) {
-    const pk = pickRandom(ALL_PACK_KINDS, run.rngState) ?? "piece";
+  const remainingPacks: PackKind[] = [...ALL_PACK_KINDS];
+  const slotCount = config.shop.packSlotCount;
+  if (run.round === 1 && slotCount > 0) {
+    packOffers.push({
+      uid: createUid(run, "pack"),
+      packKind: "charm",
+      price: Math.max(1, config.shop.packPrices.charm),
+      sold: false,
+    });
+    const charmIdx = remainingPacks.indexOf("charm");
+    if (charmIdx >= 0) remainingPacks.splice(charmIdx, 1);
+  }
+  while (packOffers.length < slotCount && remainingPacks.length > 0) {
+    const pk = pickWeightedPackKind(run, remainingPacks) ?? remainingPacks[0]!;
+    const idx = remainingPacks.indexOf(pk);
+    if (idx >= 0) remainingPacks.splice(idx, 1);
     packOffers.push({
       uid: createUid(run, "pack"),
       packKind: pk,
@@ -519,7 +587,12 @@ export function rerollShop(run: RunState): { ok: boolean; error?: string } {
       item: charm,
     });
   }
-  const fresh = populateShopOffers(run, false, getOpenedPackCharmIds(run.shop));
+  const fresh = populateShopOffers(
+    run,
+    false,
+    getOpenedPackCharmIds(run.shop),
+    true,
+  );
   run.shop.itemOffers = fresh.itemOffers;
   return { ok: true };
 }
@@ -1031,7 +1104,7 @@ export function pickPackOption(
     run.tiles[target.cell] = {
       uid: createUid(run, "tile"),
       defId: def.id,
-      runtime: def.initRuntime ? def.initRuntime() : {},
+      runtime: buildTileRuntimeForCell(def, target.cell, run.rngState),
     };
     run.tilesInstalledThisRun = true;
   } else if (opt.kind === "beacon") {
@@ -1180,7 +1253,7 @@ export function installPendingTile(
   run.tiles[cell] = {
     uid: createUid(run, "tile"),
     defId: def.id,
-    runtime: def.initRuntime ? def.initRuntime() : {},
+    runtime: buildTileRuntimeForCell(def, cell, run.rngState),
   };
   run.tilesInstalledThisRun = true;
   run.shop.pendingTileDefId = null;
@@ -1646,7 +1719,7 @@ export const GREAT_MAGICIAN_SPELL_META: Readonly<
   randomize_half_bag: {
     name: "Shuffle of Fate",
     description:
-      "Randomize Material & Engraving on up to 5 (half) least-upgraded Bag pieces.",
+      "On up to 5 (half) random Bag pieces: independently for Material & Engraving, 50% randomize, 25% remove if present, 25% unchanged.",
     icon: "i-material-symbols-shuffle",
   },
   destroy_hand_for_coins: {
@@ -2186,11 +2259,10 @@ function executeGreatMagicianSpell(
       const count = Math.min(5, Math.floor(bagCandidates.length / 2));
       if (count <= 0)
         return { ok: false, error: "Not enough pieces in Bag" };
-      const upgradeCount = (p: PieceInstance) =>
-        (p.material ? 1 : 0) + (p.engraving ? 1 : 0);
-      const shuffled = shuffleInPlace([...bagCandidates], run.rngState);
-      shuffled.sort((a, b) => upgradeCount(a) - upgradeCount(b));
-      const targets = shuffled.slice(0, count);
+      const targets = shuffleInPlace([...bagCandidates], run.rngState).slice(
+        0,
+        count,
+      );
       const randomizedPieces: { before: PieceInstance; after: PieceInstance }[] =
         [];
       for (const p of targets) {
@@ -2198,10 +2270,22 @@ function executeGreatMagicianSpell(
           ...p,
           runtime: p.runtime ? { ...p.runtime } : undefined,
         };
-        const mat = pickRandom(stdMats, run.rngState);
-        const eng = pickRandom(stdEngs, run.rngState);
-        if (mat) applyMaterialToPiece(p, mat);
-        if (eng) applyEngravingToPiece(p, eng);
+        const matRoll = nextFloat(run.rngState);
+        if (matRoll < 0.5) {
+          const mat = pickRandom(stdMats, run.rngState);
+          if (mat) applyMaterialToPiece(p, mat);
+        } else if (matRoll < 0.75 && p.material !== undefined) {
+          p.material = undefined;
+          p.jadeMult = 0;
+        }
+        const engRoll = nextFloat(run.rngState);
+        if (engRoll < 0.5) {
+          const eng = pickRandom(stdEngs, run.rngState);
+          if (eng) applyEngravingToPiece(p, eng);
+        } else if (engRoll < 0.75 && p.engraving !== undefined) {
+          p.engraving = undefined;
+          p.wanderingBase = 0;
+        }
         const after: PieceInstance = {
           ...p,
           runtime: p.runtime ? { ...p.runtime } : undefined,
@@ -2331,7 +2415,7 @@ function executeGreatMagicianSpell(
         run.tiles[cell] = {
           uid: createUid(run, "tile"),
           defId: def.id,
-          runtime: def.initRuntime ? def.initRuntime() : {},
+          runtime: buildTileRuntimeForCell(def, cell, run.rngState),
         };
         installedIds.add(def.id);
       }

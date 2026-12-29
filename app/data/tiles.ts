@@ -132,7 +132,7 @@ export const TILES = [
     name: "Conveyor Tile",
     category: "Tile · Spatial",
     description:
-      "{trigger:On place:} slide piece {count:1} cell along arrow (can {remove:remove} enemy piece). Rotates each round.",
+      "{trigger:On place:} slide piece {count:1} cell along arrow (can {remove:remove} enemy piece). Direction is set once on install.",
     keywords: [],
     tags: ["remove", "spatial", "tile"],
     cost: 4,

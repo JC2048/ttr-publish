@@ -8,6 +8,7 @@ import type {
   CombatState,
   EngravingId,
   GameEvent,
+  JsonRecord,
   LineId,
   MaterialId,
   OwnedItemState,
@@ -858,6 +859,30 @@ export function calculateWipePreview(state: CombatState, config: GameConfig): Wi
     negatedBySmoke,
     nextWipeNumber
   }
+}
+
+export function getInBoundsConveyorDirections(
+  cell: CellIndex
+): Array<'up' | 'down' | 'left' | 'right'> {
+  const { row, col } = getCellCoords(cell)
+  const dirs: Array<'up' | 'down' | 'left' | 'right'> = []
+  if (row > 0) dirs.push('up')
+  if (row < 2) dirs.push('down')
+  if (col > 0) dirs.push('left')
+  if (col < 2) dirs.push('right')
+  return dirs
+}
+
+export function buildTileRuntimeForCell(
+  def: { id: string; initRuntime?: () => JsonRecord },
+  cell: CellIndex,
+  rngState: RngState
+): JsonRecord {
+  const runtime: JsonRecord = def.initRuntime ? { ...def.initRuntime() } : {}
+  if (def.id === 'conveyor_tile') {
+    runtime.direction = pickRandom(getInBoundsConveyorDirections(cell), rngState) ?? 'right'
+  }
+  return runtime
 }
 
 export function getCellCoords(cell: CellIndex): { row: number; col: number } {

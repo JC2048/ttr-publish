@@ -202,7 +202,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   // --- Common Charm Unlocks (16) ---
   {
     id: "full_metal_line",
-    name: "Full Metal Line",
+    name: "Full Metal Alchemist",
     description: "Score a line made of 3 Steel pieces (Neon counts).",
     icon: "i-material-symbols-hardware",
     category: "unlock_charm",
@@ -652,9 +652,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   },
   {
     id: "legacy_of_the_six",
-    name: "Legacy of \u2588\u2588\u2588\u2588\u2588\u2588",
+    name: "Legacy of \u2588\u2588\u2588\u2588\u2588\u2588\u2588",
     description: "Have a combined formation level of 46 or higher.",
-    hiddenDescription: "Push the blueprint of the grid to its legendary sum.",
+    hiddenDescription: "You need to find the \u2588\u2588th room.",
     icon: "i-material-symbols-auto-awesome",
     category: "prestige",
   },

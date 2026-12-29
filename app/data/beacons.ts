@@ -305,7 +305,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "{trigger:While your piece is on this line:} {count:+5 / +10 / +15 / +20} speed.",
+      "{trigger:While your piece is on this line:} {count:+3 / +6 / +9 / +12} speed.",
     keywords: [],
     tags: ["action", "beacon", "common", "kinetic", "speed"],
     rarity: "common",
@@ -321,7 +321,7 @@ export const BEACONS = [
       const cells = STANDARD_LINES[lineId];
       const hasX = cells.some((c) => state.grid[c]?.owner === "player");
       return hasX
-        ? { playerSpeed: pickLevelValue([5, 10, 15, 20], level) }
+        ? { playerSpeed: pickLevelValue([3, 6, 9, 12], level) }
         : {};
     },
   }),
@@ -331,7 +331,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Action",
     description:
-      "{trigger:Enemy piece placed here:} {advance:advance} {count:20 / 30 / 40 / 50}%.",
+      "{trigger:Enemy piece placed here:} {advance:advance} {count:8 / 16 / 24 / 32}%.",
     keywords: ["advance"],
     tags: ["action", "advance", "beacon", "common", "kinetic"],
     rarity: "common",
@@ -344,7 +344,7 @@ export const BEACONS = [
       iconColorClass: "text-np-usugaki",
     },
     onEnemyPlaced(ctx, _lineId, _item, level) {
-      const pct = pickLevelValue([20, 30, 40, 50], level);
+      const pct = pickLevelValue([8, 16, 24, 32], level);
       advancePlayerGauge(
         ctx.state,
         pct,
@@ -561,7 +561,7 @@ export const BEACONS = [
     beaconCategory: "kinetic",
     category: "Kinetic · Tempo",
     description:
-      "Piece scored on this line: {stagger:stagger} enemy {count:5% / 10% / 15% / 20%}.",
+      "Piece scored on this line: {stagger:stagger} enemy {count:2.5% / 5% / 7.5% / 10%}.",
     keywords: ["stagger"],
     tags: ["beacon", "common", "kinetic", "stagger", "tempo"],
     rarity: "common",
@@ -576,7 +576,7 @@ export const BEACONS = [
     onPieceScoredOnLine(ctx, _lineId, _item, level, cell) {
       staggerEnemyGauge(
         ctx.state,
-        pickLevelValue([5, 10, 15, 20], level),
+        pickLevelValue([2.5, 5, 7.5, 10], level),
         ctx.events,
         "Snare Flare",
         cell,

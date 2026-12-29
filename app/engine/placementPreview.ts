@@ -282,7 +282,7 @@ export function previewPiecePlacement(
             const bDef = getBeaconDef(bItem.defId);
             if (!bDef) continue;
             const effLvl = getEffectiveBeaconLevel(bItem, bDef, crowningActive, astrolabeBonus);
-            const amt = [5, 10, 15, 20][Math.max(0, Math.min(3, effLvl - 1))] ?? 5;
+            const amt = [2.5, 5, 7.5, 10][Math.max(0, Math.min(3, effLvl - 1))] ?? 2.5;
             staggerEnemyGauge(simState, amt, simEvents, "Snare Flare", cell);
           }
         }
@@ -342,13 +342,10 @@ export function previewPiecePlacement(
     // Spurred Heel activates after 1st scoring session
     simState.scoringSessions += 1;
 
-    // On-score enemyGauge reset
-    simState.enemyGauge = 0;
-
-    // Fork 50% Stagger per extra physical line
+    // Fork 10% Stagger per extra physical line
     const extraPhysicalLines = Math.max(0, completedLines.length - 1);
     if (extraPhysicalLines > 0) {
-      staggerEnemyGauge(simState, extraPhysicalLines * 50, simEvents, "Fork Stagger");
+      staggerEnemyGauge(simState, extraPhysicalLines * 10, simEvents, "Fork Stagger");
     }
   }
 

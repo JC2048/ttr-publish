@@ -12,6 +12,7 @@ import {
   animateArriveFromTop,
   animateBagCountBump,
   animateLeaveUpFade,
+  animateMasterPlanPopup,
 } from "~/composables/useFlyAnimation";
 import { useBoardInteraction } from "~/composables/useBoardInteraction";
 import { useHoverInspector } from "~/composables/useHoverInspector";
@@ -24,7 +25,12 @@ import {
   type TooltipSection,
 } from "~/composables/usePieceTooltip";
 import { useTooltipFormatter } from "~/composables/useTooltipFormatter";
-import { FORMATIONS, ensureRunFormations, getFormationStats } from "~/data/formations";
+import {
+  FORMATIONS,
+  ensureRunFormations,
+  getFormationStats,
+  getUnlockedFormations,
+} from "~/data/formations";
 import { getEnemyMaxHpForRun, getRoundSpec } from "~/engine/combatResolver";
 import { formatHp, getEnemyBaseSpeedForRound } from "~/engine/config";
 import {
@@ -350,7 +356,7 @@ const GREAT_MAGICIAN_SHORT_DESC: Readonly<
 > = {
   convert_hand_engraving: "Engrave hand with 1 random engraving",
   convert_hand_material: "Imbue hand with 1 random material",
-  randomize_half_bag: "Randomize half bag pieces (max 5)",
+  randomize_half_bag: "On half bag (max 5): 50% reroll / 25% remove mat & eng",
   destroy_hand_for_coins: "Break 1 random hand piece → +$12",
   fill_trays: "Fill Trick & Volatile trays",
   create_rare_charm: "1 random rare charm (Must have space)",
@@ -497,7 +503,7 @@ const canRerollForge = computed(() => {
   return runStore.run.coins >= FORGE_REROLL_COST;
 });
 
-function onForgeSlotClick(idx: number, slot: ForgeSlotState) {
+function onForgeSlotClick(idx: number, slot: ForgeSlotState, ev?: MouseEvent) {
   if (slot.usedCount >= slot.maxUses || isRerollBlocked.value) return;
   if (slot.kind === "incinerator" || slot.kind === "duplicator") {
     const piece = selectedForgePiece.value;
@@ -536,6 +542,53 @@ function onForgeSlotClick(idx: number, slot: ForgeSlotState) {
   }
   if (FORGE_SECTION_META[slot.kind].targetMode === "instant") {
     interaction.cancelForgeTargeting();
+    if (
+      slot.kind === "great_magician" &&
+      slot.spellId === "master_plan" &&
+      runStore.run
+    ) {
+      const run = runStore.run;
+      const unlocked = getUnlockedFormations(run);
+      const formationsMap = ensureRunFormations(run);
+      const beforeLevels = new Map(
+        unlocked.map((id) => [id, formationsMap[id]?.level ?? 1]),
+      );
+      const hasDraftingMastery = run.charms.some(
+        (c) => c.defId === "drafting_mastery",
+      );
+      const clickEl = (ev?.currentTarget as HTMLElement | null) ?? null;
+      const res = runStore.shopUseForgeSlot(idx);
+      if (res.ok) {
+        const rows = unlocked.map((fId) => {
+          const def = FORMATIONS[fId];
+          const fromLevel = beforeLevels.get(fId) ?? 1;
+          const toLevel = ensureRunFormations(run)[fId]?.level ?? fromLevel + 1;
+          const fromStats = getFormationStats(fId, fromLevel);
+          const toStats = getFormationStats(fId, toLevel);
+          return {
+            name: def.name,
+            previewCells: def.previewFrames[0],
+            fromLevel,
+            toLevel,
+            fromBase: fromStats.base,
+            toBase: toStats.base,
+            fromMult: fromStats.mult,
+            toMult: toStats.mult,
+            baseDelta: toStats.base - fromStats.base,
+            multDelta: Number((toStats.mult - fromStats.mult).toFixed(2)),
+          };
+        });
+        animateMasterPlanPopup(
+          clickEl ?? (document.querySelector(".grid-rows-2") as HTMLElement | null),
+          {
+            rows,
+            draftingMasteryTriggered: hasDraftingMastery,
+            speedRate: playbackStore.animationSpeedRate,
+          },
+        );
+      }
+      return;
+    }
     runStore.shopUseForgeSlot(idx);
     return;
   }
@@ -1481,7 +1534,7 @@ onMounted(() => {
                           : `${FORGE_TILE_COLORS[slot.kind].btn} cursor-pointer`
                     "
                     :disabled="!canUseForgeSlot(slot)"
-                    @click.stop="onForgeSlotClick(sIdx, slot)"
+                    @click.stop="onForgeSlotClick(sIdx, slot, $event)"
                   >
                     {{ getForgePurchaseLabel(sIdx, slot) }}
                   </button>
@@ -1507,7 +1560,7 @@ onMounted(() => {
                           ? 'Select a tagged Charm or Beacon first'
                           : undefined
                   "
-                  @click.stop="onForgeSlotClick(sIdx, slot)"
+                  @click.stop="onForgeSlotClick(sIdx, slot, $event)"
                 >
                   {{ getForgePurchaseLabel(sIdx, slot) }}
                 </button>

@@ -261,7 +261,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   // TODO: Provisional shop slot counts, pack prices, and rarity weights pending final balance pass.
   shop: {
     charmBeaconSlots: 4,
-    beaconOfferChance: 0.6,
+    beaconOfferChance: 0.4,
     trickSlots: 0,
     packSlotCount: 3,
     packOfferCount: 3,

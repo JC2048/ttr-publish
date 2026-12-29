@@ -248,7 +248,7 @@ export const TRICKS = [
     id: "time_stop",
     name: "Time Stop",
     category: "Trick · Tempo",
-    description: "{advance:Advance} {count:100%}.",
+    description: "{advance:Advance} {count:150%}.",
     keywords: ["trick", "advance"],
     tags: ["advance", "rare", "tempo", "trick", "utility"],
     rarity: "rare",
@@ -267,7 +267,7 @@ export const TRICKS = [
     execute(ctx) {
       advancePlayerGauge(
         ctx.state,
-        ctx.config.actionGaugeGoal,
+        Math.round(ctx.config.actionGaugeGoal * 1.5),
         ctx.config,
         ctx.events,
         "Time Stop",
@@ -275,7 +275,7 @@ export const TRICKS = [
       ctx.events.push({
         type: "TRIGGER_BADGE",
         source: "Time Stop",
-        label: "+100% Action!",
+        label: "+150% Action!",
         tone: "count",
       });
       return { ok: true };
