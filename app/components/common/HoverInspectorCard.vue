@@ -42,6 +42,7 @@ const selectedPieceFallback = computed<InspectedTarget | null>(() => {
   if (!sel || !run) return null
   if (sel.source === 'hand') {
     const piece = run.combat?.hand.find(p => p?.uid === sel.uid)
+      ?? run.shop?.openPack?.targetPieces?.find(p => p.uid === sel.uid)
       ?? run.shop?.previewHand.find(p => p.uid === sel.uid)
       ?? null
     return piece ? { kind: 'piece', piece } : null
@@ -358,23 +359,32 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
         class="rounded-xl border border-slate-700/80 bg-slate-950/90 shadow-lg"
         :class="isDualHover ? 'p-1.5' : 'p-2.5'"
       >
-        <div
-          class="flex items-center gap-1.5 font-extrabold leading-tight"
-          :class="[card.headerClass, isDualHover ? 'text-[10px]' : 'text-[11px]']"
-        >
-          <span>{{ card.title }}</span>
-          <span
-            class="rounded bg-slate-800/90 px-1 py-0 font-bold uppercase tracking-wider text-slate-300"
-            :class="isDualHover ? 'text-[8px]' : 'text-[9px]'"
-          >
-            {{ card.tag }}
-          </span>
-        </div>
-        <div
-          class="mt-0.5 leading-snug"
-          :class="isDualHover ? 'text-[10px]' : 'text-[11px]'"
-        >
-          <CommonSemanticText :text="card.description" :highlight-keywords="false" />
+        <div class="flex items-center gap-2">
+          <CommonFormationMiniGrid
+            v-if="card.formationId"
+            :formation-id="card.formationId"
+            :size="isDualHover ? 'xs' : 'sm'"
+          />
+          <div class="min-w-0 flex-1">
+            <div
+              class="flex items-center gap-1.5 font-extrabold leading-tight"
+              :class="[card.headerClass, isDualHover ? 'text-[10px]' : 'text-[11px]']"
+            >
+              <span>{{ card.title }}</span>
+              <span
+                class="rounded bg-slate-800/90 px-1 py-0 font-bold uppercase tracking-wider text-slate-300"
+                :class="isDualHover ? 'text-[8px]' : 'text-[9px]'"
+              >
+                {{ card.tag }}
+              </span>
+            </div>
+            <div
+              class="mt-0.5 leading-snug"
+              :class="isDualHover ? 'text-[10px]' : 'text-[11px]'"
+            >
+              <CommonSemanticText :text="card.description" :highlight-keywords="false" />
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -395,19 +405,28 @@ const extraCards = computed<KeywordTooltipCard[]>(() => {
       :key="card.key"
       class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-2.5 shadow-lg"
     >
-      <div
-        class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight"
-        :class="card.headerClass"
-      >
-        <span>{{ card.title }}</span>
-        <span
-          class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300"
-        >
-          {{ card.tag }}
-        </span>
-      </div>
-      <div class="mt-0.5 text-[11px] leading-snug">
-        <CommonSemanticText :text="card.description" :highlight-keywords="false" />
+      <div class="flex items-center gap-2">
+        <CommonFormationMiniGrid
+          v-if="card.formationId"
+          :formation-id="card.formationId"
+          size="sm"
+        />
+        <div class="min-w-0 flex-1">
+          <div
+            class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight"
+            :class="card.headerClass"
+          >
+            <span>{{ card.title }}</span>
+            <span
+              class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300"
+            >
+              {{ card.tag }}
+            </span>
+          </div>
+          <div class="mt-0.5 text-[11px] leading-snug">
+            <CommonSemanticText :text="card.description" :highlight-keywords="false" />
+          </div>
+        </div>
       </div>
     </div>
   </div>

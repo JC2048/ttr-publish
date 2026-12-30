@@ -28,6 +28,7 @@ import { useTooltipFormatter } from "~/composables/useTooltipFormatter";
 import {
   FORMATIONS,
   ensureRunFormations,
+  getFormationPreviewFrames,
   getFormationStats,
   getUnlockedFormations,
 } from "~/data/formations";
@@ -354,10 +355,9 @@ const FORGE_TILE_COLORS: Readonly<
 const GREAT_MAGICIAN_SHORT_DESC: Readonly<
   Record<GreatMagicianSpellId, string>
 > = {
-  convert_hand_engraving: "Engrave hand with 1 random engraving",
-  convert_hand_material: "Imbue hand with 1 random material",
-  randomize_half_bag: "On half bag (max 5): 50% reroll / 25% remove mat & eng",
-  destroy_hand_for_coins: "Break 1 random hand piece → +$12",
+  convert_hand_engraving: "Engrave 4 random bag pieces with 1 engraving",
+  convert_hand_material: "Imbue 4 random bag pieces with 1 material",
+  randomize_half_bag: "4 random bag pieces: 10% plain / 30% eng / 30% mat / 30% both",
   fill_trays: "Fill Trick & Volatile trays",
   create_rare_charm: "1 random rare charm (Must have space)",
   create_everlasting_mythic: "1 random Everlasting mythic charm",
@@ -400,7 +400,7 @@ function getForgeSimpleDesc(slot: ForgeSlotState): string {
       if (!slot.formationId || !runStore.run) return "Upgrade Formation";
       const fDef = FORMATIONS[slot.formationId];
       const lvl = ensureRunFormations(runStore.run)[slot.formationId]?.level ?? 1;
-      return `${fDef.name}\nLv ${lvl} → Lv ${lvl + 1}`;
+      return `${fDef.name}\nLv ${lvl} → Lv ${lvl + 3}`;
     }
   }
 }
@@ -649,16 +649,6 @@ onBeforeUnmount(() => {
   if (typeof window !== "undefined") {
     window.removeEventListener("keydown", onShopKeydown);
   }
-});
-
-const isCoatingOrChiselPackOpen = computed(() => {
-  const pk = shop.value?.openPack?.packKind;
-  return (
-    pk === "coating" ||
-    pk === "mega_coating" ||
-    pk === "chisel" ||
-    pk === "mega_chisel"
-  );
 });
 
 // Keep sold items in place inside fixed-size slot wrappers so remaining items do not shift
@@ -1242,10 +1232,6 @@ onMounted(() => {
         >
           <!-- 3-Zone Shop Layout: Row 1 full-width Charms & Beacons (4+ slots) + Row 2 Packs & Kits (3 slots) & 2 Forge tiles -->
           <div class="relative w-full grid grid-rows-2 gap-3">
-            <ModalsPackOpenModal
-              v-if="shop?.openPack && isCoatingOrChiselPackOpen"
-              :anchored="true"
-            />
             <!-- Row 1: Full-width Charms & Beacons (4+ slots) -->
             <div class="min-h-[156px] w-full">
               <div
@@ -1298,10 +1284,10 @@ onMounted(() => {
 
             <!-- Row 2: Packs & Kits (left) + 2 standalone vertical Forge tiles (right) -->
             <div
-              class="relative grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 min-h-[156px]"
+              class="relative grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 h-[164px]"
             >
               <ModalsPackOpenModal
-                v-if="shop?.openPack && !isCoatingOrChiselPackOpen"
+                v-if="shop?.openPack"
                 :anchored="true"
               />
               <div
@@ -1422,7 +1408,7 @@ onMounted(() => {
                   </div>
                   <LineCyclePreview
                     v-else-if="slot.kind === 'drafting_table' && slot.formationId && FORMATIONS[slot.formationId]"
-                    :frames="FORMATIONS[slot.formationId].previewFrames"
+                    :frames="getFormationPreviewFrames(slot.formationId, runStore.run)"
                     size="sm"
                     :class="slot.usedCount >= slot.maxUses ? 'grayscale opacity-50' : ''"
                   />
@@ -1508,35 +1494,6 @@ onMounted(() => {
                     @click.stop="onApplyTemperFromTile(sIdx, slot, 'mult')"
                   >
                     ${{ getTemperButtonCost(slot) }}
-                  </button>
-                </div>
-                <div
-                  v-else-if="slot.kind === 'drafting_table'"
-                  class="relative z-10 flex flex-col gap-1 w-full"
-                >
-                  <button
-                    v-if="slot.usedCount === 0 && (slot.freeRerollsLeft ?? 0) > 0"
-                    type="button"
-                    class="w-full rounded-md border border-indigo-400/50 bg-indigo-950/70 px-1.5 py-0.5 text-[9.5px] font-bold text-indigo-200 hover:bg-indigo-900/70 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                    :disabled="isRerollBlocked"
-                    @click.stop="runStore.shopRerollDraftingTable(sIdx)"
-                  >
-                    $0 Reroll ({{ slot.freeRerollsLeft }})
-                  </button>
-                  <button
-                    type="button"
-                    class="w-full rounded-lg border px-2 py-1.5 text-xs font-black uppercase tracking-wide leading-none tabular-nums transition-colors"
-                    :class="
-                      slot.usedCount >= slot.maxUses
-                        ? 'border-slate-800 bg-slate-900/60 text-slate-600 cursor-not-allowed'
-                        : !canUseForgeSlot(slot)
-                          ? 'border-slate-700/80 bg-slate-900/70 text-slate-500 cursor-not-allowed'
-                          : `${FORGE_TILE_COLORS[slot.kind].btn} cursor-pointer`
-                    "
-                    :disabled="!canUseForgeSlot(slot)"
-                    @click.stop="onForgeSlotClick(sIdx, slot, $event)"
-                  >
-                    {{ getForgePurchaseLabel(sIdx, slot) }}
                   </button>
                 </div>
                 <button
@@ -1685,9 +1642,8 @@ onMounted(() => {
       </div>
     </main>
 
-    <!-- Persistent Bottom Dock: Volatile (Left) · Random Preview Hand + Bag (Center) · Run Info · Tricks (Right) -->
+    <!-- Persistent Bottom Dock: Volatile (Left) · Shop Buttons / Temp Hand + Bag (Center) · Tricks (Right) -->
     <div class="relative shrink-0">
-      <ShopShuffleOfFateTray />
       <CombatHandAndTray
         mode="shop"
         @open-bag="emit('openBag')"

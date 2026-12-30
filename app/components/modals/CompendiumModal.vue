@@ -418,6 +418,7 @@ const majorBosses = computed(() => BOSS_RULES.filter(b => b.bossClass === 'major
 const keywordGroups = computed(() => {
   const buckets: Array<{ key: string; label: string; tag: string; items: Array<{ id: CoreKeywordId; def: (typeof KEYWORD_DEFINITIONS)[CoreKeywordId] }> }> = [
     { key: 'keyword', label: 'Keywords', tag: 'Keyword', items: [] },
+    { key: 'formation', label: 'Formations', tag: 'Formation', items: [] },
     { key: 'charm_tag', label: 'Charm Tags', tag: 'Charm Tag', items: [] },
     { key: 'beacon_tag', label: 'Beacon Tags', tag: 'Beacon Tag', items: [] }
   ]
@@ -1294,17 +1295,26 @@ async function toggleSearchMode() {
                     :key="kw.id"
                     class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-3 shadow-lg"
                   >
-                    <div
-                      class="flex items-center gap-1.5 text-xs font-extrabold leading-tight"
-                      :class="kw.def.headerClass"
-                    >
-                      <span>{{ kw.def.label }}</span>
-                      <span class="rounded bg-slate-800/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-300">
-                        {{ kw.def.tag }}
-                      </span>
-                    </div>
-                    <div class="mt-1 text-xs leading-snug text-slate-300">
-                      <CommonSemanticText :text="kw.def.description" :chance-context="null" :highlight-keywords="false" />
+                    <div class="flex items-center gap-2.5">
+                      <CommonFormationMiniGrid
+                        v-if="kw.def.formationId"
+                        :formation-id="kw.def.formationId"
+                        size="sm"
+                      />
+                      <div class="min-w-0 flex-1">
+                        <div
+                          class="flex items-center gap-1.5 text-xs font-extrabold leading-tight"
+                          :class="kw.def.headerClass"
+                        >
+                          <span>{{ kw.def.label }}</span>
+                          <span class="rounded bg-slate-800/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-300">
+                            {{ kw.def.tag }}
+                          </span>
+                        </div>
+                        <div class="mt-1 text-xs leading-snug text-slate-300">
+                          <CommonSemanticText :text="kw.def.description" :chance-context="null" :highlight-keywords="false" />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>

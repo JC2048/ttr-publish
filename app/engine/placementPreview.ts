@@ -304,8 +304,8 @@ export function previewPiecePlacement(
         }
       }
 
-      // Pocket Watch (+50% AA on diagonal)
-      if (line.isDiagonal && pocketWatchCount > 0) {
+      // Pocket Watch (+50% AA on diagonal formation)
+      if (formationIds.includes("diagonal") && pocketWatchCount > 0) {
         for (let i = 0; i < pocketWatchCount; i++) {
           advancePlayerGauge(simState, 50, config, simEvents, "Pocket Watch", { fromLineScore: true });
         }

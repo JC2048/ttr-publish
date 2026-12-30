@@ -187,23 +187,32 @@ const computedCardStyle = computed(() =>
       class="rounded-xl border border-slate-700/80 bg-slate-950/90 shadow-lg"
       :class="compactKeywords ? 'p-1.5' : 'p-2.5'"
     >
-      <div
-        class="flex items-center gap-1.5 font-extrabold leading-tight"
-        :class="[card.headerClass, compactKeywords ? 'text-[10px]' : 'text-[11px]']"
-      >
-        <span>{{ card.title }}</span>
-        <span
-          class="rounded bg-slate-800/90 px-1 py-0 font-bold uppercase tracking-wider text-slate-300"
-          :class="compactKeywords ? 'text-[8px]' : 'text-[9px]'"
-        >
-          {{ card.tag }}
-        </span>
-      </div>
-      <div
-        class="mt-0.5 leading-snug"
-        :class="compactKeywords ? 'text-[10px]' : 'text-[11px]'"
-      >
-        <CommonSemanticText :text="card.description" :chance-context="chanceContext" :highlight-keywords="false" />
+      <div class="flex items-center gap-2">
+        <CommonFormationMiniGrid
+          v-if="card.formationId"
+          :formation-id="card.formationId"
+          :size="compactKeywords ? 'xs' : 'sm'"
+        />
+        <div class="min-w-0 flex-1">
+          <div
+            class="flex items-center gap-1.5 font-extrabold leading-tight"
+            :class="[card.headerClass, compactKeywords ? 'text-[10px]' : 'text-[11px]']"
+          >
+            <span>{{ card.title }}</span>
+            <span
+              class="rounded bg-slate-800/90 px-1 py-0 font-bold uppercase tracking-wider text-slate-300"
+              :class="compactKeywords ? 'text-[8px]' : 'text-[9px]'"
+            >
+              {{ card.tag }}
+            </span>
+          </div>
+          <div
+            class="mt-0.5 leading-snug"
+            :class="compactKeywords ? 'text-[10px]' : 'text-[11px]'"
+          >
+            <CommonSemanticText :text="card.description" :chance-context="chanceContext" :highlight-keywords="false" />
+          </div>
+        </div>
       </div>
     </div>
   </div>

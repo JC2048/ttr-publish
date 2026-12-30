@@ -85,9 +85,14 @@ const totalCount = computed(() =>
 </script>
 
 <template>
-  <USlideover v-model:open="open" title="Permanent Bag" :description="`${totalCount} pieces (floor: ${runStore.effectiveConfig.minBagFloor})`">
+  <USlideover
+    v-model:open="open"
+    title="Permanent Bag"
+    :description="`${totalCount} pieces (floor: ${runStore.effectiveConfig.minBagFloor})`"
+    :ui="{ content: 'max-w-lg', body: 'p-4' }"
+  >
     <template #body>
-      <div class="flex min-h-full flex-col items-center justify-center gap-4 p-1">
+      <div class="flex flex-col items-stretch justify-start gap-4 p-1">
         <!-- Sort Toggle -->
         <div class="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sort</span>
@@ -115,10 +120,10 @@ const totalCount = computed(() =>
         <template v-for="(sec, sIdx) in sections" :key="sec.key">
           <hr v-if="sIdx > 0" class="w-full border-slate-800" />
           <div class="w-full">
-            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-300 mb-2">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-300 mb-1">
               {{ sec.title }}: {{ sec.pieces.length }}
             </div>
-            <div v-if="sec.pieces.length > 0" class="flex max-h-[12rem] flex-wrap gap-3 overflow-y-auto">
+            <div v-if="sec.pieces.length > 0" class="flex max-h-[18rem] flex-wrap gap-3.5 overflow-y-auto px-2.5 py-3">
               <CommonAppIcon
                 v-for="piece in sec.pieces"
                 :key="piece.uid"

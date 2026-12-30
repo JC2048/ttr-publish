@@ -266,6 +266,7 @@ export function buildPieceTooltip(
           : totalBonusBase > 0
             ? "text-sky-400"
             : "text-slate-100",
+      shimmer: mat?.visual.shimmer,
     },
   };
 }

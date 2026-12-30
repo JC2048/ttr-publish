@@ -35,9 +35,10 @@ export const MATERIALS = [
     tags: ["coins", "currency", "gold", "material", "wipe"],
     visual: {
       icon: "i-material-symbols-monetization-on",
-      bgClass: "bg-np-kyara",
+      bgClass: "bg-yellow-600/65",
       borderClass: "border-np-yamabuki",
       iconColorClass: "text-np-yamabuki",
+      shimmer: true,
     },
     onScore(ctx) {
       addCoins(ctx.state, 2, ctx.events, "Gold");
@@ -126,7 +127,7 @@ export const MATERIALS = [
     excludeFromVolatile: true,
     visual: {
       icon: "i-material-symbols-spa",
-      bgClass: "bg-np-kyara",
+      bgClass: "bg-np-kohaku/45",
       borderClass: "border-np-kohaku",
       iconColorClass: "text-np-usugaki",
     },
@@ -144,7 +145,7 @@ export const MATERIALS = [
     visual: {
       icon: "i-material-symbols-cable",
       bgClass: "bg-np-kyara",
-      borderClass: "border-np-usugaki",
+      borderClass: "border-amber-700",
       iconColorClass: "text-np-rokusyoh",
     },
   }),

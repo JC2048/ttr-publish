@@ -298,3 +298,37 @@ body,
 .ttr-reorder-move {
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+@keyframes ttr-gold-sheen {
+  0%, 78% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  81% {
+    opacity: 0.9;
+  }
+  96% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.ttr-gold-sheen {
+  position: absolute;
+  inset: -20% 0;
+  width: 48%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 220, 0.18) 25%,
+    rgba(255, 251, 235, 0.62) 50%,
+    rgba(255, 250, 220, 0.18) 75%,
+    transparent 100%
+  );
+  animation: ttr-gold-sheen 4.5s ease-in-out infinite;
+}

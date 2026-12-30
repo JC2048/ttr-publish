@@ -675,6 +675,29 @@ function confirmClearSave() {
               {{ metaStore.meta.skipBossAnimation ? "On" : "Off" }}
             </UButton>
           </div>
+
+          <!-- Hide Basic Tooltips -->
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold text-slate-200">Hide Basic Tooltips</div>
+              <div class="text-[10px] text-slate-400">
+                Hide general keyword sub-cards (keeps upgrades, tags, and formations)
+              </div>
+            </div>
+            <UButton
+              size="xs"
+              :color="metaStore.meta.hideBasicTooltips ? 'primary' : 'neutral'"
+              variant="soft"
+              :icon="
+                metaStore.meta.hideBasicTooltips
+                  ? 'i-material-symbols-visibility-off'
+                  : 'i-material-symbols-visibility'
+              "
+              @click="metaStore.toggleHideBasicTooltips()"
+            >
+              {{ metaStore.meta.hideBasicTooltips ? "On" : "Off" }}
+            </UButton>
+          </div>
         </div>
 
         <!-- Grid Key Layout (Shift + 1-9) -->

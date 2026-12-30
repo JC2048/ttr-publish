@@ -37,7 +37,6 @@ import {
   installPendingBeacon,
   installPendingTile,
   pickPackOption,
-  rerollDraftingTable as engineRerollDraftingTable,
   rerollForgeSlots as engineRerollForgeSlots,
   rerollShop,
   sellBeacon as engineSellBeacon,
@@ -875,17 +874,6 @@ export const useRunStore = defineStore('run', () => {
     return true
   }
 
-  function shopRerollDraftingTable(slotIndex: number): boolean {
-    if (!run.value) return false
-    const res = engineRerollDraftingTable(run.value, slotIndex)
-    if (!res.ok) {
-      setError(res.error ?? 'Cannot reroll Drafting Table')
-      return false
-    }
-    checkpointIfStable()
-    return true
-  }
-
   function shopUseForgeSlot(slotIndex: number, payload?: ForgeUsePayload): { ok: boolean; message?: string } {
     if (!run.value) return { ok: false }
     const prevSpent = run.value.coinsSpent
@@ -932,19 +920,11 @@ export const useRunStore = defineStore('run', () => {
       }
     } else if (
       slotBefore?.kind === 'great_magician' &&
-      (slotBefore.spellId === 'convert_hand_engraving' || slotBefore.spellId === 'convert_hand_material')
-    ) {
-      const items = beforePreviewHand.map(before => ({
-        uid: before.uid,
-        before,
-        wasSelected: selectedHandUid === before.uid
-      }))
-      if (items.length > 0) {
-        playbackStore.triggerHandPieceModify(items)
-      }
-    } else if (
-      slotBefore?.kind === 'great_magician' &&
-      slotBefore.spellId === 'randomize_half_bag' &&
+      (
+        slotBefore.spellId === 'convert_hand_engraving' ||
+        slotBefore.spellId === 'convert_hand_material' ||
+        slotBefore.spellId === 'randomize_half_bag'
+      ) &&
       res.randomizedPieces &&
       res.randomizedPieces.length > 0
     ) {
@@ -1991,7 +1971,6 @@ export const useRunStore = defineStore('run', () => {
     shopCancelPendingBeacon,
     shopSkipPack,
     shopRerollForge,
-    shopRerollDraftingTable,
     shopUseForgeSlot,
     shopSell,
     sellBeaconAt,

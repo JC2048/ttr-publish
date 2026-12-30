@@ -2,7 +2,7 @@ import type { CharmShapeId } from '../composables/usePolygonShape'
 
 export type CellIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 export type LineId = 'R0' | 'R1' | 'R2' | 'C0' | 'C1' | 'C2' | 'D0' | 'D1'
-export type FormationId = 'vertical' | 'horizontal' | 'cross' | 'diagonal' | 'fork' | 'bent' | 'torus'
+export type FormationId = 'vertical' | 'horizontal' | 'cross' | 'diagonal' | 'fork' | 'bent'
 
 export interface FormationProgress {
   level: number
@@ -93,6 +93,7 @@ export interface VisualToken {
   charmShape?: CharmShapeId
   mythicGlow?: boolean
   hideIcon?: boolean
+  shimmer?: boolean
 }
 
 export interface RngState {
@@ -476,7 +477,6 @@ export type GreatMagicianSpellId =
   | 'convert_hand_engraving'
   | 'convert_hand_material'
   | 'randomize_half_bag'
-  | 'destroy_hand_for_coins'
   | 'fill_trays'
   | 'create_rare_charm'
   | 'create_everlasting_mythic'

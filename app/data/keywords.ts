@@ -1,4 +1,10 @@
-import type { EngravingId, MaterialId, TileId, VolatileId } from "../engine/types";
+import type {
+  EngravingId,
+  FormationId,
+  MaterialId,
+  TileId,
+  VolatileId,
+} from "../engine/types";
 
 export type CoreKeywordId =
   | "break"
@@ -12,6 +18,9 @@ export type CoreKeywordId =
   | "plain"
   | "material"
   | "engraving"
+  | "tile"
+  | "beacon"
+  | "charm"
   | "fork"
   | "wipe"
   | "retrigger"
@@ -22,15 +31,27 @@ export type CoreKeywordId =
   | "rental"
   | "anchoring"
   | "fragile"
-  | "formation";
+  | "formation"
+  | "vertical"
+  | "horizontal"
+  | "cross"
+  | "diagonal"
+  | "bent";
 
-export type KeywordId = CoreKeywordId | MaterialId | EngravingId | VolatileId | TileId;
+export type KeywordId =
+  | CoreKeywordId
+  | MaterialId
+  | EngravingId
+  | VolatileId
+  | TileId;
 
 export interface KeywordDefinition {
   label: string;
   tag: string;
   headerClass: string;
   description: string;
+  formationId?: FormationId;
+  basic?: boolean;
 }
 
 export const KEYWORD_DEFINITIONS: Readonly<
@@ -40,6 +61,7 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Piece breaking",
     tag: "Keyword",
     headerClass: "text-orange-400",
+    basic: true,
     description:
       "{break:Breaking} a piece will permanently remove it from your bag.",
   },
@@ -47,12 +69,14 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Single-use",
     tag: "Keyword",
     headerClass: "text-orange-400",
+    basic: true,
     description: "Consumed forever after clearing; never enters your bag.",
   },
   volatile: {
     label: "Volatile",
     tag: "Keyword",
     headerClass: "text-orange-400",
+    basic: true,
     description:
       "Single-use pieces with extra effect. Permanently {break:destroyed} when removed from the board.",
   },
@@ -60,6 +84,7 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Trick",
     tag: "Keyword",
     headerClass: "text-np-fuji",
+    basic: true,
     description:
       "Single-use consumable played during combat (or in shop if stated).",
   },
@@ -67,12 +92,14 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Shield",
     tag: "Keyword",
     headerClass: "text-cyan-300",
+    basic: true,
     description: "Each {shield:shield} blocks {dmg:1} damage.",
   },
   advance: {
     label: "Advance",
     tag: "Keyword",
     headerClass: "text-np-sora",
+    basic: true,
     description:
       "Fills your turn bar early. Halves in efficiency every {count:100%} banked.",
   },
@@ -80,6 +107,7 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Stagger",
     tag: "Keyword",
     headerClass: "text-blue-300",
+    basic: true,
     description:
       "Enemy must wait through {stagger:stagger} before its turn bar can fill.",
   },
@@ -87,12 +115,14 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Discard",
     tag: "Keyword",
     headerClass: "text-sky-300",
+    basic: true,
     description: "{discard:Discards} your current hand and draws a fresh hand.",
   },
   plain: {
     label: "Plain",
     tag: "Keyword",
     headerClass: "text-slate-100",
+    basic: true,
     description:
       "A piece with neither a {material:material} nor an {engraving:engraving}.",
   },
@@ -100,25 +130,50 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Material",
     tag: "Keyword",
     headerClass: "text-amber-300",
+    basic: true,
     description: "Piece coating slot. Works alongside an {engraving:engraving}",
   },
   engraving: {
     label: "Engraving",
     tag: "Keyword",
     headerClass: "text-sky-300",
-    description: "Piece mark slot. Works alongside a {material:material}.",
+    basic: true,
+    description: "Piece glyph slot. Works alongside a {material:material}.",
+  },
+  tile: {
+    label: "Tile",
+    tag: "Keyword",
+    headerClass: "text-emerald-300",
+    basic: true,
+    description: "Upgrade that are in the board cells.",
+  },
+  beacon: {
+    label: "Beacon",
+    tag: "Keyword",
+    headerClass: "text-np-fuji",
+    basic: true,
+    description: "Side-lane upgrade that governs a line.",
+  },
+  charm: {
+    label: "Charm",
+    tag: "Keyword",
+    headerClass: "text-np-nadeshiko",
+    basic: true,
+    description: "Passive upgrade in the top charm bar.",
   },
   fork: {
     label: "Fork",
-    tag: "Keyword",
+    tag: "Formation",
     headerClass: "text-indigo-300",
+    formationId: "fork",
     description:
-      "Completing {count:2+} lines in one placement. Grants bonus {mult:mult}, {remove:removes} {count:1} enemy piece, and {stagger:staggers} the enemy.",
+      "Triggering {count:2+} lines in one placement. Grants bonus {mult:fork mult} and {stagger:staggers} the enemy.",
   },
   wipe: {
     label: "Wipe",
     tag: "Keyword",
     headerClass: "text-orange-400",
+    basic: true,
     description:
       "Occurs when the board is full. Clears all pieces and {dmg:damages} both sides.",
   },
@@ -126,6 +181,7 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Retrigger",
     tag: "Keyword",
     headerClass: "text-np-benimidori",
+    basic: true,
     description:
       "Triggers an effect an additional time (cannot trigger other {retrigger:retriggers}).",
   },
@@ -133,12 +189,14 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Vanishing",
     tag: "Keyword",
     headerClass: "text-np-usugaki",
+    basic: true,
     description: "{break:Breaks} permanently when leaving the board.",
   },
   protected: {
     label: "Protected",
     tag: "Keyword",
     headerClass: "text-np-fuji",
+    basic: true,
     description:
       "Stays on the board when cleared or {wipe:wiped}, then loses {protected:Protected}.",
   },
@@ -146,6 +204,7 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Disabled",
     tag: "Keyword",
     headerClass: "text-rose-400",
+    basic: true,
     description: "Piece effects are inactive for the rest of the round.",
   },
   everlasting: {
@@ -176,8 +235,44 @@ export const KEYWORD_DEFINITIONS: Readonly<
     label: "Formation",
     tag: "Keyword",
     headerClass: "text-indigo-300",
+    basic: true,
     description:
-      "Line pattern that grants starting {base:base} and {mult:mult}. Level up formations in blueprint packs or the forge.",
+      "Line pattern that grants starting {base:base} and {mult:mult}. Level up {formation:formations} in blueprint packs or the forge.",
+  },
+  vertical: {
+    label: "Vertical",
+    tag: "Formation",
+    headerClass: "text-indigo-300",
+    formationId: "vertical",
+    description: "Left or right column.",
+  },
+  horizontal: {
+    label: "Horizontal",
+    tag: "Formation",
+    headerClass: "text-indigo-300",
+    formationId: "horizontal",
+    description: "Top or bottom row.",
+  },
+  cross: {
+    label: "Cross",
+    tag: "Formation",
+    headerClass: "text-indigo-300",
+    formationId: "cross",
+    description: "Middle row or middle column.",
+  },
+  diagonal: {
+    label: "Diagonal",
+    tag: "Formation",
+    headerClass: "text-indigo-300",
+    formationId: "diagonal",
+    description: "Any slanted line.",
+  },
+  bent: {
+    label: "Bent",
+    tag: "Formation",
+    headerClass: "text-indigo-300",
+    formationId: "bent",
+    description: "Refracted L-shaped line through center (Bent Prism).",
   },
 };
 
@@ -193,15 +288,23 @@ export const KEYWORD_ORDER: readonly CoreKeywordId[] = [
   "plain",
   "material",
   "engraving",
-  "fork",
+  "tile",
+  "beacon",
+  "charm",
   "wipe",
   "retrigger",
   "vanishing",
   "protected",
   "disabled",
+  "formation",
+  "vertical",
+  "horizontal",
+  "cross",
+  "diagonal",
+  "fork",
+  "bent",
   "everlasting",
   "rental",
   "anchoring",
   "fragile",
-  "formation",
 ] as const;

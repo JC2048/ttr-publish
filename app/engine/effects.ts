@@ -6,6 +6,7 @@ import { pickRandom, rollChance } from './rng'
 import type {
   CellIndex,
   CombatState,
+  CompletedLine,
   EngravingId,
   GameEvent,
   JsonRecord,
@@ -803,17 +804,75 @@ export function addAegis(
   return gained
 }
 
-export function getGuidingStarRollsForCell(
+export function notifyKaleidoscopeBeaconTriggered(
+  run: RunState,
+  state: CombatState,
+  config: GameConfig,
+  events: GameEvent[],
+  beaconItem: OwnedItemState,
+  beaconDef: BeaconDef,
+  effectiveLevel: number,
+  triggeredCell?: CellIndex
+): void {
+  const noop = () => {}
+  const placeholderLine: CompletedLine = { id: 'R0', beaconLineId: null, cells: [0, 1, 2], isDiagonal: false }
+  for (const charm of state.charms) {
+    if (charm.defId !== 'kaleidoscope') continue
+    if (!isCharmActive(state, charm.uid)) continue
+    const cDef = getCharmDef(charm.defId)
+    if (!cDef?.onBeaconTriggered) continue
+    cDef.onBeaconTriggered(
+      {
+        run,
+        state,
+        config,
+        rngState: run.rngState,
+        events,
+        line: placeholderLine,
+        lineCount: 0,
+        pieces: [],
+        addBase: noop,
+        addMult: noop,
+        mulMult: noop,
+        addFollowUp: noop,
+        healPlayer: noop,
+        gainAegis: noop,
+        isPrismCopy: false,
+        actorUid: charm.uid,
+        triggeredCell
+      },
+      beaconItem,
+      beaconDef,
+      effectiveLevel,
+      charm
+    )
+  }
+}
+
+export function getGuidingStarBeaconLinesForCell(
   state: CombatState,
   cell: CellIndex
-): number {
-  let best = 1
+): LineId[] {
+  const lines: LineId[] = []
   for (const lineId of LINE_ORDER) {
     if (!STANDARD_LINES[lineId].includes(cell)) continue
     const b = state.beacons[lineId]
     if (!b) continue
     const bDef = getBeaconDef(b.defId)
     if (!bDef?.grantsGuidingStar) continue
+    lines.push(lineId)
+  }
+  return lines
+}
+
+export function getGuidingStarRollsForCell(
+  state: CombatState,
+  cell: CellIndex
+): number {
+  let best = 1
+  for (const lineId of getGuidingStarBeaconLinesForCell(state, cell)) {
+    const b = state.beacons[lineId]!
+    const bDef = getBeaconDef(b.defId)!
     const effLvl = getEffectiveBeaconLevel(
       b,
       bDef,

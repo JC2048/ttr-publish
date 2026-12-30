@@ -12,7 +12,7 @@ import { canSellCharm, getSellValueForCharm } from '~/engine/effects'
 import { getCharmDef } from '~/engine/factories'
 import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
-import { formatCharmCategory, type OwnedItemState, type VisualToken } from '~/engine/types'
+import { STANDARD_LINES, formatCharmCategory, type LineId, type OwnedItemState, type VisualToken } from '~/engine/types'
 
 withDefaults(defineProps<{
   showSell?: boolean
@@ -41,6 +41,14 @@ const fallbackVisual: VisualToken = {
   bgClass: 'bg-slate-800',
   borderClass: 'border-slate-500',
   iconColorClass: 'text-slate-300'
+}
+
+function getSolarDialCells(item: OwnedItemState) {
+  const lineId = typeof item.runtime.lineId === 'string' ? item.runtime.lineId : null
+  if (lineId && lineId in STANDARD_LINES) {
+    return STANDARD_LINES[lineId as LineId]
+  }
+  return null
 }
 
 function getCharmMeta(item: OwnedItemState) {
@@ -323,7 +331,7 @@ function sellActiveCharm() {
                 :rarity="getCharmMeta(item).rarity"
                 :description="getCharmMeta(item).description"
                 :keywords="getCharmMeta(item).keywords"
-                :live-value="getCharmMeta(item).liveValue"
+                :live-value="item.defId === 'solar_dial' ? undefined : getCharmMeta(item).liveValue"
                 :growth-badges="getCharmMeta(item).growthBadges"
                 :active-glow="!isDraggingAny && charmIsGlowing(idx)"
                 :locked="item.locked || lockedUids.includes(item.uid)"
@@ -335,10 +343,16 @@ function sellActiveCharm() {
               >
                 <template #overlay>
                   <span
-                    v-if="item.defId === 'solar_dial' && getCharmMeta(item).liveValue"
+                    v-if="item.defId === 'solar_dial' && getSolarDialCells(item)"
+                    class="pointer-events-none absolute -bottom-1 -right-1 z-20 inline-flex rounded border border-amber-300/60 bg-slate-950/95 shadow"
+                  >
+                    <CommonFormationMiniGrid :cells="getSolarDialCells(item)!" size="inline" />
+                  </span>
+                  <span
+                    v-else-if="item.defId === 'solar_dial' && getCharmMeta(item).liveValue"
                     class="pointer-events-none absolute -bottom-1 -right-1 z-20 rounded bg-slate-950/95 border border-amber-300/60 px-1 py-0 text-[9px] font-black leading-tight text-amber-200 shadow"
                   >
-                    {{ getCharmMeta(item).liveValue }}
+                    {{ item.runtime.lineId }}
                   </span>
                   <span
                     v-else-if="item.defId === 'trident_crest' && getCharmMeta(item).liveValue"

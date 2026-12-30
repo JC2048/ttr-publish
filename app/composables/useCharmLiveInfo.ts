@@ -1,3 +1,4 @@
+import { formatLineIdLabel } from '~/data/formations'
 import { getEffectiveSpeeds } from '~/engine/actionGauge'
 import type { GameConfig } from '~/engine/config'
 import {
@@ -158,7 +159,8 @@ export function getCharmDynamicValueSuffix(
       const lineId = combat?.solarDialLineId ?? run?.solarDialLineId ?? null
       const turns = combat?.solarDialTurns ?? run?.solarDialTurns ?? 0
       const multStr = formatScoreNumber(1 + 0.25 * turns)
-      return `(Currently scoring ${lineId ?? 'None'} · {mult:×${multStr} Mult})`
+      const label = formatLineIdLabel(lineId) ?? 'None'
+      return `(Currently scoring ${label} · {mult:×${multStr} Mult})`
     }
     case 'collectors_tray': {
       const unique = run ? new Set(run.permanentBag.filter(p => p.engraving).map(p => p.engraving)).size : 0

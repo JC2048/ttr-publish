@@ -3,8 +3,25 @@ import type {
   CompletedLine,
   FormationId,
   FormationProgress,
+  LineId,
   RunState,
 } from "../engine/types";
+
+export const LINE_HUMAN_LABELS: Readonly<Record<LineId, string>> = {
+  R0: "top horizontal",
+  R1: "center horizontal",
+  R2: "bottom horizontal",
+  C0: "left vertical",
+  C1: "center vertical",
+  C2: "right vertical",
+  D0: "top-left diagonal",
+  D1: "top-right diagonal",
+} as const;
+
+export function formatLineIdLabel(lineId: string | null | undefined): string | null {
+  if (!lineId) return null;
+  return (LINE_HUMAN_LABELS as Readonly<Record<string, string>>)[lineId] ?? lineId;
+}
 
 export interface FormationDef {
   id: FormationId;
@@ -15,10 +32,18 @@ export interface FormationDef {
   basePerLevel: number;
   multPerLevel: number;
   hidden?: boolean;
-  unlockedByCharmId?: "bent_prism" | "torus_lens";
+  unlockedByCharmId?: "bent_prism";
   icon: string;
   previewFrames: readonly (readonly CellIndex[])[];
+  staticCells: readonly CellIndex[];
 }
+
+export const TORUS_PREVIEW_FRAMES: readonly (readonly CellIndex[])[] = [
+  [1, 5, 6],
+  [3, 7, 2],
+  [1, 3, 8],
+  [5, 7, 0],
+] as const;
 
 export const FORMATION_ORDER: readonly FormationId[] = [
   "vertical",
@@ -27,7 +52,6 @@ export const FORMATION_ORDER: readonly FormationId[] = [
   "diagonal",
   "fork",
   "bent",
-  "torus",
 ] as const;
 
 export const FORMATIONS: Readonly<Record<FormationId, FormationDef>> = {
@@ -39,11 +63,12 @@ export const FORMATIONS: Readonly<Record<FormationId, FormationDef>> = {
     multAtLv1: 3,
     basePerLevel: 10,
     multPerLevel: 1.5,
-    icon: "i-material-symbols-view-column",
+    icon: "i-material-symbols-view-column-2-sharp",
     previewFrames: [
       [0, 3, 6],
       [2, 5, 8],
     ],
+    staticCells: [0, 3, 6, 2, 5, 8],
   },
   horizontal: {
     id: "horizontal",
@@ -53,11 +78,12 @@ export const FORMATIONS: Readonly<Record<FormationId, FormationDef>> = {
     multAtLv1: 3,
     basePerLevel: 10,
     multPerLevel: 1.5,
-    icon: "i-material-symbols-table-rows",
+    icon: "i-material-symbols-splitscreen-sharp",
     previewFrames: [
       [0, 1, 2],
       [6, 7, 8],
     ],
+    staticCells: [0, 1, 2, 6, 7, 8],
   },
   cross: {
     id: "cross",
@@ -72,11 +98,12 @@ export const FORMATIONS: Readonly<Record<FormationId, FormationDef>> = {
       [3, 4, 5],
       [1, 4, 7],
     ],
+    staticCells: [1, 3, 4, 5, 7],
   },
   diagonal: {
     id: "diagonal",
     name: "Diagonal",
-    description: "Corner-to-corner diagonal.",
+    description: "Any slanted line.",
     baseAtLv1: 15,
     multAtLv1: 2,
     basePerLevel: 8,
@@ -86,6 +113,7 @@ export const FORMATIONS: Readonly<Record<FormationId, FormationDef>> = {
       [0, 4, 8],
       [2, 4, 6],
     ],
+    staticCells: [0, 2, 4, 6, 8],
   },
   fork: {
     id: "fork",
@@ -102,6 +130,7 @@ export const FORMATIONS: Readonly<Record<FormationId, FormationDef>> = {
       [0, 4, 8, 2, 6],
       [0, 1, 2, 4, 8],
     ],
+    staticCells: [0, 3, 6, 4, 8],
   },
   bent: {
     id: "bent",
@@ -120,24 +149,7 @@ export const FORMATIONS: Readonly<Record<FormationId, FormationDef>> = {
       [7, 4, 3],
       [3, 4, 1],
     ],
-  },
-  torus: {
-    id: "torus",
-    name: "Torus",
-    description: "Wrap-around diagonal line (Torus Lens).",
-    baseAtLv1: 20,
-    multAtLv1: 3,
-    basePerLevel: 10,
-    multPerLevel: 1.5,
-    hidden: true,
-    unlockedByCharmId: "torus_lens",
-    icon: "i-material-symbols-all-inclusive",
-    previewFrames: [
-      [1, 5, 6],
-      [3, 7, 2],
-      [1, 3, 8],
-      [5, 7, 0],
-    ],
+    staticCells: [1, 4, 5],
   },
 } as const;
 
@@ -149,7 +161,6 @@ export function createInitialFormations(): Record<FormationId, FormationProgress
     diagonal: { level: 1, playCount: 0 },
     fork: { level: 1, playCount: 0 },
     bent: { level: 1, playCount: 0 },
-    torus: { level: 1, playCount: 0 },
   };
 }
 
@@ -214,12 +225,22 @@ export function getVisibleFormations(run: RunState): FormationId[] {
 
 export function classifyLineFormation(line: CompletedLine): FormationId {
   if (line.isRefracted) return "bent";
-  if (line.isTorus) return "torus";
+  if (line.isTorus) return "diagonal";
   const key = line.beaconLineId ?? line.id;
   if (key === "C0" || key === "C2") return "vertical";
   if (key === "R0" || key === "R2") return "horizontal";
   if (key === "R1" || key === "C1") return "cross";
   return "diagonal";
+}
+
+export function getFormationPreviewFrames(
+  id: FormationId,
+  run?: RunState | null,
+): readonly (readonly CellIndex[])[] {
+  if (id === "diagonal" && run && runOwnsCharmDef(run, "torus_lens")) {
+    return [...FORMATIONS.diagonal.previewFrames, ...TORUS_PREVIEW_FRAMES];
+  }
+  return FORMATIONS[id].previewFrames;
 }
 
 export function getEffectiveFormationsForLine(
@@ -231,10 +252,16 @@ export function getEffectiveFormationsForLine(
   const result: FormationId[] = [base];
 
   if (hasRotunda) {
-    if (base === "vertical") result.push("horizontal");
-    else if (base === "horizontal") result.push("vertical");
-    else if (base === "diagonal") result.push("cross");
-    else if (base === "cross") result.push("diagonal");
+    if (result.includes("vertical") && !result.includes("horizontal")) {
+      result.push("horizontal");
+    } else if (result.includes("horizontal") && !result.includes("vertical")) {
+      result.push("vertical");
+    }
+    if (result.includes("diagonal") && !result.includes("cross")) {
+      result.push("cross");
+    } else if (result.includes("cross") && !result.includes("diagonal")) {
+      result.push("diagonal");
+    }
   }
 
   if (isPhysicalFork && !result.includes("fork")) {

@@ -308,6 +308,31 @@ const silhouetteClass = computed(() => {
   }
 })
 
+const shimmerClipClass = computed(() => {
+  if (isPieceKind.value) {
+    switch (activePieceShape.value) {
+      case 'rounded_square':
+        return 'rounded-xl'
+      case 'checker_square':
+        return 'rounded-md'
+      case 'clockface':
+      case 'circle':
+      default:
+        return 'rounded-full'
+    }
+  }
+  switch (effectiveKind.value) {
+    case 'trick':
+      return 'rounded-md'
+    case 'pack':
+      return 'rounded-xl'
+    case 'circle':
+      return 'rounded-full'
+    default:
+      return props.plainRect ? 'rounded-none' : 'rounded-xl'
+  }
+})
+
 function updateTooltipPosition() {
   if (!buttonRef.value) return
   const rect = buttonRef.value.getBoundingClientRect()
@@ -446,6 +471,14 @@ onBeforeUnmount(() => {
           :style="svgGlowStyle"
           aria-hidden="true"
         />
+        <span
+          v-if="visual.shimmer && !disabledPiece"
+          class="pointer-events-none absolute inset-0 overflow-hidden"
+          :class="shimmerClipClass"
+          aria-hidden="true"
+        >
+          <span class="ttr-gold-sheen" />
+        </span>
         <svg
           v-if="isCharmKind"
           viewBox="0 0 100 100"

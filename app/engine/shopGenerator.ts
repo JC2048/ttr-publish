@@ -54,6 +54,7 @@ import {
   type CellIndex,
   type CharmTag,
   type EngravingId,
+  type FormationId,
   type ForgeSectionKind,
   type ForgeSlotState,
   type ForgeUsePayload,
@@ -918,10 +919,7 @@ function openPackOffer(
         ...(charmTag ? { charmTag } : {}),
       });
     }
-  } else if (
-    packKind === "general_tricks" ||
-    packKind === "big_tricks"
-  ) {
+  } else if (packKind === "general_tricks" || packKind === "big_tricks") {
     const allTricks = Array.from(trickRegistry.values());
     const count = packKind === "general_tricks" ? 2 : 4;
     const distinctTricks = pickDistinctByRarity(
@@ -1640,8 +1638,7 @@ export const FORGE_SECTION_META: Readonly<
     name: "Beacon Enhancement",
     shortLabel: "Enhance",
     icon: "i-material-symbols-auto-fix-high",
-    description:
-      "Push a max-level Beacon beyond cap (Lv 4).",
+    description: "Push a max-level Beacon beyond cap (Lv 4).",
     targetMode: "beacon",
   },
   piece_tempering: {
@@ -1692,8 +1689,7 @@ export const FORGE_SECTION_META: Readonly<
     name: "Drafting Table",
     shortLabel: "Draft",
     icon: "i-material-symbols-architecture",
-    description:
-      "Upgrade the displayed Formation by +1 Level. Includes 2 free rerolls ($0).",
+    description: "Upgrade the displayed Formation by +3 Levels.",
     targetMode: "instant",
   },
 };
@@ -1706,26 +1702,18 @@ export const GREAT_MAGICIAN_SPELL_META: Readonly<
 > = {
   convert_hand_engraving: {
     name: "Etch the Hand",
-    description:
-      "Apply 1 random standard Engraving to every piece in your Sample Hand.",
+    description: "Apply 1 random standard Engraving to 4 random pieces.",
     icon: "i-material-symbols-surgical",
   },
   convert_hand_material: {
     name: "Transmute Hand",
-    description:
-      "Apply 1 random standard Material to every piece in your Sample Hand.",
+    description: "Apply 1 random standard Material to 4 random pieces.",
     icon: "i-material-symbols-transform",
   },
   randomize_half_bag: {
     name: "Shuffle of Fate",
-    description:
-      "On up to 5 (half) random Bag pieces: independently for Material & Engraving, 50% randomize, 25% remove if present, 25% unchanged.",
+    description: "Transform 4 pieces randomly.",
     icon: "i-material-symbols-shuffle",
-  },
-  destroy_hand_for_coins: {
-    name: "Golden Sacrifice",
-    description: "Destroy 1 random Sample Hand piece (and Bag copy) for +$12.",
-    icon: "i-material-symbols-currency-exchange",
   },
   fill_trays: {
     name: "Full Satchel",
@@ -1949,17 +1937,9 @@ export function getEligibleGreatMagicianSpells(
     if (ok && !excluded.has(spellId)) out.push({ spellId, weight });
   };
 
-  const previewHandUids = new Set(
-    (run.shop?.previewHand ?? []).map((p) => p.uid),
-  );
-  const remainingBagCount = run.permanentBag.filter(
-    (p) => !previewHandUids.has(p.uid),
-  ).length;
-
-  add("convert_hand_engraving", 20, previewLen > 0);
-  add("convert_hand_material", 20, previewLen > 0);
-  add("randomize_half_bag", 15, remainingBagCount >= 2);
-  add("destroy_hand_for_coins", 10, previewLen > 0);
+  add("convert_hand_engraving", 20, run.permanentBag.length >= 4);
+  add("convert_hand_material", 20, run.permanentBag.length >= 4);
+  add("randomize_half_bag", 15, run.permanentBag.length >= 4);
   add(
     "fill_trays",
     10,
@@ -2005,6 +1985,7 @@ export function rollForgeSlot(
   run: RunState,
   excludeKinds: readonly ForgeSectionKind[] = [],
   excludeSpellIds: readonly GreatMagicianSpellId[] = [],
+  excludeFormationIds: readonly FormationId[] = [],
 ): ForgeSlotState | null {
   const config = getEffectiveConfig(run.difficultyTier, run.setId);
   const excluded = new Set(excludeKinds);
@@ -2043,7 +2024,11 @@ export function rollForgeSlot(
     "great_magician",
     getEligibleGreatMagicianSpells(run, excludeSpellIds).length >= 1,
   );
-  addIfEligible("drafting_table", getUnlockedFormations(run).length >= 1);
+  const unlockedFormations = getUnlockedFormations(run);
+  const availableFormations = unlockedFormations.filter(
+    (id) => !excludeFormationIds.includes(id),
+  );
+  addIfEligible("drafting_table", availableFormations.length >= 1);
 
   if (eligible.length === 0) return null;
   const total = eligible.reduce((sum, entry) => sum + entry.weight, 0);
@@ -2073,48 +2058,13 @@ export function rollForgeSlot(
     slot.spellId =
       rollGreatMagicianSpell(run, excludeSpellIds) ?? "convert_hand_material";
   } else if (kind === "drafting_table") {
-    const unlocked = getUnlockedFormations(run);
-    slot.formationId = pickRandom(unlocked, run.rngState) ?? "vertical";
-    slot.freeRerollsLeft = 2;
+    slot.formationId =
+      pickRandom(availableFormations, run.rngState) ??
+      unlockedFormations[0] ??
+      "vertical";
   }
 
   return slot;
-}
-
-export function rerollDraftingTable(
-  run: RunState,
-  slotIndex: number,
-): { ok: boolean; error?: string } {
-  if (run.phase !== "SHOP" || !run.shop) {
-    return { ok: false, error: "Not in shop" };
-  }
-  if (
-    run.shop.openPack ||
-    run.shop.pendingTileDefId ||
-    run.shop.pendingBeaconDefId
-  ) {
-    return { ok: false, error: "Finish current shop action first" };
-  }
-  const slot = run.shop.forgeSlots[slotIndex];
-  if (!slot || slot.kind !== "drafting_table") {
-    return { ok: false, error: "Not a Drafting Table slot" };
-  }
-  if (slot.usedCount > 0) {
-    return { ok: false, error: "Drafting Table already used" };
-  }
-  if ((slot.freeRerollsLeft ?? 0) <= 0) {
-    return { ok: false, error: "No free rerolls remaining" };
-  }
-  const unlocked = getUnlockedFormations(run);
-  const candidates = unlocked.filter((id) => id !== slot.formationId);
-  if (candidates.length === 0) {
-    return { ok: false, error: "No other Formations available" };
-  }
-  const next = pickRandom(candidates, run.rngState);
-  if (!next) return { ok: false, error: "No other Formations available" };
-  slot.formationId = next;
-  slot.freeRerollsLeft = (slot.freeRerollsLeft ?? 1) - 1;
-  return { ok: true };
 }
 
 export function rerollForgeSlots(run: RunState): {
@@ -2144,8 +2094,8 @@ export function rerollForgeSlots(run: RunState): {
   const keptSlots = run.shop.forgeSlots.filter(
     (_, i) => !targetIndices.includes(i),
   );
-  const oldNonMagicianKinds = run.shop.forgeSlots
-    .filter((s) => s.kind !== "great_magician")
+  const oldNonRepeatableKinds = run.shop.forgeSlots
+    .filter((s) => s.kind !== "great_magician" && s.kind !== "drafting_table")
     .map((s) => s.kind);
   const oldSpellIds = run.shop.forgeSlots
     .filter(
@@ -2153,28 +2103,50 @@ export function rerollForgeSlots(run: RunState): {
         s.kind === "great_magician" && Boolean(s.spellId),
     )
     .map((s) => s.spellId);
+  const oldFormationIds = run.shop.forgeSlots
+    .filter(
+      (s): s is ForgeSlotState & { formationId: FormationId } =>
+        s.kind === "drafting_table" && Boolean(s.formationId),
+    )
+    .map((s) => s.formationId);
 
   const replacements = new Map<number, ForgeSlotState>();
   const pickedNewKinds: ForgeSectionKind[] = [];
   const pickedNewSpellIds: GreatMagicianSpellId[] = [];
+  const pickedNewFormationIds: FormationId[] = [];
 
   for (const idx of targetIndices) {
     const excludeKinds: ForgeSectionKind[] = [
-      ...oldNonMagicianKinds,
-      ...pickedNewKinds.filter((k) => k !== "great_magician"),
+      ...oldNonRepeatableKinds,
+      ...pickedNewKinds.filter(
+        (k) => k !== "great_magician" && k !== "drafting_table",
+      ),
     ];
     const excludeSpells: GreatMagicianSpellId[] = [
       ...oldSpellIds,
       ...pickedNewSpellIds,
     ];
-    let replacement = rollForgeSlot(run, excludeKinds, excludeSpells);
+    const excludeFormations: FormationId[] = [
+      ...oldFormationIds,
+      ...pickedNewFormationIds,
+    ];
+    let replacement = rollForgeSlot(
+      run,
+      excludeKinds,
+      excludeSpells,
+      excludeFormations,
+    );
     if (!replacement) {
-      // Fallback: still enforce no duplicate non-magician kind or magician spell against kept/new slots
+      // Fallback: still enforce no duplicate non-repeatable kind, magician spell, or formation against kept/new slots
       const hardExcludeKinds: ForgeSectionKind[] = [
         ...keptSlots
-          .filter((s) => s.kind !== "great_magician")
+          .filter(
+            (s) => s.kind !== "great_magician" && s.kind !== "drafting_table",
+          )
           .map((s) => s.kind),
-        ...pickedNewKinds.filter((k) => k !== "great_magician"),
+        ...pickedNewKinds.filter(
+          (k) => k !== "great_magician" && k !== "drafting_table",
+        ),
       ];
       const hardExcludeSpells: GreatMagicianSpellId[] = [
         ...keptSlots
@@ -2185,7 +2157,21 @@ export function rerollForgeSlots(run: RunState): {
           .map((s) => s.spellId),
         ...pickedNewSpellIds,
       ];
-      replacement = rollForgeSlot(run, hardExcludeKinds, hardExcludeSpells);
+      const hardExcludeFormations: FormationId[] = [
+        ...keptSlots
+          .filter(
+            (s): s is ForgeSlotState & { formationId: FormationId } =>
+              s.kind === "drafting_table" && Boolean(s.formationId),
+          )
+          .map((s) => s.formationId),
+        ...pickedNewFormationIds,
+      ];
+      replacement = rollForgeSlot(
+        run,
+        hardExcludeKinds,
+        hardExcludeSpells,
+        hardExcludeFormations,
+      );
     }
     if (!replacement)
       return { ok: false, error: "No other Forge options available" };
@@ -2193,6 +2179,9 @@ export function rerollForgeSlots(run: RunState): {
     replacements.set(idx, replacement);
     pickedNewKinds.push(replacement.kind);
     if (replacement.spellId) pickedNewSpellIds.push(replacement.spellId);
+    if (replacement.formationId) {
+      pickedNewFormationIds.push(replacement.formationId);
+    }
   }
 
   run.coins -= FORGE_REROLL_COST;
@@ -2222,70 +2211,109 @@ function executeGreatMagicianSpell(
 
   switch (spellId) {
     case "convert_hand_engraving": {
-      if (shop.previewHand.length === 0)
-        return { ok: false, error: "Sample Hand is empty" };
+      const count = Math.min(4, run.permanentBag.length);
+      if (count <= 0) return { ok: false, error: "Not enough pieces in Bag" };
       const eng = pickRandom(stdEngs, run.rngState);
       if (!eng) return { ok: false, error: "No standard Engravings available" };
-      for (const p of shop.previewHand) {
-        applyEngravingToPiece(p, eng);
-        syncPieceToBag(run, p);
-      }
-      run.engravingImbuesThisRun =
-        (run.engravingImbuesThisRun ?? 0) + shop.previewHand.length;
-      return {
-        ok: true,
-        message: `Etched all Sample Hand pieces with ${getPieceUpgrade(eng)?.name ?? eng}`,
-      };
-    }
-    case "convert_hand_material": {
-      if (shop.previewHand.length === 0)
-        return { ok: false, error: "Sample Hand is empty" };
-      const mat = pickRandom(stdMats, run.rngState);
-      if (!mat) return { ok: false, error: "No standard Materials available" };
-      for (const p of shop.previewHand) {
-        applyMaterialToPiece(p, mat);
-        syncPieceToBag(run, p);
-      }
-      return {
-        ok: true,
-        message: `Transmuted Sample Hand to ${getPieceUpgrade(mat)?.name ?? mat}`,
-      };
-    }
-    case "randomize_half_bag": {
-      const onHandUids = new Set(shop.previewHand.map((p) => p.uid));
-      const bagCandidates = run.permanentBag.filter(
-        (p) => !onHandUids.has(p.uid),
-      );
-      const count = Math.min(5, Math.floor(bagCandidates.length / 2));
-      if (count <= 0)
-        return { ok: false, error: "Not enough pieces in Bag" };
-      const targets = shuffleInPlace([...bagCandidates], run.rngState).slice(
+      const targets = shuffleInPlace([...run.permanentBag], run.rngState).slice(
         0,
         count,
       );
-      const randomizedPieces: { before: PieceInstance; after: PieceInstance }[] =
-        [];
+      const randomizedPieces: {
+        before: PieceInstance;
+        after: PieceInstance;
+      }[] = [];
       for (const p of targets) {
         const before: PieceInstance = {
           ...p,
           runtime: p.runtime ? { ...p.runtime } : undefined,
         };
-        const matRoll = nextFloat(run.rngState);
-        if (matRoll < 0.5) {
-          const mat = pickRandom(stdMats, run.rngState);
-          if (mat) applyMaterialToPiece(p, mat);
-        } else if (matRoll < 0.75 && p.material !== undefined) {
+        applyEngravingToPiece(p, eng);
+        syncPieceToPreviewHand(run, p);
+        const after: PieceInstance = {
+          ...p,
+          runtime: p.runtime ? { ...p.runtime } : undefined,
+        };
+        randomizedPieces.push({ before, after });
+      }
+      run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + count;
+      return {
+        ok: true,
+        message: `Etched ${count} Bag piece${count === 1 ? "" : "s"} with ${getPieceUpgrade(eng)?.name ?? eng}`,
+        randomizedPieces,
+      };
+    }
+    case "convert_hand_material": {
+      const count = Math.min(4, run.permanentBag.length);
+      if (count <= 0) return { ok: false, error: "Not enough pieces in Bag" };
+      const mat = pickRandom(stdMats, run.rngState);
+      if (!mat) return { ok: false, error: "No standard Materials available" };
+      const targets = shuffleInPlace([...run.permanentBag], run.rngState).slice(
+        0,
+        count,
+      );
+      const randomizedPieces: {
+        before: PieceInstance;
+        after: PieceInstance;
+      }[] = [];
+      for (const p of targets) {
+        const before: PieceInstance = {
+          ...p,
+          runtime: p.runtime ? { ...p.runtime } : undefined,
+        };
+        applyMaterialToPiece(p, mat);
+        syncPieceToPreviewHand(run, p);
+        const after: PieceInstance = {
+          ...p,
+          runtime: p.runtime ? { ...p.runtime } : undefined,
+        };
+        randomizedPieces.push({ before, after });
+      }
+      return {
+        ok: true,
+        message: `Transmuted ${count} Bag piece${count === 1 ? "" : "s"} to ${getPieceUpgrade(mat)?.name ?? mat}`,
+        randomizedPieces,
+      };
+    }
+    case "randomize_half_bag": {
+      const count = Math.min(4, run.permanentBag.length);
+      if (count <= 0) return { ok: false, error: "Not enough pieces in Bag" };
+      const targets = shuffleInPlace([...run.permanentBag], run.rngState).slice(
+        0,
+        count,
+      );
+      const randomizedPieces: {
+        before: PieceInstance;
+        after: PieceInstance;
+      }[] = [];
+      for (const p of targets) {
+        const before: PieceInstance = {
+          ...p,
+          runtime: p.runtime ? { ...p.runtime } : undefined,
+        };
+        const roll = nextFloat(run.rngState);
+        if (roll < 0.1) {
           p.material = undefined;
           p.jadeMult = 0;
-        }
-        const engRoll = nextFloat(run.rngState);
-        if (engRoll < 0.5) {
-          const eng = pickRandom(stdEngs, run.rngState);
-          if (eng) applyEngravingToPiece(p, eng);
-        } else if (engRoll < 0.75 && p.engraving !== undefined) {
           p.engraving = undefined;
           p.wanderingBase = 0;
+        } else if (roll < 0.4) {
+          const engPool = stdEngs.filter((e) => e !== p.engraving);
+          const eng = pickRandom(engPool, run.rngState);
+          if (eng) applyEngravingToPiece(p, eng);
+        } else if (roll < 0.7) {
+          const matPool = stdMats.filter((m) => m !== p.material);
+          const mat = pickRandom(matPool, run.rngState);
+          if (mat) applyMaterialToPiece(p, mat);
+        } else {
+          const matPool = stdMats.filter((m) => m !== p.material);
+          const mat = pickRandom(matPool, run.rngState);
+          if (mat) applyMaterialToPiece(p, mat);
+          const engPool = stdEngs.filter((e) => e !== p.engraving);
+          const eng = pickRandom(engPool, run.rngState);
+          if (eng) applyEngravingToPiece(p, eng);
         }
+        syncPieceToPreviewHand(run, p);
         const after: PieceInstance = {
           ...p,
           runtime: p.runtime ? { ...p.runtime } : undefined,
@@ -2297,16 +2325,6 @@ function executeGreatMagicianSpell(
         message: `Randomized ${targets.length} Bag piece${targets.length === 1 ? "" : "s"}`,
         randomizedPieces,
       };
-    }
-    case "destroy_hand_for_coins": {
-      if (shop.previewHand.length === 0)
-        return { ok: false, error: "Sample Hand is empty" };
-      const victim = pickRandom(shop.previewHand, run.rngState);
-      if (!victim) return { ok: false, error: "No piece found" };
-      destroyPreviewHandPiece(run, victim.uid);
-      run.coins += 12;
-      run.mostCoinsHeld = Math.max(run.mostCoinsHeld, run.coins);
-      return { ok: true, message: "Destroyed 1 Sample Hand piece for +$12" };
     }
     case "fill_trays": {
       const allTricks = Array.from(trickRegistry.values());
@@ -2714,7 +2732,7 @@ export function useForgeSlot(
         return { ok: false, error: "No Formation rolled" };
       }
       charge(cost);
-      const nextLvl = upgradeFormation(run, fId);
+      const nextLvl = upgradeFormation(run, fId, { levels: 3 });
       markUsed();
       return {
         ok: true,

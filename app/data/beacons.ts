@@ -127,7 +127,7 @@ export const BEACONS = [
     beaconCategory: "radiant",
     category: "Radiant · Mult",
     description:
-      "{trigger:Line scored:} {mult:+X mult}. If all {count:3} have {material:materials} or all {count:3} have {engraving:engravings}, permanently {mult:+0.5 / +1 / +1.5 / +2 mult}.",
+      "{trigger:Line scored:} {mult:+ this beacon's mult}. If all {count:3} have {material:materials} or all {count:3} have {engraving:engravings}, permanently {mult:+0.5 / +1 / +1.5 / +2 mult}.",
     keywords: ["material", "engraving"],
     tags: [
       "beacon",
@@ -320,9 +320,7 @@ export const BEACONS = [
     getSpeedModifiers(state, lineId, _item, level) {
       const cells = STANDARD_LINES[lineId];
       const hasX = cells.some((c) => state.grid[c]?.owner === "player");
-      return hasX
-        ? { playerSpeed: pickLevelValue([3, 6, 9, 12], level) }
-        : {};
+      return hasX ? { playerSpeed: pickLevelValue([3, 6, 9, 12], level) } : {};
     },
   }),
   defineBeacon({
@@ -482,7 +480,10 @@ export const BEACONS = [
     },
     onScoreLine(ctx, _item, level) {
       if (ctx.lineCount <= 1) return;
-      ctx.mulMult(pickLevelValue([1.25, 1.5, 1.75, 2.0], level), "Solstice Spire");
+      ctx.mulMult(
+        pickLevelValue([1.25, 1.5, 1.75, 2.0], level),
+        "Solstice Spire",
+      );
     },
   }),
   defineBeacon({
@@ -552,7 +553,10 @@ export const BEACONS = [
     onScoreLine(ctx, _item, level) {
       const empty = ctx.state.grid.filter((p) => p === null).length;
       if (empty <= 0) return;
-      ctx.addBase(empty * pickLevelValue([15, 30, 45, 60], level), "Citadel Spire");
+      ctx.addBase(
+        empty * pickLevelValue([15, 30, 45, 60], level),
+        "Citadel Spire",
+      );
     },
   }),
   defineBeacon({

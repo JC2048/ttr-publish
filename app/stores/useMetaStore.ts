@@ -108,6 +108,7 @@ export interface MetaSaveData {
   playbackSpeed: PlaybackSpeed;
   animationSpeed: PlaybackSpeed;
   skipBossAnimation: boolean;
+  hideBasicTooltips: boolean;
   muted: boolean;
   gridKeyLayout: GridKeyLayout;
   lastUpdatedAt: string | null;
@@ -232,6 +233,7 @@ function createDefaultMeta(): MetaSaveData {
     playbackSpeed: "1x",
     animationSpeed: "1x",
     skipBossAnimation: false,
+    hideBasicTooltips: false,
     muted: false,
     gridKeyLayout: "default",
     lastUpdatedAt: null,
@@ -650,6 +652,10 @@ export function hydrateMetaSave(
       typeof source.skipBossAnimation === "boolean"
         ? source.skipBossAnimation
         : false,
+    hideBasicTooltips:
+      typeof source.hideBasicTooltips === "boolean"
+        ? source.hideBasicTooltips
+        : false,
     muted: typeof source.muted === "boolean" ? source.muted : false,
     gridKeyLayout: source.gridKeyLayout ?? "default",
     lastUpdatedAt: isIsoTimestamp(source.lastUpdatedAt)
@@ -916,6 +922,16 @@ export const useMetaStore = defineStore("meta", () => {
 
   function toggleSkipBossAnimation() {
     meta.value.skipBossAnimation = !meta.value.skipBossAnimation;
+    touchSaveUpdatedAt();
+  }
+
+  function setHideBasicTooltips(enabled: boolean) {
+    meta.value.hideBasicTooltips = enabled;
+    touchSaveUpdatedAt();
+  }
+
+  function toggleHideBasicTooltips() {
+    meta.value.hideBasicTooltips = !meta.value.hideBasicTooltips;
     touchSaveUpdatedAt();
   }
 
@@ -1400,6 +1416,8 @@ export const useMetaStore = defineStore("meta", () => {
     toggleMute,
     setSkipBossAnimation,
     toggleSkipBossAnimation,
+    setHideBasicTooltips,
+    toggleHideBasicTooltips,
     setUnlockAllDifficultyTiers,
     setUnlockAllSetsForPlaytest,
     setUnlockAllAchievementsForPlaytest,

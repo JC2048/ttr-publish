@@ -12,6 +12,7 @@ import {
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
   getEffectiveMaterial,
+  getGuidingStarBeaconLinesForCell,
   getGuidingStarRollsForCell,
   getMaterialMatchesAt,
   getMirroredMaterialForCell,
@@ -383,6 +384,10 @@ export function scoreCompletedLine(opts: {
   let lineRetriggerCount = 0
   const copperConductedCells = new Set<CellIndex>()
   const triggeredBeaconLines = new Set<LineId>()
+  const guidingStarNotifiedLines = new Set<LineId>()
+  const guidingStarTriggeredCells = new Set<CellIndex>()
+  const friendlyRollTotal = () =>
+    (state.friendlyRollsPassedThisCombat ?? 0) + (state.friendlyRollsFailedThisCombat ?? 0)
   const triggeredMountedBeacons = new Map<string, TypedBeaconCategory>()
   const recordMountedBeacon = (bItem: OwnedItemState, category: string) => {
     if (category === 'radiant' || category === 'vanguard' || category === 'kinetic' || category === 'fortune') {
@@ -477,6 +482,9 @@ export function scoreCompletedLine(opts: {
       }
       tileDef.onScorePiece(tCtx, tileItem)
       activeLogNode = null
+      if (tileItem.defId === 'roulette_tile' && pinRolls > 1) {
+        guidingStarTriggeredCells.add(pinCell)
+      }
     }
   }
 
@@ -578,6 +586,8 @@ export function scoreCompletedLine(opts: {
 
       const cellGuidingRolls = getGuidingStarRollsForCell(state, cell)
       const cellHasGuidingStar = cellGuidingRolls > 1
+      const rollsBeforeCycle = friendlyRollTotal()
+      let rouletteUsedThisCycle = false
 
       let allowEchoing = true
       let allowResonant = true
@@ -672,6 +682,7 @@ export function scoreCompletedLine(opts: {
                   pushLogNode('charms', tcLog)
                   events.push({ type: 'TRIGGER_BADGE', source: 'Tuning Crystal', label: picked.def.name, cell, tone: 'count' })
                   picked.def.onScorePiece?.(makePieceCtx('tile'), picked.item)
+                  if (picked.item.defId === 'roulette_tile' && cellHasGuidingStar) rouletteUsedThisCycle = true
                   activeLogNode = null
                 }
               }
@@ -699,6 +710,7 @@ export function scoreCompletedLine(opts: {
         activeLogNode = tileLog
         pushLogNode('pieces_tiles', tileLog)
         tileDef.onScorePiece(makePieceCtx('tile'), tileItem)
+        if (tileItem.defId === 'roulette_tile' && cellHasGuidingStar) rouletteUsedThisCycle = true
         activeLogNode = null
       }
 
@@ -742,6 +754,7 @@ export function scoreCompletedLine(opts: {
               cell: cCell
             }
             cTileDef.onScorePiece(conductedCtx, cTile)
+            if (cTile.defId === 'roulette_tile' && cellHasGuidingStar) rouletteUsedThisCycle = true
             activeLogNode = null
           }
         }
@@ -962,6 +975,7 @@ export function scoreCompletedLine(opts: {
                   pushLogNode('charms', eLog)
                   events.push({ type: 'TRIGGER_BADGE', source: 'Echo Chamber', label: `Echo: ${tileDef.name}`, cell, tone: 'count' })
                   tileDef.onScorePiece(noRetriggerCtx('tile'), echoTile)
+                  if (echoTile.defId === 'roulette_tile' && cellHasGuidingStar) rouletteUsedThisCycle = true
                   activeLogNode = null
                 }
               }
@@ -979,6 +993,10 @@ export function scoreCompletedLine(opts: {
         allowEchoing = false
         allowResonant = false
         runPieceAndUpgrades(`Echoing @ Cell ${cell}`, true, { runTile: false, runCopper: false })
+      }
+
+      if (cellHasGuidingStar && (friendlyRollTotal() > rollsBeforeCycle || rouletteUsedThisCycle)) {
+        guidingStarTriggeredCells.add(cell)
       }
     }
 
@@ -1049,8 +1067,11 @@ export function scoreCompletedLine(opts: {
             const cellRolls = getGuidingStarRollsForCell(state, cell)
             for (let rb = 0; rb < rubyBroochRolls; rb++) {
               if (rollChance(1, 3, state, rngState, { guidingStarRolls: cellRolls, rabbitsFootMode: 'positive_reroll' })) {
+                if (cellRolls > 1) guidingStarTriggeredCells.add(cell)
                 events.push({ type: 'TRIGGER_BADGE', source: 'Ruby Brooch', label: 'Retrigger!', cell, tone: 'count' })
                 runPieceBeaconOnce(true)
+              } else if (cellRolls > 1) {
+                guidingStarTriggeredCells.add(cell)
               }
             }
           }
@@ -1087,8 +1108,11 @@ export function scoreCompletedLine(opts: {
         const starRolls = state.lastPlacedCell !== null ? getGuidingStarRollsForCell(state, state.lastPlacedCell) : 1
         for (let rb = 0; rb < rubyBroochRolls; rb++) {
           if (rollChance(1, 3, state, rngState, { guidingStarRolls: starRolls, rabbitsFootMode: 'positive_reroll' })) {
+            if (starRolls > 1 && state.lastPlacedCell !== null) guidingStarTriggeredCells.add(state.lastPlacedCell)
             events.push({ type: 'TRIGGER_BADGE', source: 'Ruby Brooch', label: 'Retrigger!', tone: 'count' })
             runBeaconOnce(true)
+          } else if (starRolls > 1 && state.lastPlacedCell !== null) {
+            guidingStarTriggeredCells.add(state.lastPlacedCell)
           }
         }
       }
@@ -1108,6 +1132,22 @@ export function scoreCompletedLine(opts: {
 
   for (const qb of queuedBeacons) {
     triggerBeacon(qb.lineId, qb.item)
+  }
+
+  // 2c. Notify Guiding Star passive beacons that amplified a positive chance roll on this line.
+  for (const gsCell of guidingStarTriggeredCells) {
+    for (const gsLineId of getGuidingStarBeaconLinesForCell(state, gsCell)) {
+      const gsItem = state.beacons[gsLineId]
+      const gsDef = gsItem ? getBeaconDef(gsItem.defId) : undefined
+      if (!gsItem || !gsDef) continue
+      triggeredBeaconLines.add(gsLineId)
+      recordMountedBeacon(gsItem, gsDef.beaconCategory)
+      if (!guidingStarNotifiedLines.has(gsLineId)) {
+        guidingStarNotifiedLines.add(gsLineId)
+        const gsEffLvl = getEffectiveBeaconLevel(gsItem, gsDef, state.crowningActiveThisSession, astrolabeBonus)
+        notifyBeaconCharms(gsLineId, gsItem, gsDef, gsEffLvl, gsCell)
+      }
+    }
   }
 
   // 3. Charms 0 -> maxSlots - 1 (+ Blueprint Prism snapshot).

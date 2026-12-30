@@ -43,6 +43,7 @@ import {
   notifyEnemyRemoved,
   notifyEnemyRemovedUnscored,
   notifyGlassShattered,
+  notifyKaleidoscopeBeaconTriggered,
   resolveMergedBeaconTag,
   rollFragileBeaconBreak,
   tryNegateBossSealCrackLock,
@@ -1319,6 +1320,7 @@ export function resolveBoardWipe(
       effLvl,
     );
     if (events.length > beforeEvents) {
+      notifyKaleidoscopeBeaconTriggered(run, state, config, events, beacon, bDef, effLvl);
       rollFragileBeaconBreak(state, lineId, run.rngState, events);
     }
   }
@@ -1501,24 +1503,51 @@ export function placePlayerPiece(
   }
 
   // Placement Beacon hooks in LINE_ORDER
-  if (!(getEffectiveBossRuleId(state) === "silencer" && isPlainPiece(piece))) {
-    const placedBeaconLines = [...LINE_ORDER];
-    for (const lineId of placedBeaconLines) {
-      if (!STANDARD_LINES[lineId].includes(placedCellFinal)) continue;
-      const beacon = state.beacons[lineId];
-      if (!beacon) continue;
-      const bDef = getBeaconDef(beacon.defId);
-      if (!bDef?.onPiecePlaced) continue;
-      const astrolabeBonus = hasActiveCharm(state, "astrolabe") ? 1 : 0;
-      const effLvl = getEffectiveBeaconLevel(
-        beacon,
-        bDef,
-        false,
-        astrolabeBonus,
-      );
+  const silencerBlocksPlacementBeacon =
+    getEffectiveBossRuleId(state) === "silencer" && isPlainPiece(piece);
+  const placedBeaconLines = [...LINE_ORDER];
+  for (const lineId of placedBeaconLines) {
+    if (!STANDARD_LINES[lineId].includes(placedCellFinal)) continue;
+    const beacon = state.beacons[lineId];
+    if (!beacon) continue;
+    const bDef = getBeaconDef(beacon.defId);
+    if (!bDef) continue;
+    const astrolabeBonus = hasActiveCharm(state, "astrolabe") ? 1 : 0;
+    const effLvl = getEffectiveBeaconLevel(
+      beacon,
+      bDef,
+      false,
+      astrolabeBonus,
+    );
+    if (bDef.onPiecePlaced && !silencerBlocksPlacementBeacon) {
       const beforeEvents = events.length;
       bDef.onPiecePlaced(finalPlacedCtx, lineId, beacon, effLvl);
       if (events.length > beforeEvents) {
+        notifyKaleidoscopeBeaconTriggered(
+          run,
+          state,
+          config,
+          events,
+          beacon,
+          bDef,
+          effLvl,
+          placedCellFinal,
+        );
+        rollFragileBeaconBreak(state, lineId, run.rngState, events);
+      }
+    } else if (bDef.getSpeedModifiers) {
+      const mods = bDef.getSpeedModifiers(state, lineId, beacon, effLvl);
+      if (mods?.playerSpeed || mods?.enemySpeed) {
+        notifyKaleidoscopeBeaconTriggered(
+          run,
+          state,
+          config,
+          events,
+          beacon,
+          bDef,
+          effLvl,
+          placedCellFinal,
+        );
         rollFragileBeaconBreak(state, lineId, run.rngState, events);
       }
     }
@@ -1886,6 +1915,15 @@ export function placePlayerPiece(
             const beforeEvents = events.length;
             bDef.onPostClear(lcCtx, line.beaconLineId, beacon, effLvl);
             if (events.length > beforeEvents) {
+              notifyKaleidoscopeBeaconTriggered(
+                run,
+                state,
+                config,
+                events,
+                beacon,
+                bDef,
+                effLvl,
+              );
               rollFragileBeaconBreak(
                 state,
                 line.beaconLineId,
@@ -2891,6 +2929,16 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
       const beforeEvents = events.length;
       bDef.onEnemyPlaced(enemyCtx, lineId, beacon, effLvl);
       if (events.length > beforeEvents) {
+        notifyKaleidoscopeBeaconTriggered(
+          run,
+          state,
+          config,
+          events,
+          beacon,
+          bDef,
+          effLvl,
+          aiCell,
+        );
         rollFragileBeaconBreak(state, lineId, run.rngState, events);
       }
     }

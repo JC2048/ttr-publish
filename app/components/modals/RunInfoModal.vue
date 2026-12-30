@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { getDifficultyTierDef } from '~/data/difficultyTiers'
-import { FORMATIONS, ensureRunFormations, getFormationStats, getVisibleFormations } from '~/data/formations'
+import { FORMATIONS, ensureRunFormations, getFormationPreviewFrames, getFormationStats, getVisibleFormations } from '~/data/formations'
 import { getEnemyMaxHpForRun } from '~/engine/combatResolver'
 import { formatHp } from '~/engine/config'
 import { getBossRuleDef } from '~/engine/factories'
@@ -213,7 +213,7 @@ const upcomingBosses = computed(() => {
 
               <template #content>
                 <div class="w-64 rounded-xl border border-indigo-400/55 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-md flex items-center gap-3">
-                  <LineCyclePreview :frames="row.def.previewFrames" size="md" class="shrink-0" />
+                  <LineCyclePreview :frames="getFormationPreviewFrames(row.id, runStore.run)" size="md" class="shrink-0" />
                   <div class="min-w-0">
                     <div class="text-xs font-bold text-indigo-200">{{ row.def.name }}</div>
                     <div class="text-[11px] text-slate-300 mt-0.5 leading-snug">

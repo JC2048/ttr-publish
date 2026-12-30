@@ -25,10 +25,18 @@ export type SemanticTone =
   | 'disabled'
   | 'volatile'
   | 'formation'
+  | 'vertical'
+  | 'horizontal'
+  | 'cross'
+  | 'diagonal'
+  | 'bent'
   | 'trick'
   | 'plain_piece'
   | 'material'
   | 'engraving'
+  | 'tile'
+  | 'beacon'
+  | 'charm'
   | 'retrigger'
   | 'radiant'
   | 'vanguard'
@@ -97,6 +105,9 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   plain_piece: 'text-slate-100 font-semibold',
   material: 'text-amber-300 font-semibold',
   engraving: 'text-sky-300 font-semibold',
+  tile: 'text-emerald-300 font-semibold',
+  beacon: 'text-np-fuji font-semibold',
+  charm: 'text-np-nadeshiko font-semibold',
   retrigger: 'text-np-benimidori font-semibold',
   radiant: 'text-np-imayoh font-semibold',
   vanguard: 'text-np-sora font-semibold',
@@ -126,10 +137,15 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   crowning: 'text-np-yamabuki font-semibold',
   warding: 'text-np-wakatake font-semibold',
   formation: 'text-indigo-300 font-semibold',
+  vertical: 'text-indigo-300 font-semibold',
+  horizontal: 'text-indigo-300 font-semibold',
+  cross: 'text-indigo-300 font-semibold',
+  diagonal: 'text-indigo-300 font-semibold',
+  bent: 'text-indigo-300 font-semibold',
 }
 
 const TOKEN_PATTERN =
-  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|retrigger|radiant|vanguard|kinetic|fortune|formation|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
+  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|tile|beacon|charm|retrigger|radiant|vanguard|kinetic|fortune|formation|vertical|horizontal|cross|diagonal|bent|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
 const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
 
 export function resolveChanceDisplay(

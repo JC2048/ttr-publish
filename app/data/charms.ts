@@ -33,6 +33,7 @@ import {
 } from "../engine/effects";
 import { defineCharm, getBeaconDef } from "../engine/factories";
 import { pickRandom, rollChance } from "../engine/rng";
+import { formatLineIdLabel, getEffectiveFormationsForLine } from "./formations";
 import {
   CORNER_CELLS,
   EDGE_CELLS,
@@ -243,7 +244,7 @@ export const CHARMS = [
     name: "Loaded Die",
     trigger: "passive",
     effect: "utility",
-    description: "Doubles all probability numerators.",
+    description: "Doubles all {chance:probability numerators}.",
     keywords: [],
     tags: [
       "chance",
@@ -288,8 +289,8 @@ export const CHARMS = [
     name: "Blueprint Prism",
     trigger: "passive",
     effect: "retrigger",
-    description: "Copies the charm directly to its right.",
-    keywords: [],
+    description: "Copies the {charm:charm} directly to its right.",
+    keywords: ["charm"],
     tags: ["charm", "copy", "passive", "rare", "retrigger"],
     rarity: "rare",
     cost: 10,
@@ -456,8 +457,8 @@ export const CHARMS = [
     trigger: "passive",
     effect: "mult",
     description:
-      "Lines can wrap around diagonally. {trigger:On Torus formation triggered:} {mult:×2 mult}.",
-    keywords: [],
+      "Lines can wrap around diagonally. {trigger:On wrap-around} {diagonal:diagonal} {trigger:scored:} {mult:×2 mult}.",
+    keywords: ["diagonal"],
     tags: ["charm", "diagonal", "mult", "passive", "uncommon", "xmult"],
     rarity: "uncommon",
     cost: 6,
@@ -480,8 +481,8 @@ export const CHARMS = [
     trigger: "line",
     effect: "action",
     description:
-      "{trigger:On diagonal line scored:} {advance:advance} {count:50%}.",
-    keywords: ["advance"],
+      "{trigger:On} {diagonal:diagonal} {formation:formation} {trigger:scored:} {advance:advance} {count:50%}.",
+    keywords: ["advance", "diagonal"],
     tags: ["action", "advance", "charm", "common", "diagonal", "line"],
     rarity: "common",
     cost: 3,
@@ -491,7 +492,12 @@ export const CHARMS = [
       charmShape: "dial",
     },
     onScoreLine(ctx) {
-      if (!ctx.line.isDiagonal) return;
+      const formations = getEffectiveFormationsForLine(
+        ctx.line,
+        false,
+        hasActiveCharm(ctx.state, "rotunda"),
+      );
+      if (!formations.includes("diagonal")) return;
       advancePlayerGauge(
         ctx.state,
         50,
@@ -614,8 +620,8 @@ export const CHARMS = [
     trigger: "currency",
     effect: "base",
     description:
-      "{trigger:On selling a} {volatile:volatile} {trigger:or trick:} permanently {base:+5 base}.",
-    keywords: ["volatile"],
+      "{trigger:On selling a} {volatile:volatile} {trigger:or} {trick:trick}{trigger::} permanently {base:+5 base}.",
+    keywords: ["volatile", "trick"],
     tags: [
       "base",
       "charm",
@@ -711,7 +717,7 @@ export const CHARMS = [
     trigger: "line",
     effect: "mult",
     description:
-      "{trigger:Consecutive single-line scores on the same line:} {mult:+0.25× mult}. Other line or {fork:fork} resets to {mult:×1.0}.",
+      "{trigger:Consecutive single-line scores on the same line:} {mult:+0.25× mult}. Scoring on other lines or {fork:fork} resets the bonus.",
     keywords: ["fork"],
     tags: ["charm", "fork", "line", "mult", "rare", "xmult"],
     rarity: "rare",
@@ -740,7 +746,7 @@ export const CHARMS = [
     },
     getLiveBadge(item) {
       return typeof item.runtime.lineId === "string"
-        ? item.runtime.lineId
+        ? (formatLineIdLabel(item.runtime.lineId) ?? item.runtime.lineId)
         : undefined;
     },
   }),
@@ -879,8 +885,9 @@ export const CHARMS = [
     name: "Even Scale",
     trigger: "line",
     effect: "mult",
-    description: "{mult:×1.5 mult} on perimeter lines (R0, R2, C0, C2).",
-    keywords: [],
+    description:
+      "{mult:×1.5 mult} on {horizontal:Horizontal} or {vertical:Vertical} {formation:formations}.",
+    keywords: ["horizontal", "vertical"],
     tags: ["charm", "common", "line", "mult", "xmult"],
     rarity: "common",
     cost: 4,
@@ -889,7 +896,15 @@ export const CHARMS = [
       icon: "i-material-symbols-balance",
     },
     onScoreLine(ctx) {
-      if (["R0", "R2", "C0", "C2"].includes(ctx.line.id)) {
+      const formations = getEffectiveFormationsForLine(
+        ctx.line,
+        false,
+        hasActiveCharm(ctx.state, "rotunda"),
+      );
+      if (
+        formations.includes("horizontal") ||
+        formations.includes("vertical")
+      ) {
         ctx.mulMult(1.5, "Even Scale");
       }
     },
@@ -1349,8 +1364,8 @@ export const CHARMS = [
     name: "Iron Ingot",
     trigger: "enhancement",
     effect: "mult",
-    description: "{mult:+3 mult} per Steel piece in hand when scoring.",
-    keywords: [],
+    description: "{mult:+3 mult} per {steel:steel} piece in hand when scoring.",
+    keywords: ["steel"],
     tags: ["charm", "common", "enhancement", "hand", "mult", "steel"],
     rarity: "common",
     cost: 4,
@@ -1371,8 +1386,8 @@ export const CHARMS = [
     name: "Forged Shield",
     trigger: "enhancement",
     effect: "mult",
-    description: "Each scored Steel piece gives {mult:×1.25 mult}.",
-    keywords: [],
+    description: "Each scored {steel:steel} piece gives {mult:×1.25 mult}.",
+    keywords: ["steel"],
     tags: ["charm", "enhancement", "mult", "steel", "uncommon", "xmult"],
     rarity: "uncommon",
     cost: 6,
@@ -1393,8 +1408,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "currency",
     description:
-      "{trigger:On Gold scored:} {base:+10 base} and {coins:+$2} (max {count:2}/round).",
-    keywords: [],
+      "{trigger:On} {gold:gold} {trigger:scored:} {base:+10 base} and {coins:+$2} (max {count:2}/round).",
+    keywords: ["gold"],
     tags: [
       "base",
       "charm",
@@ -1431,8 +1446,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "retrigger",
     description:
-      "Amber pieces {retrigger:retrigger} their engraving {count:+1} time.",
-    keywords: ["retrigger"],
+      "{amber:Amber} pieces {retrigger:retrigger} their {engraving:engraving} {count:+1} time.",
+    keywords: ["amber", "engraving", "retrigger"],
     tags: [
       "amber",
       "charm",
@@ -1456,8 +1471,9 @@ export const CHARMS = [
     name: "Resin Vial",
     trigger: "enhancement",
     effect: "base",
-    description: "{trigger:Scored line with Amber:} {base:+100 base}.",
-    keywords: [],
+    description:
+      "{trigger:Scored line with} {amber:amber} {trigger::} {base:+100 base}.",
+    keywords: ["amber"],
     tags: ["amber", "base", "charm", "common", "enhancement"],
     rarity: "common",
     cost: 4,
@@ -1482,8 +1498,9 @@ export const CHARMS = [
     name: "Copper Coil",
     trigger: "enhancement",
     effect: "action",
-    description: "{trigger:On Copper scored:} {advance:advance} {count:10%}.",
-    keywords: ["advance"],
+    description:
+      "{trigger:On} {copper:copper} {trigger:scored:} {advance:advance} {count:10%}.",
+    keywords: ["copper", "advance"],
     tags: ["action", "advance", "charm", "copper", "enhancement", "uncommon"],
     rarity: "uncommon",
     cost: 5,
@@ -1514,8 +1531,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "base",
     description:
-      "Scored Copper gives {base:+12 base} per other Copper on board.",
-    keywords: [],
+      "Scored {copper:copper} gives {base:+12 base} per other {copper:copper} on board.",
+    keywords: ["copper"],
     tags: ["base", "charm", "common", "copper", "enhancement"],
     rarity: "common",
     cost: 4,
@@ -1541,8 +1558,9 @@ export const CHARMS = [
     name: "Volcanic Shard",
     trigger: "enhancement",
     effect: "mult",
-    description: "Scored Obsidian gives {base:+25 base} and {mult:+2 mult}.",
-    keywords: [],
+    description:
+      "Scored {obsidian:obsidian} gives {base:+25 base} and {mult:+2 mult}.",
+    keywords: ["obsidian"],
     tags: ["base", "charm", "common", "enhancement", "mult", "obsidian"],
     rarity: "common",
     cost: 4,
@@ -1564,7 +1582,7 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "Line of {count:3} {protected:protected} pieces: {remove:remove} {count:1} random enemy piece.",
+      "{trigger:On line of 3} {protected:protected} {trigger:pieces:} {remove:remove} {count:1} random enemy piece.",
     keywords: ["protected"],
     tags: [
       "charm",
@@ -1626,8 +1644,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "Jade grows {count:2×} faster; Clear Jade's per-round growth is {count:2×} stronger.",
-    keywords: [],
+      "{jade:Jade} grows {count:2×} faster; {jade:Clear Jade}'s per-round growth is {count:2×} stronger.",
+    keywords: ["jade", "clear_jade"],
     tags: ["charm", "common", "enhancement", "growth", "jade", "mult"],
     rarity: "common",
     cost: 4,
@@ -1648,8 +1666,8 @@ export const CHARMS = [
     name: "Imperial Pendant",
     trigger: "enhancement",
     effect: "mult",
-    description: "{mult:+0.2× mult} per Jade in bag.",
-    keywords: [],
+    description: "{mult:+0.2× mult} per {jade:jade} in bag.",
+    keywords: ["jade"],
     tags: ["bag", "charm", "enhancement", "jade", "mult", "uncommon", "xmult"],
     rarity: "uncommon",
     cost: 6,
@@ -1670,8 +1688,9 @@ export const CHARMS = [
     name: "Chisel Kit",
     trigger: "enhancement",
     effect: "base",
-    description: "{base:+10 base} per scored piece with an engraving.",
-    keywords: [],
+    description:
+      "{base:+10 base} per scored piece with an {engraving:engraving}.",
+    keywords: ["engraving"],
     tags: ["base", "charm", "common", "engraving", "enhancement"],
     rarity: "common",
     cost: 3,
@@ -1688,8 +1707,8 @@ export const CHARMS = [
     name: "Etcher's Loupe",
     trigger: "enhancement",
     effect: "mult",
-    description: "{mult:+2 mult} per engraving in bag.",
-    keywords: [],
+    description: "{mult:+2 mult} per {engraving:engraving} in bag.",
+    keywords: ["engraving"],
     tags: ["bag", "charm", "common", "engraving", "enhancement", "mult"],
     rarity: "common",
     cost: 4,
@@ -1727,7 +1746,7 @@ export const CHARMS = [
     effect: "mult",
     description:
       "{trigger:On piece with} {engraving:engraving} {trigger:scored:} {mult:×2 mult}. Rotates after scoring or round.",
-    keywords: [],
+    keywords: ["engraving"],
     tags: ["charm", "engraving", "enhancement", "mult", "uncommon", "xmult"],
     rarity: "uncommon",
     cost: 6,
@@ -1789,8 +1808,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "retrigger",
     description:
-      "First engraving triggered in each scored line {retrigger:retriggers} {count:+1} time.",
-    keywords: ["retrigger"],
+      "First {engraving:engraving} triggered in each scored line {retrigger:retriggers} {count:+1} time.",
+    keywords: ["engraving", "retrigger"],
     tags: ["charm", "engraving", "enhancement", "retrigger", "uncommon"],
     rarity: "uncommon",
     cost: 5,
@@ -1909,8 +1928,8 @@ export const CHARMS = [
     trigger: "currency",
     effect: "base",
     description:
-      "{base:+4 base} per {coins:$1} total sell value of your charms and beacons.",
-    keywords: [],
+      "{base:+4 base} per {coins:$1} total sell value of your {charm:charms} and {beacon:beacons}.",
+    keywords: ["charm", "beacon"],
     tags: ["base", "beacon", "charm", "coins", "common", "currency"],
     rarity: "common",
     cost: 4,
@@ -2054,8 +2073,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "retrigger",
     description:
-      "{trigger:Scored piece without engraving:} {retrigger:retrigger} it {count:+1} time.",
-    keywords: ["retrigger"],
+      "{trigger:Scored piece without} {engraving:engraving}{trigger::} {retrigger:retrigger} it {count:+1} time.",
+    keywords: ["engraving", "retrigger"],
     tags: ["charm", "engraving", "enhancement", "retrigger", "uncommon"],
     rarity: "uncommon",
     cost: 5,
@@ -2077,8 +2096,8 @@ export const CHARMS = [
     trigger: "place",
     effect: "utility",
     description:
-      "{trigger:First piece placed each round:} if un-engraved, etch a random engraving.",
-    keywords: [],
+      "{trigger:First piece placed each round:} if it is not {engraving:engraved}, etch a random {engraving:engraving}.",
+    keywords: ["engraving"],
     tags: ["charm", "common", "engraving", "place", "utility"],
     rarity: "common",
     cost: 4,
@@ -2114,8 +2133,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "{trigger:On score:} strip engravings from scored permanent pieces for permanent {mult:+2 mult} each.",
-    keywords: [],
+      "{trigger:On score:} remove {engraving:engraving} from scored permanent pieces; Permanently gain {mult:+2 mult} per {engraving:engraving} removed.",
+    keywords: ["engraving"],
     tags: ["charm", "engraving", "enhancement", "growth", "mult", "uncommon"],
     rarity: "uncommon",
     cost: 6,
@@ -2191,7 +2210,7 @@ export const CHARMS = [
     name: "Rabbit's Foot",
     trigger: "passive",
     effect: "utility",
-    description: "You are luckier.",
+    description: "{chance:You are luckier.}",
     keywords: [],
     tags: ["chance", "charm", "passive", "probability", "uncommon", "utility"],
     rarity: "uncommon",
@@ -2275,8 +2294,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "mult",
     description:
-      "{trigger:Per unique beacon type triggered each round:} permanently {mult:+1 mult}.",
-    keywords: [],
+      "{trigger:Per unique} {beacon:beacon} {trigger:type triggered each round:} permanently {mult:+1 mult}.",
+    keywords: ["beacon"],
     tags: ["beacon", "charm", "common", "growth", "mult"],
     rarity: "common",
     cost: 4,
@@ -2328,8 +2347,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "retrigger",
     description:
-      "{trigger:On} {radiant:Radiant} {trigger:beacon trigger:} {chance:1/3} chance to {retrigger:retrigger} it.",
-    keywords: ["retrigger"],
+      "{trigger:On} {radiant:Radiant} {beacon:beacon} {trigger:trigger:} {chance:1/3} chance to {retrigger:retrigger} it.",
+    keywords: ["beacon", "retrigger"],
     tags: ["beacon", "chance", "charm", "common", "radiant", "retrigger"],
     rarity: "common",
     cost: 5,
@@ -2345,8 +2364,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "mult",
     description:
-      "{mult:+0.1× mult} per total effective level across mounted {radiant:Radiant} beacons.",
-    keywords: [],
+      "{mult:+0.1× mult} per total effective level across mounted {radiant:Radiant} {beacon:beacons}.",
+    keywords: ["beacon"],
     tags: ["beacon", "charm", "mult", "radiant", "rare", "xmult"],
     rarity: "rare",
     cost: 8,
@@ -2384,8 +2403,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "base",
     description:
-      "{trigger:On} {vanguard:Vanguard} {trigger:beacon trigger:} {base:+10 base} per mounted {vanguard:Vanguard} beacon.",
-    keywords: [],
+      "{trigger:On} {vanguard:Vanguard} {beacon:beacon} {trigger:trigger:} {base:+10 base} per mounted {vanguard:Vanguard} beacon.",
+    keywords: ["beacon"],
     tags: ["base", "beacon", "charm", "common", "vanguard"],
     rarity: "common",
     cost: 3,
@@ -2409,8 +2428,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "retrigger",
     description:
-      "{trigger:First} {vanguard:Vanguard} {trigger:beacon trigger per score:} {retrigger:retrigger} the tile under that piece.",
-    keywords: ["retrigger"],
+      "{trigger:First} {vanguard:Vanguard} {beacon:beacon} {trigger:trigger per score:} {retrigger:retrigger} the tile under that piece.",
+    keywords: ["beacon", "retrigger"],
     tags: ["beacon", "charm", "retrigger", "tile", "uncommon", "vanguard"],
     rarity: "uncommon",
     cost: 6,
@@ -2429,8 +2448,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "utility",
     description:
-      "{count:+1} max {discard:discard}. {trigger:First} {kinetic:Kinetic} {trigger:beacon trigger each round:} {discard:+1 discard}.",
-    keywords: ["discard"],
+      "{count:+1} max {discard:discard}. {trigger:First} {kinetic:Kinetic} {beacon:beacon} {trigger:trigger each round:} {discard:+1 discard}.",
+    keywords: ["beacon", "discard"],
     tags: ["beacon", "charm", "common", "discard", "kinetic", "utility"],
     rarity: "common",
     cost: 4,
@@ -2488,8 +2507,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "currency",
     description:
-      "{trigger:On} {fortune:Fortune} {trigger:beacon trigger:} {coins:+$1} per beacon level (max {count:3}/round).",
-    keywords: [],
+      "{trigger:On} {fortune:Fortune} {beacon:beacon} {trigger:trigger:} {coins:+$1} per beacon level (max {count:3}/round).",
+    keywords: ["beacon"],
     tags: ["beacon", "charm", "coins", "common", "currency", "fortune"],
     rarity: "common",
     cost: 3,
@@ -2516,8 +2535,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "currency",
     description:
-      "{trigger:First} {fortune:Fortune} {trigger:beacon trigger each round:} bank {count:1} free shop reroll (max {count:3}).",
-    keywords: [],
+      "{trigger:First} {fortune:Fortune} {beacon:beacon} {trigger:trigger each round:} bank {count:1} free shop reroll (max {count:3}).",
+    keywords: ["beacon"],
     tags: ["beacon", "charm", "common", "currency", "fortune", "shop"],
     rarity: "common",
     cost: 4,
@@ -2552,8 +2571,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "base",
     description:
-      "{trigger:When a} {fortune:Fortune} {trigger:beacon triggered:} permanently {base:+4 base}.",
-    keywords: [],
+      "{trigger:When a} {fortune:Fortune} {beacon:beacon} {trigger:triggered:} permanently {base:+4 base}.",
+    keywords: ["beacon"],
     tags: ["base", "beacon", "charm", "coins", "common", "fortune", "growth"],
     rarity: "common",
     cost: 4,
@@ -2595,7 +2614,7 @@ export const CHARMS = [
     trigger: "combat",
     effect: "survival",
     description:
-      "{trigger:First HP damage taken each round:} gain a Tonic Vial (if slot open).",
+      "{trigger:First HP damage taken each round:} gain a {trick:Tonic Vial} (if slot open).",
     keywords: [],
     tags: ["charm", "combat", "common", "heal", "survival", "trick"],
     rarity: "common",
@@ -2661,7 +2680,7 @@ export const CHARMS = [
     trigger: "combat",
     effect: "currency",
     description:
-      "{trigger:If an enemy piece is} {remove:removed}{trigger::} {coins:+$2}.",
+      "{trigger:On enemy piece} {remove:removed}{trigger::} {coins:+$2}.",
     keywords: [],
     tags: ["charm", "coins", "combat", "common", "currency", "remove"],
     rarity: "common",
@@ -2682,7 +2701,7 @@ export const CHARMS = [
     trigger: "currency",
     effect: "utility",
     description:
-      "Selling a {volatile:volatile} or trick gives {coins:$0} and a random replacement of the same kind (max {count:2}/round).",
+      "Selling a {volatile:volatile} or trick will instead give {coins:$0} and a random replacement of the same kind (max {count:2}/round).",
     keywords: ["volatile"],
     tags: ["charm", "currency", "trick", "uncommon", "utility", "volatile"],
     rarity: "uncommon",
@@ -2767,7 +2786,8 @@ export const CHARMS = [
     name: "Reserve Weight",
     trigger: "enhancement",
     effect: "mult",
-    description: "{mult:+0.25× mult} per unique material or engraving in hand.",
+    description:
+      "{mult:+0.25× mult} per unique {material:material} or {engraving:engraving} held in hand.",
     keywords: [],
     tags: [
       "charm",
@@ -2865,7 +2885,7 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "mult",
     description:
-      "{trigger:When} {count:2+} {trigger:[type] beacons trigger in one score:} permanently {mult:+0.2× mult} (rotates type).",
+      "{trigger:When 2+} {trigger:[type]} {beacon:beacon} {trigger:trigger in one score:} permanently {mult:+0.2× mult} (rotates type).",
     keywords: [],
     tags: ["beacon", "charm", "growth", "mult", "rare", "xmult"],
     rarity: "rare",
@@ -2933,7 +2953,7 @@ export const CHARMS = [
     trigger: "line",
     effect: "base",
     description:
-      "{trigger:On piece scored:} {base:+10 base} per orthogonally adjacent piece.",
+      "{trigger:On piece scored:} {base:+10 base} per adjacent piece.",
     keywords: [],
     tags: ["base", "charm", "common", "line"],
     rarity: "common",
@@ -2977,8 +2997,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "base",
     description:
-      "Wandering grows {count:3×} faster; Seasoned's per-round growth is {count:2×} stronger.",
-    keywords: [],
+      "{wandering:Wandering} grows {count:3×} faster; {seasoned:Seasoned}'s per-round growth is {count:2×} stronger.",
+    keywords: ["wandering", "seasoned"],
     tags: [
       "base",
       "charm",
@@ -3154,8 +3174,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "{trigger:First Glass scored per score:} {chance:1/2} chance for {mult:×2.0 mult} and {break:breaks} the Glass.",
-    keywords: ["break"],
+      "{trigger:First} {glass:glass} {trigger:scored per score:} {chance:1/2} chance for {mult:×2.0 mult} and {break:breaks} the {glass:glass}.",
+    keywords: ["break", "glass"],
     tags: [
       "break",
       "chance",
@@ -3204,8 +3224,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "{trigger:On Amber scored:} {mult:+0.2× mult} per Amber on board (max {mult:×2.6}).",
-    keywords: [],
+      "{trigger:On} {amber:amber} {trigger:scored:} {mult:+0.2× mult} per {amber:amber} on board (max {mult:×2.6}).",
+    keywords: ["amber"],
     tags: ["amber", "charm", "common", "enhancement", "mult", "xmult"],
     rarity: "common",
     cost: 4,
@@ -3242,7 +3262,7 @@ export const CHARMS = [
     trigger: "place",
     effect: "retrigger",
     description:
-      "{trigger:On piece scored:} randomly {retrigger:retrigger} its material, engraving, or tile {count:+1} time.",
+      "{trigger:On piece scored:} randomly {retrigger:retrigger} its {material:material}, {engraving:engraving}, or {tile:tile} {count:+1} time.",
     keywords: ["retrigger"],
     tags: [
       "charm",
@@ -3457,8 +3477,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "mult",
     description:
-      "All mounted beacons act as {count:+1} level. Each crowned beacon gives {mult:+0.5× mult}.",
-    keywords: [],
+      "All mounted {beacon:beacons} act as {count:+1} level. Each crowned {beacon:beacon} gives {mult:+0.5× mult}.",
+    keywords: ["beacon"],
     tags: ["beacon", "charm", "mult", "mythic", "xmult"],
     rarity: "mythic",
     cost: 15,
@@ -3513,15 +3533,21 @@ export const CHARMS = [
     name: "Diagonal Pin",
     trigger: "line",
     effect: "base",
-    description: "{base:+50 base} on diagonal lines.",
-    keywords: [],
+    description:
+      "{base:+50 base} on {diagonal:diagonal} {formation:formations}.",
+    keywords: ["diagonal"],
     tags: ["base", "charm", "common", "diagonal", "line"],
     rarity: "common",
     cost: 3,
     copyable: true,
     visual: { icon: "i-material-symbols-north-east", charmShape: "banner" },
     onScoreLine(ctx) {
-      if (ctx.line.isDiagonal) ctx.addBase(50, "Diagonal Pin");
+      const formations = getEffectiveFormationsForLine(
+        ctx.line,
+        false,
+        hasActiveCharm(ctx.state, "rotunda"),
+      );
+      if (formations.includes("diagonal")) ctx.addBase(50, "Diagonal Pin");
     },
   }),
   defineCharm({
@@ -3529,15 +3555,24 @@ export const CHARMS = [
     name: "Border Patrol",
     trigger: "line",
     effect: "mult",
-    description: "{mult:+6 mult} on perimeter lines (R0, R2, C0, C2).",
-    keywords: [],
+    description:
+      "{mult:+6 mult} on {horizontal:Horizontal} or {vertical:Vertical} {formation:formations}.",
+    keywords: ["horizontal", "vertical"],
     tags: ["charm", "common", "line", "mult"],
     rarity: "common",
     cost: 4,
     copyable: true,
     visual: { icon: "i-material-symbols-border-outer", charmShape: "crest" },
     onScoreLine(ctx) {
-      if (["R0", "R2", "C0", "C2"].includes(ctx.line.id)) {
+      const formations = getEffectiveFormationsForLine(
+        ctx.line,
+        false,
+        hasActiveCharm(ctx.state, "rotunda"),
+      );
+      if (
+        formations.includes("horizontal") ||
+        formations.includes("vertical")
+      ) {
         ctx.addMult(6, "Border Patrol");
       }
     },
@@ -3547,15 +3582,20 @@ export const CHARMS = [
     name: "Crosshair",
     trigger: "line",
     effect: "mult",
-    description: "{mult:+8 mult} on R1 or C1.",
-    keywords: [],
+    description: "{mult:+8 mult} on {cross:Cross} {formation:formation}.",
+    keywords: ["cross"],
     tags: ["charm", "common", "line", "mult"],
     rarity: "common",
     cost: 4,
     copyable: true,
     visual: { icon: "i-material-symbols-my-location", charmShape: "dial" },
     onScoreLine(ctx) {
-      if (ctx.line.id === "R1" || ctx.line.id === "C1") {
+      const formations = getEffectiveFormationsForLine(
+        ctx.line,
+        false,
+        hasActiveCharm(ctx.state, "rotunda"),
+      );
+      if (formations.includes("cross")) {
         ctx.addMult(8, "Crosshair");
       }
     },
@@ -3608,7 +3648,7 @@ export const CHARMS = [
     trigger: "combat",
     effect: "base",
     description:
-      "{base:+80 base} if {count:1} or fewer enemy pieces are on board.",
+      "{trigger:If 1 or fewer enemy pieces are on board:} {base:+80 base}",
     keywords: [],
     tags: ["base", "charm", "combat", "common"],
     rarity: "common",
@@ -3649,7 +3689,7 @@ export const CHARMS = [
     name: "Tight Quarters",
     trigger: "combat",
     effect: "mult",
-    description: "{mult:+15 mult} if {count:7+} cells are occupied.",
+    description: "{trigger:On 7+ cells occupied:} {mult:+15 mult}.",
     keywords: [],
     tags: ["charm", "combat", "common", "mult"],
     rarity: "common",
@@ -3666,7 +3706,8 @@ export const CHARMS = [
     name: "Empty Hands",
     trigger: "combat",
     effect: "mult",
-    description: "{mult:+8 mult} with {count:0} {discard:discards} remaining.",
+    description:
+      "{trigger:On 0} {discard:discards} {trigger:remaining:} {mult:+8 mult}.",
     keywords: ["discard"],
     tags: ["charm", "combat", "common", "discard", "mult"],
     rarity: "common",
@@ -3818,7 +3859,7 @@ export const CHARMS = [
     trigger: "combat",
     effect: "base",
     description:
-      "Permanently gains {base:+4 base} whenever a piece loses {protected:protected}.",
+      "{trigger:On piece loses} {protected:protected}{trigger::} Permanently gains {base:+4 base} ",
     keywords: ["protected"],
     tags: ["base", "charm", "combat", "protected", "uncommon"],
     rarity: "uncommon",
@@ -3856,7 +3897,8 @@ export const CHARMS = [
     name: "Reliquary",
     trigger: "enhancement",
     effect: "mult",
-    description: "{trigger:On protected piece scored:} {mult:+3 mult}.",
+    description:
+      "{trigger:On} {protected:protected} {trigger:piece scored:} {mult:+3 mult}.",
     keywords: ["protected"],
     tags: ["charm", "enhancement", "mult", "protected", "uncommon"],
     rarity: "uncommon",
@@ -3906,8 +3948,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "mult",
     description:
-      "On {blazing:blazing} piece scored on any tile: gain {mult:×2 mult} and disable that tile this round.",
-    keywords: ["blazing", "disabled"],
+      "On {blazing:blazing} piece scored on any tile: gain {mult:×2 mult} and disable that {tile:tile} this round.",
+    keywords: ["blazing", "tile", "disabled"],
     tags: [
       "blazing",
       "charm",
@@ -4041,7 +4083,7 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "base",
     description:
-      "On {wandering:wandering} piece with {base:+20} or more wandering base scored: reset its growth to {base:0} and permanently gain half as {base:base}.",
+      "On {wandering:wandering} piece with {base:+20} or more {wandering:wandering} base scored: reset its growth to {base:0} and permanently gain half of the removed {base:base}.",
     keywords: ["wandering"],
     tags: [
       "base",
@@ -4097,8 +4139,8 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "retrigger",
     description:
-      "{resonant:Resonant} pieces on an empty cell copy {count:1} random installed tile on the board.",
-    keywords: ["resonant"],
+      "{resonant:Resonant} pieces on an empty cell copy {count:1} random installed {tile:tile} on the board.",
+    keywords: ["resonant", "tile"],
     tags: [
       "charm",
       "common",
@@ -4246,7 +4288,7 @@ export const CHARMS = [
     trigger: "tempo",
     effect: "utility",
     description:
-      "On round start and after scoring: guaranteed to draw {count:1} {swift:swift} piece from draw pile if available.",
+      "{trigger:On round start and after scoring:} guaranteed to draw {count:1} {swift:swift} piece from draw pile if available.",
     keywords: ["swift"],
     tags: ["charm", "draw", "engraving", "rare", "swift", "tempo", "utility"],
     rarity: "rare",
@@ -4343,8 +4385,8 @@ export const CHARMS = [
     trigger: "beacon",
     effect: "utility",
     description:
-      "On {crowning:crowning} triggered: {chance:1/3} chance to permanently add {count:+1} copy to {count:1} random triggered beacon.",
-    keywords: ["crowning"],
+      "On {crowning:crowning} triggered: {chance:1/3} chance to permanently add {count:+1} copy to {count:1} random triggered {beacon:beacon}.",
+    keywords: ["beacon", "crowning"],
     tags: [
       "beacon",
       "chance",
@@ -4448,7 +4490,7 @@ export const CHARMS = [
     trigger: "passive",
     effect: "mult",
     description:
-      "Permanently gains {mult:+1 mult} when upgrading a {formation:formation}.",
+      "{trigger:On upgrading} {formation:formation}{trigger::} Permanently gains {mult:+1 mult}.",
     keywords: ["formation"],
     tags: ["charm", "common", "formation", "mult", "passive"],
     rarity: "common",
@@ -4474,7 +4516,7 @@ export const CHARMS = [
     trigger: "passive",
     effect: "utility",
     description:
-      "Blueprint packs always include your most-played {formation:formation}.",
+      "{formation:Blueprint packs} always include your most-played {formation:formation}.",
     keywords: ["formation"],
     tags: ["charm", "formation", "passive", "uncommon", "utility"],
     rarity: "uncommon",
@@ -4491,8 +4533,8 @@ export const CHARMS = [
     trigger: "line",
     effect: "utility",
     description:
-      "Horizontal and vertical {formation:formations} are equivalent; diagonal and cross {formation:formations} are equivalent.",
-    keywords: ["formation"],
+      "{horizontal:Horizontal} and {vertical:vertical} {formation:formations} are equivalent; {diagonal:diagonal} and {cross:cross} {formation:formations} are equivalent.",
+    keywords: ["formation", "horizontal", "vertical", "diagonal", "cross"],
     tags: ["charm", "formation", "line", "uncommon", "utility"],
     rarity: "uncommon",
     cost: 6,

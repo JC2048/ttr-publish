@@ -192,17 +192,26 @@ const hoveredUpgradeAccentColor = computed(() => {
         :key="card.key"
         class="rounded-xl border border-slate-700/80 bg-slate-950/90 p-2.5 shadow-lg"
       >
-        <div
-          class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight"
-          :class="card.headerClass"
-        >
-          <span>{{ card.title }}</span>
-          <span class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300">
-            {{ card.tag }}
-          </span>
-        </div>
-        <div class="mt-0.5 text-[11px] leading-snug">
-          <CommonSemanticText :text="card.description" :chance-context="null" :highlight-keywords="false" />
+        <div class="flex items-center gap-2">
+          <CommonFormationMiniGrid
+            v-if="card.formationId"
+            :formation-id="card.formationId"
+            size="sm"
+          />
+          <div class="min-w-0 flex-1">
+            <div
+              class="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight"
+              :class="card.headerClass"
+            >
+              <span>{{ card.title }}</span>
+              <span class="rounded bg-slate-800/90 px-1 py-0 text-[9px] font-bold uppercase tracking-wider text-slate-300">
+                {{ card.tag }}
+              </span>
+            </div>
+            <div class="mt-0.5 text-[11px] leading-snug">
+              <CommonSemanticText :text="card.description" :chance-context="null" :highlight-keywords="false" />
+            </div>
+          </div>
         </div>
       </div>
     </div>

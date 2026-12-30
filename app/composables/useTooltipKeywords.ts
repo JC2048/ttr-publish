@@ -4,7 +4,8 @@ import {
   type KeywordId,
 } from '~/data/keywords'
 import { getPieceUpgrade, getTileDef } from '~/engine/factories'
-import type { BeaconTag, CharmTag } from '~/engine/types'
+import type { BeaconTag, CharmTag, FormationId } from '~/engine/types'
+import { useMetaStore } from '~/stores/useMetaStore'
 
 export interface KeywordTooltipCard {
   key: string
@@ -12,6 +13,20 @@ export interface KeywordTooltipCard {
   tag: string
   headerClass: string
   description: string
+  formationId?: FormationId
+  basic?: boolean
+}
+
+export interface ResolveKeywordTooltipOptions {
+  hideBasicTooltips?: boolean
+}
+
+function getActiveHideBasicTooltips(): boolean {
+  try {
+    return useMetaStore().meta.hideBasicTooltips
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -29,6 +44,8 @@ export function resolveKeywordTooltip(id: KeywordId): KeywordTooltipCard | null 
       tag: def.tag,
       headerClass: def.headerClass,
       description: def.description,
+      formationId: def.formationId,
+      basic: def.basic,
     }
   }
 
@@ -72,7 +89,9 @@ export function resolveKeywordTooltip(id: KeywordId): KeywordTooltipCard | null 
 export function resolveKeywordTooltips(
   keywords?: readonly KeywordId[] | null,
   itemTag?: CharmTag | BeaconTag | null,
+  options?: ResolveKeywordTooltipOptions,
 ): KeywordTooltipCard[] {
+  const hideBasic = options?.hideBasicTooltips ?? getActiveHideBasicTooltips()
   const result: KeywordTooltipCard[] = []
   const seen = new Set<KeywordId>()
 
@@ -80,7 +99,7 @@ export function resolveKeywordTooltips(
     for (const id of keywords) {
       if (seen.has(id)) continue
       const card = resolveKeywordTooltip(id)
-      if (!card) continue
+      if (!card || (hideBasic && card.basic)) continue
       seen.add(id)
       result.push(card)
     }
@@ -88,7 +107,7 @@ export function resolveKeywordTooltips(
 
   if (itemTag && !seen.has(itemTag)) {
     const card = resolveKeywordTooltip(itemTag)
-    if (card) {
+    if (card && !(hideBasic && card.basic)) {
       seen.add(itemTag)
       result.push(card)
     }

@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { animateArriveFromTop, animateBagCountBump, animateFormationLevelUpPopup, animateLeaveUpFade } from '~/composables/useFlyAnimation'
+import { useBoardInteraction } from '~/composables/useBoardInteraction'
 import { useHoverInspector } from '~/composables/useHoverInspector'
 import { getPieceGrowthBadges } from '~/composables/useGrowthBadges'
 import { formatBeaconCategory, stripCharmPrefix } from '~/composables/useItemDisplay'
 import { tailwindColorToCss } from '~/composables/usePolygonShape'
 import { buildPieceTooltip, buildTrickTooltip, type TooltipSection } from '~/composables/usePieceTooltip'
-import { FORMATIONS, ensureRunFormations, getFormationStats } from '~/data/formations'
+import { FORMATIONS, ensureRunFormations, getFormationPreviewFrames, getFormationStats } from '~/data/formations'
 import type { KeywordId } from '~/data/keywords'
 import { getBeaconDef, getCharmDef, getPieceUpgrade, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
-import { formatCharmCategory, formatScoreNumber, type FormationId, type PackOption, type PieceInstance, type VisualToken } from '~/engine/types'
+import { formatCharmCategory, formatScoreNumber, type FormationId, type PackOption, type VisualToken } from '~/engine/types'
 import { useRunStore } from '~/stores/useRunStore'
 
 const props = defineProps<{
@@ -18,6 +19,7 @@ const props = defineProps<{
 }>()
 
 const runStore = useRunStore()
+const interaction = useBoardInteraction()
 const hoverInspector = useHoverInspector()
 const openPack = computed(() => runStore.run?.shop?.openPack ?? null)
 const pendingTileDefId = computed(() => runStore.run?.shop?.pendingTileDefId ?? null)
@@ -25,15 +27,13 @@ const isImbuePack = computed(() => {
   const pk = openPack.value?.packKind
   return pk === 'coating' || pk === 'mega_coating' || pk === 'chisel' || pk === 'mega_chisel'
 })
-const targetPieces = computed<PieceInstance[]>(() => openPack.value?.targetPieces ?? [])
 const isAnySectionFull = computed(() => Boolean(openPack.value?.options.some(o => isOptionSlotFull(o))))
 
-const selectedOptionUid = ref<string | null>(null)
-const selectedPieceUid = ref<string | null>(null)
+const selectedOptionUid = interaction.selectedPackOptionUid
 
 watch(() => openPack.value?.packUid, () => {
   selectedOptionUid.value = null
-  selectedPieceUid.value = null
+  interaction.clearSelection()
 })
 
 function isOptionSlotFull(opt: PackOption): boolean {
@@ -166,10 +166,6 @@ function optionMeta(opt: PackOption): {
   }
 }
 
-function pieceMeta(piece: PieceInstance) {
-  return buildPieceTooltip(piece, null, runStore.run, runStore.run?.combat ?? null)
-}
-
 function onOptionEnter(opt: PackOption) {
   if (opt.picked) return
   if (opt.piece && !isOptionSlotFull(opt)) {
@@ -248,22 +244,6 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
     animateArriveFromTop((dests[dests.length - 1] as HTMLElement | undefined) ?? null)
   })
 }
-
-function onSelectTargetPiece(piece: PieceInstance) {
-  selectedPieceUid.value = selectedPieceUid.value === piece.uid ? null : piece.uid
-}
-
-const canApplyImbue = computed(() =>
-  Boolean(isImbuePack.value && selectedOptionUid.value && selectedPieceUid.value)
-)
-
-function onApplyImbue() {
-  if (!selectedOptionUid.value || !selectedPieceUid.value) return
-  hoverInspector.clearInspected()
-  runStore.shopPickPackOption(selectedOptionUid.value, { pieceUid: selectedPieceUid.value })
-  selectedOptionUid.value = null
-  selectedPieceUid.value = null
-}
 </script>
 
 <template>
@@ -291,93 +271,43 @@ function onApplyImbue() {
           </h2>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <UButton
-            v-if="isImbuePack"
-            size="xs"
-            color="primary"
-            variant="solid"
-            :disabled="!canApplyImbue"
-            @click="onApplyImbue"
-          >
-            Apply
-          </UButton>
-          <UButton size="xs" color="neutral" variant="soft" @click="hoverInspector.clearInspected(); runStore.shopSkipPack()">
+          <UButton size="xs" color="neutral" variant="soft" @click="hoverInspector.clearInspected(); interaction.selectedPackOptionUid.value = null; interaction.clearSelection(); runStore.shopSkipPack()">
             Skip
           </UButton>
         </div>
       </div>
 
-      <!-- Coating / Chisel Pack: Upgrade Options + 5-Piece Bag Tray -->
-      <template v-if="isImbuePack">
-        <div class="flex-1 min-h-0 flex flex-col justify-center gap-3">
-          <div class="flex flex-col items-center gap-1.5">
-            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-              1. Pick {{ openPack.packKind.includes('coating') ? 'Material' : 'Engraving' }}
-            </div>
-            <div class="flex justify-center flex-wrap items-center gap-3">
-              <div
-                v-for="opt in openPack.options"
-                :key="opt.uid"
-                :data-pack-opt-uid="opt.uid"
-                class="relative flex flex-col items-center gap-1 transition-all rounded-xl p-1.5 cursor-pointer border"
-                :class="selectedOptionUid === opt.uid
-                  ? 'border-sky-400 ring-2 ring-sky-400/70 bg-sky-500/15 scale-105'
-                  : 'border-transparent hover:border-slate-700 hover:bg-slate-900/60'"
-                @pointerenter="onOptionEnter(opt)"
-                @pointerleave="onOptionLeave"
-                @click="onSelectOption(opt, $event)"
-              >
-                <CommonAppIcon
-                  :kind="optionMeta(opt).iconKind"
-                  :visual="optionMeta(opt).visual"
-                  :name="optionMeta(opt).name"
-                  :category="optionMeta(opt).category"
-                  :description="optionMeta(opt).description"
-                  :keywords="optionMeta(opt).keywords"
-                  :plain-rect="optionMeta(opt).plainRect"
-                  :suppress-floating-tooltip="true"
-                  size="md"
-                />
-                <span class="font-bold text-slate-200 text-center truncate text-[10px] max-w-[78px]">{{ opt.label }}</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="border-t border-slate-800/80 pt-2.5 flex flex-col items-center gap-1.5">
-            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-              2. Pick Target Bag Piece
-            </div>
-            <div class="flex justify-center flex-wrap items-center gap-3">
-              <div
-                v-for="piece in targetPieces"
-                :key="piece.uid"
-                :data-pack-target-uid="piece.uid"
-                class="relative flex flex-col items-center gap-1 transition-all rounded-xl p-1.5 cursor-pointer border"
-                :class="selectedPieceUid === piece.uid
-                  ? 'border-amber-400 ring-2 ring-amber-400/70 bg-amber-500/15 scale-105'
-                  : 'border-transparent hover:border-slate-700 hover:bg-slate-900/60'"
-                @pointerenter="hoverInspector.inspectPiece(piece)"
-                @pointerleave="onOptionLeave"
-                @click="onSelectTargetPiece(piece)"
-              >
-                <CommonAppIcon
-                  kind="piece"
-                  :visual="pieceMeta(piece).visual"
-                  :name="pieceMeta(piece).name"
-                  :category="pieceMeta(piece).category"
-                  :description="pieceMeta(piece).description"
-                  :keywords="pieceMeta(piece).keywords"
-                  :sections="pieceMeta(piece).sections"
-                  :growth-badges="getPieceGrowthBadges(piece, runStore.run, null)"
-                  :suppress-floating-tooltip="true"
-                  size="md"
-                />
-                <span class="font-semibold text-slate-300 text-center truncate text-[10px] max-w-[78px]">{{ pieceMeta(piece).name }}</span>
-              </div>
-            </div>
-          </div>
+      <!-- Coating / Chisel Pack: Material / Engraving Options (Target pieces shown in bottom hand tray) -->
+      <div
+        v-if="isImbuePack"
+        class="flex-1 min-h-0 flex justify-center flex-wrap items-center gap-3 py-0.5"
+      >
+        <div
+          v-for="opt in openPack.options"
+          :key="opt.uid"
+          :data-pack-opt-uid="opt.uid"
+          class="relative flex flex-col items-center gap-1 transition-all rounded-xl p-1.5 cursor-pointer border"
+          :class="selectedOptionUid === opt.uid
+            ? 'border-sky-400 ring-2 ring-sky-400/70 bg-sky-500/15 scale-105'
+            : 'border-transparent hover:border-slate-700 hover:bg-slate-900/60'"
+          @pointerenter="onOptionEnter(opt)"
+          @pointerleave="onOptionLeave"
+          @click="onSelectOption(opt, $event)"
+        >
+          <CommonAppIcon
+            :kind="optionMeta(opt).iconKind"
+            :visual="optionMeta(opt).visual"
+            :name="optionMeta(opt).name"
+            :category="optionMeta(opt).category"
+            :description="optionMeta(opt).description"
+            :keywords="optionMeta(opt).keywords"
+            :plain-rect="optionMeta(opt).plainRect"
+            :suppress-floating-tooltip="true"
+            size="md"
+          />
+          <span class="font-bold text-slate-200 text-center truncate text-[10px] max-w-[78px]">{{ opt.label }}</span>
         </div>
-      </template>
+      </div>
 
       <!-- Standard Pack Option Selection -->
       <div
@@ -414,7 +344,7 @@ function onApplyImbue() {
           >
             <LineCyclePreview
               v-if="opt.kind === 'formation_upgrade' && FORMATIONS[opt.defId as FormationId]"
-              :frames="FORMATIONS[opt.defId as FormationId].previewFrames"
+              :frames="getFormationPreviewFrames(opt.defId as FormationId, runStore.run)"
               size="sm"
             />
             <CommonAppIcon

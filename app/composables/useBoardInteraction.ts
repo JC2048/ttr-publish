@@ -31,6 +31,7 @@ export interface DraggingTrickState {
 }
 
 const selectedPiece = ref<SelectedPieceState | null>(null)
+const selectedPackOptionUid = ref<string | null>(null)
 const selectedCharmUid = ref<string | null>(null)
 const selectedTrickUid = ref<string | null>(null)
 const selectedBeaconLine = ref<LineId | null>(null)
@@ -146,6 +147,7 @@ export function useBoardInteraction() {
 
   function clearSelection() {
     selectedPiece.value = null
+    selectedPackOptionUid.value = null
     selectedCharmUid.value = null
     selectedTrickUid.value = null
     selectedBeaconLine.value = null
@@ -273,6 +275,7 @@ export function useBoardInteraction() {
 
   return {
     selectedPiece,
+    selectedPackOptionUid,
     selectedCharmUid,
     selectedTrickUid,
     selectedBeaconLine,

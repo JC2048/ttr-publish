@@ -277,7 +277,13 @@ export function animateMasterPlanPopup(
   document.body.appendChild(anchor)
 
   const rowStagger = scale(65)
-  const totalCountUpEnd = rowRefs.length * rowStagger + scale(400)
+  const countUpDuration = scale(220)
+  const showToApplyDelayMs = 400
+  const applyToCloseDelayMs = 600
+  const totalCountUpEnd =
+    showToApplyDelayMs +
+    Math.max(0, rowRefs.length - 1) * rowStagger +
+    countUpDuration
 
   animate(wrap, {
     opacity: [0, 1],
@@ -286,59 +292,68 @@ export function animateMasterPlanPopup(
     duration: scale(220),
     ease: 'outCubic',
     onComplete: () => {
+      // Show rows immediately with their "before" values during the pre-apply delay
       rowRefs.forEach((ref, idx) => {
-        const delay = idx * rowStagger
-        const { data } = ref
-        const baseProxy = { value: data.fromBase }
-        const multProxy = { value: data.fromMult }
-        const multDecimals = Number.isInteger(data.toMult) && Number.isInteger(data.fromMult) ? 0 : 1
-
         animate(ref.rowEl, {
           opacity: [0, 1],
           x: [-10, 0],
-          delay,
-          duration: scale(180),
-          ease: 'outCubic',
-          onComplete: () => {
-            animate(baseProxy, {
-              value: data.toBase,
-              duration: scale(220),
-              ease: 'outQuart',
-              onUpdate: () => {
-                ref.baseVal.textContent = `+${formatScoreNumber(Math.round(baseProxy.value))}`
-              },
-              onComplete: () => {
-                ref.baseVal.textContent = `+${formatScoreNumber(data.toBase)}`
-              }
-            })
-            animate(multProxy, {
-              value: data.toMult,
-              duration: scale(220),
-              ease: 'outQuart',
-              onUpdate: () => {
-                const rounded = multDecimals === 0
-                  ? Math.round(multProxy.value)
-                  : Number(multProxy.value.toFixed(multDecimals))
-                ref.multVal.textContent = `+${formatScoreNumber(rounded)}`
-              },
-              onComplete: () => {
-                ref.multVal.textContent = `+${formatScoreNumber(data.toMult)}`
-              }
-            })
-            animate([ref.lvlEl, ref.baseWrap, ref.multWrap], {
-              scale: [1, 1.16, 1],
-              duration: scale(210),
-              ease: spring({ stiffness: 360, damping: 16 })
-            })
-          }
+          delay: idx * scale(35),
+          duration: scale(150),
+          ease: 'outCubic'
         })
       })
 
+      // Apply count-up animation after fixed 400ms delay
+      setTimeout(() => {
+        rowRefs.forEach((ref, idx) => {
+          const delay = idx * rowStagger
+          const { data } = ref
+          const baseProxy = { value: data.fromBase }
+          const multProxy = { value: data.fromMult }
+          const multDecimals = Number.isInteger(data.toMult) && Number.isInteger(data.fromMult) ? 0 : 1
+
+          animate(baseProxy, {
+            value: data.toBase,
+            delay,
+            duration: countUpDuration,
+            ease: 'outQuart',
+            onUpdate: () => {
+              ref.baseVal.textContent = `+${formatScoreNumber(Math.round(baseProxy.value))}`
+            },
+            onComplete: () => {
+              ref.baseVal.textContent = `+${formatScoreNumber(data.toBase)}`
+            }
+          })
+          animate(multProxy, {
+            value: data.toMult,
+            delay,
+            duration: countUpDuration,
+            ease: 'outQuart',
+            onUpdate: () => {
+              const rounded = multDecimals === 0
+                ? Math.round(multProxy.value)
+                : Number(multProxy.value.toFixed(multDecimals))
+              ref.multVal.textContent = `+${formatScoreNumber(rounded)}`
+            },
+            onComplete: () => {
+              ref.multVal.textContent = `+${formatScoreNumber(data.toMult)}`
+            }
+          })
+          animate([ref.lvlEl, ref.baseWrap, ref.multWrap], {
+            scale: [1, 1.16, 1],
+            delay,
+            duration: scale(210),
+            ease: spring({ stiffness: 360, damping: 16 })
+          })
+        })
+      }, showToApplyDelayMs)
+
+      // Close modal after fixed 600ms post-apply hold
       animate(wrap, {
         opacity: [1, 0],
         y: [0, -24],
         scale: [1, 0.96],
-        delay: totalCountUpEnd + scale(1850),
+        delay: totalCountUpEnd + applyToCloseDelayMs,
         duration: scale(300),
         ease: 'inCubic',
         onComplete: () => {
