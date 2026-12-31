@@ -284,7 +284,7 @@ export function isItemPurifiable(item: OwnedItemState, kind: 'charm' | 'beacon')
       || (item.charmTag === 'everlasting' && !UNREMOVABLE_EVERLASTING_CHARM_IDS.includes(item.defId))
     )
   }
-  return item.beaconTag === 'fragile' || item.beaconTag === 'anchoring'
+  return item.beaconTag === 'anchoring'
 }
 
 export function canSellOrMoveBeacon(item: OwnedItemState): boolean {
@@ -342,12 +342,9 @@ export function isBeaconMaxed(item: OwnedItemState, def: BeaconDef): boolean {
 }
 
 export function areBeaconTagsMergeCompatible(
-  tagA: OwnedItemState['beaconTag'] | null | undefined,
-  tagB: OwnedItemState['beaconTag'] | null | undefined
+  _tagA: OwnedItemState['beaconTag'] | null | undefined,
+  _tagB: OwnedItemState['beaconTag'] | null | undefined
 ): boolean {
-  if ((tagA === 'fragile' && tagB === 'anchoring') || (tagA === 'anchoring' && tagB === 'fragile')) {
-    return false
-  }
   return true
 }
 
@@ -355,31 +352,8 @@ export function resolveMergedBeaconTag(
   tagA: OwnedItemState['beaconTag'] | null | undefined,
   tagB: OwnedItemState['beaconTag'] | null | undefined
 ): OwnedItemState['beaconTag'] | undefined {
-  if (tagA === 'fragile' || tagB === 'fragile') return 'fragile'
   if (tagA === 'anchoring' || tagB === 'anchoring') return 'anchoring'
   return undefined
-}
-
-export function rollFragileBeaconBreak(
-  state: CombatState,
-  lineId: LineId,
-  rngState: RngState,
-  events: GameEvent[]
-): boolean {
-  if (getDevCheats().disableBeaconShattering) return false
-  const bItem = state.beacons[lineId]
-  if (!bItem || bItem.beaconTag !== 'fragile') return false
-  if (rollChance(1, 5, state, rngState, { isHazard: true })) {
-    state.beacons[lineId] = null
-    events.push({
-      type: 'BEACON_BROKEN',
-      lineId,
-      defId: bItem.defId,
-      reason: 'Fragile Beacon shattered!'
-    })
-    return true
-  }
-  return false
 }
 
 export function getBeaconTotalCopiesInvested(item: OwnedItemState, def: BeaconDef): number {
@@ -755,6 +729,16 @@ export function addCoins(
   if (amount > 0 && getEffectiveBossRuleId(state) === 'taxman') {
     events.push({ type: 'BOSS_EVENT', bossRule: 'taxman', message: `${source}: $0 (Taxman)` })
     return 0
+  }
+  if (amount > 0) {
+    if (state.isFrenzied) {
+      events.push({ type: 'TRIGGER_BADGE', source: 'Frenzy', label: 'Frenzy: $0', tone: 'coins' })
+      return 0
+    }
+    if ((state.rageLevel ?? 0) >= 1) {
+      amount = Math.floor(amount / 2)
+      if (amount <= 0) return 0
+    }
   }
   state.coins += amount
   if (amount > 0) {

@@ -26,7 +26,6 @@ function defaultTestingFlags(): TestingFlags {
     unlockAllSetsForPlaytest: false,
     unlockAllAchievementsForPlaytest: false,
     unlockBeaconLockingInCombat: false,
-    disableBeaconShattering: false,
     disableEverlasting: false,
     lockBossHp: false,
     lockPlayerHp: false

@@ -670,7 +670,7 @@ onBeforeUnmount(() => {
       {{ liveValue ?? visual.badgeText }}
     </span>
 
-    <!-- Bottom-Left: Difficulty Tag pip (Everlasting / Rental / Anchoring / Fragile) -->
+    <!-- Bottom-Left: Difficulty Tag pip (Everlasting / Rental / Anchoring) -->
     <span
       v-if="tagInfo"
       class="pointer-events-none absolute -bottom-1 -left-1 z-20 flex h-4 w-4 items-center justify-center rounded-full border shadow"

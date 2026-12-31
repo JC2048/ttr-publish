@@ -1,3 +1,4 @@
+import type { DescriptionTooltipMap } from "../composables/useDescriptionTooltips";
 import type {
   CellIndex,
   MaterialId,
@@ -9,6 +10,7 @@ export interface SetDefinition {
   id: SetId;
   name: string;
   description: string;
+  tooltips?: DescriptionTooltipMap;
   pieceShape: SetPieceShape;
   borderStyle: "solid" | "double_thin" | "none" | "clock" | "checker";
   // Core config overrides (applied BEFORE difficulty tier penalties)
@@ -72,7 +74,18 @@ export const SETS: Readonly<Record<SetId, SetDefinition>> = {
   gilded: {
     id: "gilded",
     name: "Gilded Set",
-    description: "Start with extra gold and Gold pieces. Interest is disabled.",
+    description:
+      "Start with extra gold and {gold:Gold} pieces. Interest is disabled.",
+    tooltips: {
+      gold: { upgrade: "gold" },
+      Interest: {
+        title: "Interest",
+        category: "Economy",
+        colorClass: "text-amber-400",
+        description:
+          "At round clear, earn {coins:+$1} for every {coins:$5} held (up to {coins:$5}).",
+      },
+    },
     pieceShape: "octagon",
     borderStyle: "solid",
     starterBagCount: 16,
@@ -88,7 +101,11 @@ export const SETS: Readonly<Record<SetId, SetDefinition>> = {
     id: "artisan",
     name: "Artisan Set",
     description:
-      "Start with Obsidian pieces and larger hand size. Start with a Kiln Tile and less discard.",
+      "Start with {obsidian:Obsidian} pieces and larger hand size. Start with a Kiln Tile and less {discard:discard}.",
+    tooltips: {
+      obsidian: { upgrade: "obsidian" },
+      "Kiln Tile": { tile: "kiln_tile", colorClass: "text-np-nadeshiko" },
+    },
     pieceShape: "rounded_square",
     borderStyle: "double_thin",
     starterBagCount: 20,
@@ -105,7 +122,10 @@ export const SETS: Readonly<Record<SetId, SetDefinition>> = {
     id: "clockwork",
     name: "Clockwork Set",
     description:
-      "Higher base speed. Start with a Jetstream Dial. Pieces have lower base per piece.",
+      "Higher base speed. Start with a Jetstream Dial. Pieces have lower {base:base} per piece.",
+    tooltips: {
+      "Jetstream Dial": { charm: "jetstream_dial", colorClass: "text-np-mizu" },
+    },
     pieceShape: "clockface",
     borderStyle: "clock",
     starterBagCount: 16,
@@ -121,7 +141,10 @@ export const SETS: Readonly<Record<SetId, SetDefinition>> = {
     id: "mosaic",
     name: "Mosaic Set",
     description:
-      "Start with more pieces and 3 starting tiles randomly placed. Guaranteed to contain a Quarry Tile.",
+      "Start with more pieces and 3 starting {tile:tiles} randomly placed. Guaranteed to contain a Quarry Tile.",
+    tooltips: {
+      "Quarry Tile": { tile: "quarry_tile", colorClass: "text-np-byakuroku" },
+    },
     pieceShape: "checker_square",
     borderStyle: "checker",
     starterBagCount: 24,
@@ -141,7 +164,18 @@ export const SETS: Readonly<Record<SetId, SetDefinition>> = {
     id: "alchemist",
     name: "Alchemist Set",
     description:
-      "Increased volatile tray size and decreased trick hand & discard. Start with Alchemical Vat and 1 Volatile piece.",
+      "Increased {volatile:volatile} tray size and decreased {trick:trick} hand & {discard:discard}. Start with Alchemical Vat and 1 {volatile:Volatile} piece.",
+    tooltips: {
+      "Alchemical Vat": {
+        charm: "volatile_foundry",
+        colorClass: "text-np-usugaki",
+      },
+      Volatile: {
+        keyword: "volatile",
+        description:
+          "Single-use piece from the Volatile Tray. Permanently destroyed when cleared or {wipe:Wiped}.",
+      },
+    },
     pieceShape: "reuleaux_triangle",
     borderStyle: "solid",
     starterBagCount: 10,

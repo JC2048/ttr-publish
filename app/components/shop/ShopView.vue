@@ -34,7 +34,7 @@ import {
   getUnlockedFormations,
 } from "~/data/formations";
 import { getEnemyMaxHpForRun, getRoundSpec } from "~/engine/combatResolver";
-import { formatHp, getEnemyBaseSpeedForRound } from "~/engine/config";
+import { formatHp, getEndlessSpeedMult } from "~/engine/config";
 import {
   areBeaconTagsMergeCompatible,
   getBeaconLevel,
@@ -356,11 +356,10 @@ const FORGE_TILE_COLORS: Readonly<
 const GREAT_MAGICIAN_SHORT_DESC: Readonly<
   Record<GreatMagicianSpellId, string>
 > = {
-  convert_hand_engraving: "Engrave 4 random bag pieces with 1 engraving",
-  convert_hand_material: "Imbue 4 random bag pieces with 1 material",
-  randomize_half_bag:
-    "4 random bag pieces: 10% plain / 30% eng / 30% mat / 30% both",
-  fill_trays: "Fill Trick & Volatile trays",
+  convert_hand_engraving: "Engrave 4 random pieces with same engraving",
+  convert_hand_material: "Coat 4 random pieces with same material",
+  randomize_half_bag: "Randomize 4 pieces.",
+  fill_trays: "Fill trick & volatile trays",
   create_rare_charm: "1 random rare charm (Must have space)",
   create_everlasting_mythic: "1 random Everlasting mythic charm",
   grand_duplication: "Create 3 duplicates of 1 random hand piece",
@@ -383,7 +382,7 @@ function getForgeSimpleDesc(slot: ForgeSlotState): string {
     case "piece_tempering":
       return "Piece {base:+8 Base} or {mult:+2 Mult}";
     case "permanent_speed":
-      return "+5 Player Speed";
+      return "+3 Player Speed";
     case "duplicator":
       return "Copy selected piece";
     case "purifier":
@@ -783,7 +782,9 @@ const nextStageInfo = computed(() => {
   const nextRound = r.round + 1;
   const spec = getRoundSpec(nextRound, runStore.effectiveConfig);
   const hp = formatHp(getEnemyMaxHpForRun(nextRound, r.difficultyTier));
-  const speed = getEnemyBaseSpeedForRound(nextRound, runStore.effectiveConfig);
+  const speed = Math.round(
+    runStore.effectiveConfig.enemyBaseSpeed * getEndlessSpeedMult(nextRound),
+  );
   const bossRuleId = r.bossSchedule[nextRound] ?? null;
   const bossDef = getBossRuleDef(bossRuleId);
   return {
@@ -860,7 +861,7 @@ function packVisual(kind: PackKind): {
     case "piece":
       return {
         name: "Piece Pack",
-        desc: "Roll {count:3} random upgraded Permanent Pieces; pick {count:1} to add to your Bag.",
+        desc: "Select {count:1} of {count:3} random pieces to add to your bag.",
         visual: {
           icon: "i-material-symbols-add-circle",
           bgClass: "bg-np-chitose/85",
@@ -871,7 +872,7 @@ function packVisual(kind: PackKind): {
     case "large_piece":
       return {
         name: "Large Piece Pack",
-        desc: "Roll {count:5} random upgraded Permanent Pieces; pick {count:1} to add to your Bag.",
+        desc: "Select {count:1} of {count:5} random pieces to add to your bag.",
         visual: {
           icon: "i-material-symbols-add-circle",
           bgClass: "bg-np-chitose",
@@ -882,7 +883,7 @@ function packVisual(kind: PackKind): {
     case "volatile":
       return {
         name: "Volatile Pack",
-        desc: "Roll {count:3} distinct Volatiles; pick {count:1} to add to your Tray.",
+        desc: "Pick {count:1} of {count:3} {volatile:volatiles} to add to your tray.",
         visual: {
           icon: "i-material-symbols-local-fire-department",
           bgClass: "bg-np-kyara/85",
@@ -893,7 +894,7 @@ function packVisual(kind: PackKind): {
     case "large_volatile":
       return {
         name: "Large Volatile Pack",
-        desc: "Roll {count:5} distinct Volatiles; pick {count:1} to add to your Tray.",
+        desc: "Pick {count:1} of {count:5} {volatile:volatiles} to add to your tray.",
         visual: {
           icon: "i-material-symbols-local-fire-department",
           bgClass: "bg-np-kyara",
@@ -904,7 +905,7 @@ function packVisual(kind: PackKind): {
     case "tile":
       return {
         name: "Tile Pack",
-        desc: "Roll {count:3} different Tiles; pick {count:1} to install on the board.",
+        desc: "Install {count:1} of {count:3} different {tile:tiles} onto the board.",
         visual: {
           icon: "i-material-symbols-grid-on",
           bgClass: "bg-np-onando/85",
@@ -915,7 +916,7 @@ function packVisual(kind: PackKind): {
     case "large_tile":
       return {
         name: "Large Tile Pack",
-        desc: "Roll {count:5} different Tiles; pick {count:1} to install on the board.",
+        desc: "Install {count:1} of {count:5} different {tile:tiles} onto the board.",
         visual: {
           icon: "i-material-symbols-grid-on",
           bgClass: "bg-np-onando",
@@ -937,7 +938,7 @@ function packVisual(kind: PackKind): {
     case "charm":
       return {
         name: "Charm Pack",
-        desc: "Roll {count:3} different unowned Charms; pick {count:1} to keep.",
+        desc: "Pick {count:1} of {count:3} unowned {charm:charms}.",
         visual: {
           icon: "i-material-symbols-auto-awesome",
           bgClass: "bg-np-tetsukon/90",
@@ -948,7 +949,7 @@ function packVisual(kind: PackKind): {
     case "rare_charm":
       return {
         name: "Rare Charm Pack",
-        desc: "Roll {count:3} different unowned Charms; pick {count:1} to keep; higher chance to get rarer charms.",
+        desc: "Pick {count:1} of {count:3} unowned {charm:charms}; higher chance to get rarer {charm:charms}.",
         visual: {
           icon: "i-material-symbols-auto-awesome",
           bgClass: "bg-np-tetsukon",
@@ -959,7 +960,7 @@ function packVisual(kind: PackKind): {
     case "general_tricks":
       return {
         name: "General Tricks Pack",
-        desc: "Roll {count:2} different Utility Tricks; pick {count:1} to keep.",
+        desc: "Keep {count:1} of {count:2} different {trick:tricks}.",
         visual: {
           icon: "i-material-symbols-style",
           bgClass: "bg-slate-800",
@@ -970,7 +971,7 @@ function packVisual(kind: PackKind): {
     case "big_tricks":
       return {
         name: "Big Tricks Pack",
-        desc: "Roll {count:4} different tricks; pick {count:1} to keep.",
+        desc: "Keep {count:1} of {count:4} different {trick:tricks}.",
         visual: {
           icon: "i-material-symbols-style",
           bgClass: "bg-slate-800",
@@ -981,7 +982,7 @@ function packVisual(kind: PackKind): {
     case "coating":
       return {
         name: "Coating Pack",
-        desc: "Roll {count:3} materials; apply {count:1} to {count:1} of {count:5} bag pieces.",
+        desc: "Choose {count:1} {material:material} in {count:3} to apply to a piece.",
         visual: {
           icon: "i-material-symbols-format-paint",
           bgClass: "bg-np-kyara/85",
@@ -992,7 +993,7 @@ function packVisual(kind: PackKind): {
     case "mega_coating":
       return {
         name: "Mega Coating Pack",
-        desc: "Roll {count:5} materials; apply {count:1} to {count:1} of {count:5} bag pieces.",
+        desc: "Choose {count:1} {material:material} in {count:5} to apply to a piece.",
         visual: {
           icon: "i-material-symbols-format-paint",
           bgClass: "bg-np-kyara",
@@ -1003,7 +1004,7 @@ function packVisual(kind: PackKind): {
     case "chisel":
       return {
         name: "Chisel Pack",
-        desc: "Roll {count:3} engravings; apply {count:1} to {count:1} of {count:5} bag pieces.",
+        desc: "Choose {count:1} {engraving:engraving} in {count:3} to apply to a piece.",
         visual: {
           icon: "i-material-symbols-draw",
           bgClass: "bg-np-sumi",
@@ -1014,7 +1015,7 @@ function packVisual(kind: PackKind): {
     case "mega_chisel":
       return {
         name: "Mega Chisel Pack",
-        desc: "Roll {count:5} engravings; apply {count:1} to {count:1} of {count:5} bag pieces.",
+        desc: "Choose {count:1} {engraving:engraving} in {count:5} to apply to a piece.",
         visual: {
           icon: "i-material-symbols-draw",
           bgClass: "bg-np-sumi",
@@ -1025,7 +1026,7 @@ function packVisual(kind: PackKind): {
     case "blueprint":
       return {
         name: "Blueprint Pack",
-        desc: "Roll {count:3} distinct unlocked {formation:Formations}; pick {count:1} to upgrade.",
+        desc: "Choose {count:1} {formation:formation} in {count:3} to upgrade.",
         visual: {
           icon: "i-material-symbols-architecture",
           bgClass: "bg-indigo-950/85",
@@ -1036,7 +1037,7 @@ function packVisual(kind: PackKind): {
     case "large_blueprint":
       return {
         name: "Large Blueprint Pack",
-        desc: "Roll {count:5} distinct unlocked {formation:Formations}; pick {count:2} to upgrade.",
+        desc: "Choose {count:1} {formation:formation} in {count:5} to upgrade.",
         visual: {
           icon: "i-material-symbols-architecture",
           bgClass: "bg-indigo-950",
@@ -1342,51 +1343,49 @@ onMounted(() => {
           <!-- 3-Zone Shop Layout: Row 1 full-width Charms & Beacons (4+ slots) + Row 2 Packs & Kits (3 slots) & 2 Forge tiles -->
           <div data-shop-grid class="relative w-full flex flex-col gap-3">
             <!-- Row 1: Full-width Charms & Beacons (4+ slots) -->
-            <div class="min-h-[156px] w-full">
+            <div
+              class="w-full min-h-[164px] min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
+            >
               <div
-                class="h-full min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
+                class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2"
+              >
+                Charms & Beacons
+              </div>
+              <div
+                class="flex-1 flex flex-wrap justify-center gap-4 pb-2 items-center"
               >
                 <div
-                  class="text-center text-xs font-bold uppercase tracking-wider text-slate-300 mb-2"
-                >
-                  Charms & Beacons
-                </div>
-                <div
-                  class="flex-1 flex flex-wrap justify-center gap-4 pb-2 items-center"
+                  v-for="offer in charmAndBeaconOffers"
+                  :key="offer.uid"
+                  class="w-16 h-16 flex items-center justify-center shrink-0"
                 >
                   <div
-                    v-for="offer in charmAndBeaconOffers"
-                    :key="offer.uid"
-                    class="w-16 h-16 flex items-center justify-center shrink-0"
+                    v-if="!offer.sold"
+                    data-shop-offer
+                    class="transition-transform duration-150 ease-out hover:-translate-y-2"
+                    @pointerenter="onOfferEnter(offer)"
+                    @pointerleave="onOfferLeave"
+                    @click="onBuyOffer(offer, $event)"
                   >
-                    <div
-                      v-if="!offer.sold"
-                      data-shop-offer
-                      class="transition-transform duration-150 ease-out hover:-translate-y-2"
-                      @pointerenter="onOfferEnter(offer)"
-                      @pointerleave="onOfferLeave"
-                      @click="onBuyOffer(offer, $event)"
-                    >
-                      <CommonAppIcon
-                        :kind="offer.kind === 'beacon' ? 'beacon' : 'charm'"
-                        :visual="getOfferMeta(offer).visual"
-                        :name="getOfferMeta(offer).name"
-                        :category="getOfferMeta(offer).category"
-                        :description="getOfferMeta(offer).description"
-                        :item-tag="offer.charmTag ?? offer.beaconTag"
-                        :price="offer.price"
-                        :disabled="!canBuyOffer(offer)"
-                        :suppress-floating-tooltip="true"
-                        :hover-highlight="true"
-                        :hover-enlarge="false"
-                        size="lg"
-                      />
-                    </div>
-                    <div
-                      v-else
-                      class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                    <CommonAppIcon
+                      :kind="offer.kind === 'beacon' ? 'beacon' : 'charm'"
+                      :visual="getOfferMeta(offer).visual"
+                      :name="getOfferMeta(offer).name"
+                      :category="getOfferMeta(offer).category"
+                      :description="getOfferMeta(offer).description"
+                      :item-tag="offer.charmTag ?? offer.beaconTag"
+                      :price="offer.price"
+                      :disabled="!canBuyOffer(offer)"
+                      :suppress-floating-tooltip="true"
+                      :hover-highlight="true"
+                      :hover-enlarge="false"
+                      size="lg"
                     />
                   </div>
+                  <div
+                    v-else
+                    class="h-16 w-16 rounded-xl border border-dashed border-slate-800/60 bg-slate-950/25"
+                  />
                 </div>
               </div>
             </div>

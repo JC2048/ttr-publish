@@ -220,7 +220,6 @@ function grantTrick(defId: string) {
             >
               <option value="none">None</option>
               <option value="anchoring">Anchoring</option>
-              <option value="fragile">Fragile</option>
             </select>
           </label>
           <label class="flex items-center gap-1 text-slate-400">

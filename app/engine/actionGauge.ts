@@ -1,4 +1,4 @@
-import type { GameConfig } from './config'
+import { getEffectiveConfig, getEndlessSpeedMult, type GameConfig } from './config'
 import { getBeaconLevel, getEffectiveBeaconLevel, getEffectiveBossRuleId, hasActiveCharm, isCharmActive } from './effects'
 import { getBeaconDef, getBossRuleDef, getCharmDef } from './factories'
 import { resolveCopySnapshots } from './scoringPipeline'
@@ -50,6 +50,13 @@ export function getEffectiveSpeeds(state: CombatState): { playerSpeed: number; e
       if (cMods?.playerSpeed) playerSpeed += cMods.playerSpeed
       if (cMods?.enemySpeed && (!isJammer || cMods.enemySpeed > 0)) enemySpeed += cMods.enemySpeed
     }
+  }
+
+  const config = getEffectiveConfig(state.difficultyTier, state.setId)
+  const endlessMult = getEndlessSpeedMult(state.round)
+  const rageMult = 1 + (config.rageSpeedBonusPct ?? 0.2) * (state.rageLevel ?? 0)
+  if (endlessMult !== 1 || rageMult !== 1) {
+    enemySpeed = Math.max(1, Math.round(Math.max(1, enemySpeed) * endlessMult * rageMult))
   }
 
   const effectiveBossId = getEffectiveBossRuleId(state)
@@ -308,6 +315,16 @@ export function staggerEnemyGauge(
   source: string,
   cell?: CellIndex
 ): number {
+  if (state.isFrenzied) {
+    events.push({
+      type: 'TRIGGER_BADGE',
+      source: 'Frenzy',
+      label: 'Stagger Immune',
+      cell,
+      tone: 'dmg'
+    })
+    return 0
+  }
   let allowed = Math.max(0, amount)
   if (getEffectiveBossRuleId(state) === 'jammer') {
     allowed *= 0.5

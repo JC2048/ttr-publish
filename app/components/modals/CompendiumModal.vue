@@ -76,8 +76,8 @@ const SEARCHABLE_KEYWORDS: readonly string[] = [
   'radiant', 'vanguard', 'kinetic', 'fortune', 'typeless',
   'line', 'fork', 'place', 'enhancement', 'currency', 'tempo', 'combat', 'passive',
   'base', 'mult', 'xmult', 'retrigger', 'action', 'survival', 'utility',
-  'shield', 'advance', 'stagger', 'discard', 'break', 'remove', 'plain', 'wipe',
-  'vanishing', 'protected', 'disabled', 'fragile', 'anchoring', 'everlasting', 'rental',
+  'shield', 'advance', 'stagger', 'tension', 'rage', 'discard', 'break', 'remove', 'plain', 'wipe',
+  'vanishing', 'protected', 'disabled', 'anchoring', 'everlasting', 'rental',
   'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
 ]
 
@@ -637,6 +637,8 @@ const KEYWORD_CHIP: Record<string, string> = {
   shield: 'border-np-mizu/70 bg-np-onando/60 text-np-mizu',
   advance: 'border-np-sora/70 bg-np-noshime/60 text-np-sora',
   stagger: 'border-blue-400/70 bg-blue-950/60 text-blue-300',
+  tension: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
+  rage: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
   discard: 'border-sky-400/70 bg-sky-950/60 text-sky-300',
   break: 'border-orange-400/70 bg-orange-950/60 text-orange-300',
   remove: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
@@ -647,7 +649,6 @@ const KEYWORD_CHIP: Record<string, string> = {
   protected: 'border-np-fuji/70 bg-np-tetsukon/60 text-np-fuji',
   disabled: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
   wipe: 'border-orange-400/70 bg-orange-950/60 text-orange-300',
-  fragile: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
   anchoring: 'border-slate-400/70 bg-slate-800/80 text-slate-200',
   everlasting: 'border-cyan-400/70 bg-cyan-950/60 text-cyan-300',
   rental: 'border-amber-400/70 bg-amber-950/60 text-amber-300',

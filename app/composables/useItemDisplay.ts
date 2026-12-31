@@ -96,12 +96,5 @@ export const ITEM_TAG_META: Record<ItemTag, { label: string; icon: string; badge
     badgeClass: 'border-cyan-400/80 bg-cyan-950/95 text-cyan-200',
     textClass: 'text-cyan-300',
     desc: 'Cannot be moved, sold, or overwritten.'
-  },
-  fragile: {
-    label: 'Fragile',
-    icon: 'i-material-symbols-broken-image',
-    badgeClass: 'border-rose-400/80 bg-rose-950/95 text-rose-200',
-    textClass: 'text-rose-300',
-    desc: '{chance:1-in-5} hazardous chance to break whenever it scores or is triggered externally.'
   }
 }

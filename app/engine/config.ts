@@ -98,7 +98,6 @@ export interface GameConfig {
   everlastingEnabled: boolean;
   anchoringEnabled: boolean;
   rentalEnabled: boolean;
-  fragileEnabled: boolean;
   basePieceValue: number;
   baseLineMult: number;
   forkBonusStep: number;
@@ -110,7 +109,10 @@ export interface GameConfig {
   playerBaseSpeed: number;
   enemyBaseSpeed: number;
   actionGaugeGoal: number;
-  enemySpeedRoundScalingEnabled: boolean;
+  tensionBaseMax: number;
+  tensionMinMax: number;
+  tensionDecayStep: number;
+  rageSpeedBonusPct: number;
   enemySpeedRoundStepInterval: number;
   enemySpeedRoundStepBase: number;
   enemySpeedRoundStepEndless: number;
@@ -132,24 +134,24 @@ export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> =
   {
     //       R1   R2   R3   R4    R5    R6    R7    R8    R9    R10   R11    R12    R13    R14    R15    R16    R17     R18     R19     R20     R21     R22     R23      R24
     1: [
-      250, 330, 420, 550, 700, 920, 1200, 1550, 2000, 2600, 3400, 4400, 5800,
-      7500, 9600, 12500, 16000, 21000, 28000, 35000, 48000, 60000, 78000,
-      100000,
+      500, 660, 840, 1100, 1400, 1840, 2400, 3100, 4000, 5200, 6800, 8800,
+      11600, 15000, 19200, 25000, 32000, 42000, 56000, 70000, 96000, 120000,
+      156000, 200000,
     ],
     2: [
-      250, 340, 450, 600, 800, 1100, 1500, 1900, 2600, 3400, 4600, 6100, 8200,
-      11000, 15000, 20000, 26000, 35000, 47000, 62000, 84000, 110000, 150000,
-      200000,
+      500, 680, 900, 1200, 1600, 2200, 3000, 3800, 5200, 6800, 9200, 12200,
+      16400, 22000, 30000, 40000, 52000, 70000, 94000, 124000, 168000, 220000,
+      300000, 400000,
     ],
     5: [
-      250, 350, 500, 700, 1000, 1300, 1800, 2500, 3500, 4900, 6800, 9500, 13000,
-      18500, 25500, 35500, 50000, 69000, 96000, 135000, 185000, 260000, 360000,
-      500000,
+      500, 700, 1000, 1400, 2000, 2600, 3600, 5000, 7000, 9800, 13600, 19000,
+      26000, 37000, 51000, 71000, 100000, 138000, 192000, 270000, 370000,
+      520000, 720000, 1000000,
     ],
     10: [
-      250, 360, 550, 750, 1100, 1500, 2200, 3100, 4500, 6400, 9200, 13500,
-      19000, 27000, 39000, 56000, 80000, 115000, 165000, 235000, 340000, 485000,
-      700000, 1000000,
+      500, 720, 1100, 1500, 2200, 3000, 4400, 6200, 9000, 12800, 18400, 27000,
+      38000, 54000, 78000, 112000, 160000, 230000, 330000, 470000, 680000,
+      970000, 1400000, 2000000,
     ],
   } as const;
 
@@ -210,8 +212,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   minBagFloor: 8,
   starterBagCount: 12,
   playerStartMaxHp: 10,
-  enemyLineDamage: 1,
-  bossLineDamage: 1,
+  enemyLineDamage: 2,
+  bossLineDamage: 2,
   baseDiscardsPerRound: 2,
   bossCadence: 4,
   bossClearHeal: 3,
@@ -220,7 +222,6 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   everlastingEnabled: false,
   anchoringEnabled: false,
   rentalEnabled: false,
-  fragileEnabled: false,
   basePieceValue: 20,
   baseLineMult: 0,
   forkBonusStep: 0.25,
@@ -232,7 +233,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   playerBaseSpeed: 100,
   enemyBaseSpeed: 50,
   actionGaugeGoal: 100,
-  enemySpeedRoundScalingEnabled: false,
+  tensionBaseMax: 12,
+  tensionMinMax: 3,
+  tensionDecayStep: 2,
+  rageSpeedBonusPct: 0.2,
   enemySpeedRoundStepInterval: 6,
   enemySpeedRoundStepBase: 5,
   enemySpeedRoundStepEndless: 10,
@@ -405,7 +409,6 @@ export function getEffectiveConfig(
     tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg;
   const playerStartMaxHp = tier >= 3 ? 8 : base.playerStartMaxHp;
   const everlastingEnabled = tier >= 4;
-  const enemySpeedRoundScalingEnabled = tier >= 4;
   const anchoringEnabled = tier >= 6;
   const aegisMaxStacks = tier >= 6 ? 2 : base.aegisMaxStacks;
   const bossClearHeal = tier >= 10 ? 2 : base.bossClearHeal;
@@ -414,10 +417,13 @@ export function getEffectiveConfig(
   const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize;
   const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct;
   const rentalEnabled = tier >= 9;
-  const fragileEnabled = tier >= 9;
+  const tensionBaseMax =
+    tier >= 12 ? 9 : tier >= 4 ? 10 : base.tensionBaseMax;
+  const tensionDecayStep = tier >= 9 ? 3 : base.tensionDecayStep;
+  const rageSpeedBonusPct = tier >= 12 ? 0.3 : base.rageSpeedBonusPct;
   const bossCadence = tier >= 11 ? 3 : base.bossCadence;
-  const enemyLineDamage = tier >= 12 ? 2 : base.enemyLineDamage;
-  const bossLineDamage = tier >= 12 ? 2 : base.bossLineDamage;
+  const enemyLineDamage = tier >= 11 ? 3 : base.enemyLineDamage;
+  const bossLineDamage = tier >= 11 ? 3 : base.bossLineDamage;
 
   return {
     ...base,
@@ -432,10 +438,12 @@ export function getEffectiveConfig(
     hpCurveTier,
     aegisMaxStacks,
     everlastingEnabled,
-    enemySpeedRoundScalingEnabled,
     anchoringEnabled,
     rentalEnabled,
-    fragileEnabled,
+    tensionBaseMax,
+    tensionMinMax: base.tensionMinMax,
+    tensionDecayStep,
+    rageSpeedBonusPct,
     defaultBossWipePct,
     defaultWipeBasePlayerDmg,
     enemyBaseSpeed,
@@ -471,15 +479,8 @@ export function getEffectiveConfig(
   };
 }
 
-export function getEnemyBaseSpeedForRound(
-  round: number,
-  config: GameConfig,
-): number {
-  if (!config.enemySpeedRoundScalingEnabled || round <= 24)
-    return config.enemyBaseSpeed;
-  const stepsAfter24 =
-    Math.floor((round - 25) / config.enemySpeedRoundStepInterval) + 1;
-  return (
-    config.enemyBaseSpeed + stepsAfter24 * config.enemySpeedRoundStepEndless
-  );
+export function getEndlessSpeedMult(round: number): number {
+  if (round < 25) return 1;
+  const steps = Math.floor((round - 25) / 6) + 1;
+  return 1 + 0.06 * steps;
 }

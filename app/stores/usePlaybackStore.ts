@@ -62,6 +62,11 @@ export interface PlaybackSnapshot {
   pieceLookup?: Record<string, PieceInstance>
   initialPlayerGauge?: number
   initialEnemyGauge?: number
+  initialEnemyStagger?: number
+  initialTension?: number
+  initialTensionMax?: number
+  initialRageLevel?: number
+  initialIsFrenzied?: boolean
   initialCoins?: number
   initialPlayerHp?: number
   initialAegis?: number
@@ -88,6 +93,11 @@ export const usePlaybackStore = defineStore('playback', () => {
   const displayHand = ref<(PieceInstance | null)[] | null>(null)
   const displayPlayerGauge = ref<number | null>(null)
   const displayEnemyGauge = ref<number | null>(null)
+  const displayEnemyStagger = ref<number | null>(null)
+  const displayTension = ref<number | null>(null)
+  const displayTensionMax = ref<number | null>(null)
+  const displayRageLevel = ref<number | null>(null)
+  const displayIsFrenzied = ref<boolean | null>(null)
   const displayCoins = ref<number | null>(null)
   const displayPlayerHp = ref<number | null>(null)
   const displayAegis = ref<number | null>(null)
@@ -105,6 +115,7 @@ export const usePlaybackStore = defineStore('playback', () => {
   const enemyHpImpactSeq = ref(0)
   const playerGaugePunchSeq = ref(0)
   const enemyGaugePunchSeq = ref(0)
+  const enemyEnragedBanner = ref<{ seq: number; isFrenzied: boolean; rageLevel: number; damageDealt: number } | null>(null)
   const coinsPunchSeq = ref(0)
   const hpPunchSeq = ref(0)
   const aegisPunchSeq = ref(0)
@@ -417,6 +428,11 @@ export const usePlaybackStore = defineStore('playback', () => {
     displayHand.value = null
     displayPlayerGauge.value = null
     displayEnemyGauge.value = null
+    displayEnemyStagger.value = null
+    displayTension.value = null
+    displayTensionMax.value = null
+    displayRageLevel.value = null
+    displayIsFrenzied.value = null
     displayCoins.value = null
     displayPlayerHp.value = null
     displayAegis.value = null
@@ -439,6 +455,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     lastLineSummary.value = null
     activePopTarget.value = null
     lastScoreReceipt.value = []
+    enemyEnragedBanner.value = null
     tally.value = {
       visible: false,
       base: 0,
@@ -484,6 +501,13 @@ export const usePlaybackStore = defineStore('playback', () => {
         displayedEnemyHp.value = ev.enemyMaxHp
       } else if (ev.type === 'ENEMY_DAMAGED') {
         displayedEnemyHp.value = Math.max(0, Math.round(ev.remainingHp))
+      } else if (ev.type === 'ENEMY_ENRAGED') {
+        enemyEnragedBanner.value = {
+          seq: popSeqCounter++,
+          isFrenzied: ev.isFrenzied,
+          rageLevel: ev.rageLevel,
+          damageDealt: ev.damageDealt
+        }
       } else if (ev.type === 'SCORE_LOG_COMMITTED') {
         scoreLogSessions.value.unshift(ev.sessionNode)
         if (scoreLogSessions.value.length > 3) {
@@ -887,6 +911,28 @@ export const usePlaybackStore = defineStore('playback', () => {
         pushLog(`${ev.source}: Destroyed enemy O`, 'text-emerald-300')
         break
 
+      case 'ENEMY_ENRAGED': {
+        if (!instant) sfx.playWipeThud()
+        enemyGaugePunchSeq.value += 1
+        displayTension.value = 0
+        displayTensionMax.value = ev.newTensionMax
+        displayRageLevel.value = ev.rageLevel
+        displayIsFrenzied.value = ev.isFrenzied
+        if (ev.isFrenzied) {
+          displayEnemyStagger.value = 0
+        }
+        enemyEnragedBanner.value = {
+          seq: popSeqCounter++,
+          isFrenzied: ev.isFrenzied,
+          rageLevel: ev.rageLevel,
+          damageDealt: ev.damageDealt
+        }
+        const label = ev.isFrenzied ? `Frenzied! Lv ${ev.rageLevel}` : `Enraged! Lv ${ev.rageLevel}`
+        const dmgSuffix = ev.damageDealt > 0 ? ` (-${ev.damageDealt} HP)` : ''
+        pushLog(`${label}${dmgSuffix}`, ev.isFrenzied ? 'text-rose-400 font-extrabold' : 'text-amber-400 font-bold')
+        break
+      }
+
       case 'PIECE_MUTATED': {
         const applyBoardMutation = () => {
           if (!displayGrid.value) return
@@ -999,6 +1045,11 @@ export const usePlaybackStore = defineStore('playback', () => {
 
     displayPlayerGauge.value = snapshot?.initialPlayerGauge ?? null
     displayEnemyGauge.value = snapshot?.initialEnemyGauge ?? null
+    displayEnemyStagger.value = snapshot?.initialEnemyStagger ?? null
+    displayTension.value = snapshot?.initialTension ?? null
+    displayTensionMax.value = snapshot?.initialTensionMax ?? null
+    displayRageLevel.value = snapshot?.initialRageLevel ?? null
+    displayIsFrenzied.value = snapshot?.initialIsFrenzied ?? null
     displayCoins.value = snapshot?.initialCoins ?? null
     displayPlayerHp.value = snapshot?.initialPlayerHp ?? null
     displayAegis.value = snapshot?.initialAegis ?? null
@@ -1167,6 +1218,8 @@ export const usePlaybackStore = defineStore('playback', () => {
           cursorMs += scaleStep(460, stepUsesScoring)
         } else if (ev.type === 'BOARD_WIPED') {
           cursorMs += scaleStep(900, false)
+        } else if (ev.type === 'ENEMY_ENRAGED') {
+          cursorMs += scaleStep(760, false)
         } else if (ev.type === 'ENEMY_DAMAGED') {
           cursorMs += scaleStep(960, false)
         } else if (ev.type === 'COMBAT_STARTED') {
@@ -1207,6 +1260,11 @@ export const usePlaybackStore = defineStore('playback', () => {
     coinsPunchSpeedRate,
     displayPlayerGauge,
     displayEnemyGauge,
+    displayEnemyStagger,
+    displayTension,
+    displayTensionMax,
+    displayRageLevel,
+    displayIsFrenzied,
     displayCoins,
     displayPlayerHp,
     displayAegis,
@@ -1222,6 +1280,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     enemyHpImpactSeq,
     playerGaugePunchSeq,
     enemyGaugePunchSeq,
+    enemyEnragedBanner,
     coinsPunchSeq,
     hpPunchSeq,
     aegisPunchSeq,

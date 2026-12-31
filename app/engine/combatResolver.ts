@@ -16,13 +16,11 @@ import {
   ROUND_HP_TABLES,
   getEffectiveConfig,
   getEndlessEnemyHp,
-  getEnemyBaseSpeedForRound,
   type GameConfig,
 } from "./config";
 import {
   addBeaconUpgradeStep,
   addCoins,
-  areBeaconTagsMergeCompatible,
   areTilesDisabledByShroud,
   calculateWipePreview,
   createUid,
@@ -45,7 +43,6 @@ import {
   notifyGlassShattered,
   notifyKaleidoscopeBeaconTriggered,
   resolveMergedBeaconTag,
-  rollFragileBeaconBreak,
   tryNegateBossSealCrackLock,
   withPerRoundCap,
 } from "./effects";
@@ -488,7 +485,7 @@ export function initCombat(
     run.difficultyTier,
     Boolean(bossRuleId),
   );
-  const enemyBaseSpeed = getEnemyBaseSpeedForRound(run.round, config);
+  const enemyBaseSpeed = config.enemyBaseSpeed;
 
   const state: CombatState = {
     setId: run.setId,
@@ -539,6 +536,10 @@ export function initCombat(
     playerGauge: 0,
     enemyGauge: 0,
     enemyStaggerRemaining: 0,
+    tension: 0,
+    tensionMax: config.tensionBaseMax,
+    rageLevel: 0,
+    isFrenzied: false,
     queuedPlayerTurns: 0,
     queuedEnemyTurns: 0,
     playerBaseSpeed: config.playerBaseSpeed + (run.forgeSpeedBonus ?? 0),
@@ -924,6 +925,7 @@ function applyPlayerDamage(
   rawAmount: number,
   events: GameEvent[],
   source: string,
+  opts?: { bypassShield?: boolean },
 ): number {
   let dmg = Math.max(0, rawAmount);
   if (getDevCheats().lockPlayerHp) {
@@ -996,7 +998,7 @@ function applyPlayerDamage(
 
   // 3. Shield (1 Shield blocks 1 HP damage)
   let shieldBlocked = 0;
-  if (dmg > 0 && state.aegisStacks > 0) {
+  if (!opts?.bypassShield && dmg > 0 && state.aegisStacks > 0) {
     shieldBlocked = Math.min(state.aegisStacks, dmg);
     state.aegisStacks -= shieldBlocked;
     dmg -= shieldBlocked;
@@ -1321,7 +1323,6 @@ export function resolveBoardWipe(
     );
     if (events.length > beforeEvents) {
       notifyKaleidoscopeBeaconTriggered(run, state, config, events, beacon, bDef, effLvl);
-      rollFragileBeaconBreak(state, lineId, run.rngState, events);
     }
   }
 
@@ -1533,7 +1534,6 @@ export function placePlayerPiece(
           effLvl,
           placedCellFinal,
         );
-        rollFragileBeaconBreak(state, lineId, run.rngState, events);
       }
     } else if (bDef.getSpeedModifiers) {
       const mods = bDef.getSpeedModifiers(state, lineId, beacon, effLvl);
@@ -1548,7 +1548,6 @@ export function placePlayerPiece(
           effLvl,
           placedCellFinal,
         );
-        rollFragileBeaconBreak(state, lineId, run.rngState, events);
       }
     }
   }
@@ -1923,12 +1922,6 @@ export function placePlayerPiece(
                 beacon,
                 bDef,
                 effLvl,
-              );
-              rollFragileBeaconBreak(
-                state,
-                line.beaconLineId,
-                run.rngState,
-                events,
               );
             }
           }
@@ -2435,23 +2428,6 @@ export function placePlayerPiece(
       }
     }
 
-    // Per-session Fragile Beacon Tally
-    const fragileCounts: Partial<Record<LineId, number>> = {};
-    for (const r of lineResults) {
-      for (const bLineId of r.triggeredBeaconLines) {
-        fragileCounts[bLineId] = (fragileCounts[bLineId] ?? 0) + 1;
-      }
-    }
-    for (const bLineId of LINE_ORDER) {
-      const count = fragileCounts[bLineId] ?? 0;
-      if (count <= 0) continue;
-      const bItem = state.beacons[bLineId];
-      if (!bItem || bItem.beaconTag !== "fragile") continue;
-      for (let k = 0; k < count; k++) {
-        if (rollFragileBeaconBreak(state, bLineId, run.rngState, events)) break;
-      }
-    }
-
     // Assemble & commit recursive ScoreLogNode for this session
     const sessionChildren: ScoreLogNode[] = lineResults.map((r) => r.logNode);
     if (sessionBaseAdd !== 0 || sessionMulMult !== 1 || sessionFollowUp !== 0) {
@@ -2617,6 +2593,53 @@ export function placePlayerPiece(
           : "Finished by follow-up damage",
       );
       return true;
+    }
+
+    // Post-scoring Tension / Rage / Frenzy resolution (skipped if enemy died)
+    const uniquePieces = scoredCells.length;
+    const forkBonus = effectiveLineCount > 1 ? 1 : 0;
+    const tensionDelta = uniquePieces + forkBonus;
+    state.tension = Math.min(state.tensionMax, (state.tension ?? 0) + tensionDelta);
+    if (state.tension >= state.tensionMax) {
+      state.tension = 0;
+      state.rageLevel = (state.rageLevel ?? 0) + 1;
+      const minMax = config.tensionMinMax ?? 3;
+      const nextMax = Math.max(
+        minMax,
+        state.tensionMax - (config.tensionDecayStep ?? 2),
+      );
+      state.tensionMax = nextMax;
+      if (nextMax <= minMax && !state.isFrenzied) {
+        state.isFrenzied = true;
+        state.enemyStaggerRemaining = 0;
+      }
+      const rageDmg = state.rageLevel === 1 ? 0 : state.isFrenzied ? 2 : 1;
+      if (rageDmg > 0) {
+        applyPlayerDamage(
+          run,
+          state,
+          rageDmg,
+          events,
+          state.isFrenzied ? "Frenzy" : "Rage",
+          { bypassShield: true },
+        );
+      }
+      events.push({
+        type: "ENEMY_ENRAGED",
+        rageLevel: state.rageLevel,
+        isFrenzied: state.isFrenzied,
+        newTensionMax: state.tensionMax,
+        damageDealt: rageDmg,
+      });
+      if (state.playerHp <= 0) {
+        finishCombatDefeat(
+          run,
+          state,
+          events,
+          state.isFrenzied ? "Defeated by Frenzy" : "Defeated by Rage",
+        );
+        return true;
+      }
     }
     return false;
   };
@@ -2939,7 +2962,6 @@ export function resolveAiTurn(run: RunState): EngineActionResult {
           effLvl,
           aiCell,
         );
-        rollFragileBeaconBreak(state, lineId, run.rngState, events);
       }
     }
   }
@@ -3267,13 +3289,6 @@ export function mergeBeacons(
     return {
       ok: false,
       error: "Target Beacon is already max level",
-      events: [],
-    };
-  }
-  if (!areBeaconTagsMergeCompatible(src.beaconTag, dst.beaconTag)) {
-    return {
-      ok: false,
-      error: "Fragile and Anchoring Beacons cannot be merged",
       events: [],
     };
   }

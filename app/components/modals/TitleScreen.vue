@@ -3,7 +3,12 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { DIFFICULTY_TIERS } from "~/data/difficultyTiers";
 import { SET_ORDER, getSetDef } from "~/data/sets";
 import { formatHp, getEffectiveConfig } from "~/engine/config";
-import { getCharmDef, getPieceUpgrade, getTileDef } from "~/engine/factories";
+import { getPieceUpgrade } from "~/engine/factories";
+import {
+  parseDescriptionSegments,
+  type DescriptionHoverCard,
+  type DescriptionSegment,
+} from "~/composables/useDescriptionTooltips";
 import type { MaterialId, SetId, VisualToken } from "~/engine/types";
 import type { DetailIconKind } from "~/composables/useItemDisplay";
 import { tailwindColorToCss } from "~/composables/usePolygonShape";
@@ -103,13 +108,7 @@ const activeSetConfig = computed(() =>
   getEffectiveConfig(runStore.selectedDifficultyTier, runStore.selectedSetId),
 );
 
-interface HoverCardInfo {
-  title: string;
-  category: string;
-  description: string;
-  visual?: VisualToken;
-  iconKind?: DetailIconKind;
-}
+type HoverCardInfo = DescriptionHoverCard;
 
 interface MaterialSegment extends HoverCardInfo {
   id: MaterialId;
@@ -119,297 +118,21 @@ interface MaterialSegment extends HoverCardInfo {
   iconKind: DetailIconKind;
 }
 
-interface DescSegment {
-  text: string;
-  colorClass?: string;
-  card?: HoverCardInfo;
-}
-
 const hoveredCard = ref<HoverCardInfo | null>(null);
 const hoveredCardStyle = ref<Record<string, string>>({});
 
-const SET_DESC_TERM_SPECS: ReadonlyArray<{
-  pattern: string;
-  colorClass: string;
-  resolve: () => HoverCardInfo | null;
-}> = [
-  {
-    pattern: "Alchemical Vat",
-    colorClass: "text-np-usugaki",
-    resolve: () => {
-      const def = getCharmDef("volatile_foundry");
-      return def
-        ? {
-            title: def.name,
-            category: "Charm",
-            description: def.description,
-            visual: def.visual,
-            iconKind: "charm",
-          }
-        : null;
-    },
-  },
-  {
-    pattern: "Jetstream Dial",
-    colorClass: "text-np-mizu",
-    resolve: () => {
-      const def = getCharmDef("jetstream_dial");
-      return def
-        ? {
-            title: def.name,
-            category: "Charm",
-            description: def.description,
-            visual: def.visual,
-            iconKind: "charm",
-          }
-        : null;
-    },
-  },
-  {
-    pattern: "Kiln Tile",
-    colorClass: "text-np-nadeshiko",
-    resolve: () => {
-      const def = getTileDef("kiln_tile");
-      return def
-        ? {
-            title: def.name,
-            category: def.category,
-            description: def.description,
-            visual: def.visual,
-            iconKind: "tile",
-          }
-        : null;
-    },
-  },
-  {
-    pattern: "Quarry Tile",
-    colorClass: "text-np-byakuroku",
-    resolve: () => {
-      const def = getTileDef("quarry_tile");
-      return def
-        ? {
-            title: def.name,
-            category: def.category,
-            description: def.description,
-            visual: def.visual,
-            iconKind: "tile",
-          }
-        : null;
-    },
-  },
-  {
-    pattern: "Obsidian",
-    colorClass: "text-np-fuji",
-    resolve: () => {
-      const def = getPieceUpgrade("obsidian");
-      return def
-        ? {
-            title: def.name,
-            category: def.category,
-            description: def.description,
-            visual: def.visual,
-            iconKind: "piece",
-          }
-        : null;
-    },
-  },
-  {
-    pattern: "Gold",
-    colorClass: "text-np-yamabuki",
-    resolve: () => {
-      const def = getPieceUpgrade("gold");
-      return def
-        ? {
-            title: def.name,
-            category: def.category,
-            description: def.description,
-            visual: def.visual,
-            iconKind: "piece",
-          }
-        : null;
-    },
-  },
-  {
-    pattern: "Interest",
-    colorClass: "text-amber-400",
-    resolve: () => ({
-      title: "Interest",
-      category: "Economy",
-      description:
-        "At round clear, earn {coins:+$1} for every {coins:$5} held (up to {coins:$5}).",
-    }),
-  },
-  {
-    pattern: "Volatile",
-    colorClass: "text-orange-400",
-    resolve: () => ({
-      title: "Volatile",
-      category: "Keyword",
-      description:
-        "Single-use piece from the Volatile Tray. Permanently destroyed when cleared or Wiped.",
-    }),
-  },
-];
-
-const DIFFICULTY_TERM_SPECS: ReadonlyArray<{
-  pattern: string;
-  colorClass: string;
-  resolve: () => HoverCardInfo;
-}> = [
-  {
-    pattern: "Board Wipe",
-    colorClass: "text-orange-400",
-    resolve: () => ({
-      title: "Board Wipe",
-      category: "Keyword",
-      description:
-        "When all 9 cells fill, clears the board and deals escalating damage to both sides.",
-    }),
-  },
-  {
-    pattern: "Discard|discard",
-    colorClass: "text-sky-300",
-    resolve: () => ({
-      title: "Discard",
-      category: "Keyword",
-      description: "Discards your current hand and draws a fresh hand.",
-    }),
-  },
-  {
-    pattern: "Volatile Tray",
-    colorClass: "text-orange-400",
-    resolve: () => ({
-      title: "Volatile Tray",
-      category: "Keyword",
-      description:
-        "Holds single-use Volatile pieces. Permanently destroyed when cleared or Wiped.",
-    }),
-  },
-  {
-    pattern: "Everlasting",
-    colorClass: "text-purple-300",
-    resolve: () => ({
-      title: "Everlasting",
-      category: "Charm Tag (Lv 4+)",
-      description: "Cannot be sold or destroyed.",
-    }),
-  },
-  {
-    pattern: "Rental",
-    colorClass: "text-rose-300",
-    resolve: () => ({
-      title: "Rental",
-      category: "Charm Tag (Lv 9+)",
-      description:
-        "Costs {count:50%} upfront, but charges {coins:-$2} upkeep per round before Interest & payouts.",
-    }),
-  },
-  {
-    pattern: "Anchoring",
-    colorClass: "text-cyan-300",
-    resolve: () => ({
-      title: "Anchoring",
-      category: "Beacon Tag (Lv 6+)",
-      description: "Cannot be moved, sold, or overwritten.",
-    }),
-  },
-  {
-    pattern: "Fragile",
-    colorClass: "text-rose-300",
-    resolve: () => ({
-      title: "Fragile",
-      category: "Beacon Tag (Lv 9+)",
-      description:
-        "{chance:1/5} chance to {break:break} when triggered.",
-    }),
-  },
-  {
-    pattern: "Shield|shield",
-    colorClass: "text-cyan-300",
-    resolve: () => ({
-      title: "Shield",
-      category: "Keyword",
-      description:
-        "Each {shield:shield} blocks 1 HP damage (max {count:3}, reduced to {count:2} at Lv 6+).",
-    }),
-  },
-  {
-    pattern: "Bosses|Boss Extra|Boss",
-    colorClass: "text-np-imayoh",
-    resolve: () => ({
-      title: "Boss",
-      category: "Encounter",
-      description:
-        "Special round with a rule-bending modifier and bonus Coins + HP heal on clear.",
-    }),
-  },
-];
-
-const DIFFICULTY_TERM_RE = new RegExp(
-  `\\b(${DIFFICULTY_TERM_SPECS.map((s) => s.pattern).join("|")})\\b`,
-  "g",
-);
-
-function parseDifficultySegments(raw: string): DescSegment[] {
-  const clean = compactTierDescription(raw);
-  const segments: DescSegment[] = [];
-  let lastIdx = 0;
-  DIFFICULTY_TERM_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = DIFFICULTY_TERM_RE.exec(clean)) !== null) {
-    if (match.index > lastIdx) {
-      segments.push({ text: clean.slice(lastIdx, match.index) });
-    }
-    const word = match[0];
-    const spec = DIFFICULTY_TERM_SPECS.find((s) =>
-      new RegExp(`^(?:${s.pattern})$`).test(word),
-    );
-    if (spec) {
-      segments.push({
-        text: word,
-        colorClass: spec.colorClass,
-        card: spec.resolve(),
-      });
-    } else {
-      segments.push({ text: word });
-    }
-    lastIdx = match.index + word.length;
-  }
-  if (lastIdx < clean.length) {
-    segments.push({ text: clean.slice(lastIdx) });
-  }
-  return segments;
+function parseDifficultySegments(
+  raw: string,
+  tooltips?: (typeof DIFFICULTY_TIERS)[number]["tooltips"],
+): DescriptionSegment[] {
+  return parseDescriptionSegments(compactTierDescription(raw), tooltips);
 }
 
-const SET_DESC_TERM_RE = new RegExp(
-  `\\b(${SET_DESC_TERM_SPECS.map((s) => s.pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`,
-  "g",
-);
-
-const activeSetDescSegments = computed<DescSegment[]>(() => {
-  const raw = activeSetDef.value.description;
-  const segments: DescSegment[] = [];
-  let lastIdx = 0;
-  SET_DESC_TERM_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = SET_DESC_TERM_RE.exec(raw)) !== null) {
-    if (match.index > lastIdx) {
-      segments.push({ text: raw.slice(lastIdx, match.index) });
-    }
-    const word = match[0];
-    const spec = SET_DESC_TERM_SPECS.find((s) => s.pattern === word);
-    const card = spec?.resolve() ?? null;
-    if (spec && card) {
-      segments.push({ text: word, colorClass: spec.colorClass, card });
-    } else {
-      segments.push({ text: word });
-    }
-    lastIdx = match.index + word.length;
-  }
-  if (lastIdx < raw.length) {
-    segments.push({ text: raw.slice(lastIdx) });
-  }
-  return segments;
+const activeSetDescSegments = computed<DescriptionSegment[]>(() => {
+  return parseDescriptionSegments(
+    activeSetDef.value.description,
+    activeSetDef.value.tooltips,
+  );
 });
 
 const piecesInfo = computed<{
@@ -881,6 +604,7 @@ onBeforeUnmount(() => {
                       <template
                         v-for="(dSeg, dIdx) in parseDifficultySegments(
                           t.description,
+                          t.tooltips,
                         )"
                         :key="dIdx"
                       >
@@ -892,7 +616,7 @@ onBeforeUnmount(() => {
                           @pointerleave="onCardHoverLeave"
                           >{{ dSeg.text }}</span
                         >
-                        <CommonSemanticText v-else :text="dSeg.text" />
+                        <span v-else :class="dSeg.colorClass">{{ dSeg.text }}</span>
                       </template>
                     </span>
                   </template>
@@ -1045,7 +769,7 @@ onBeforeUnmount(() => {
                         @pointerleave="onCardHoverLeave"
                         >{{ seg.text }}</span
                       >
-                      <span v-else>{{ seg.text }}</span>
+                      <span v-else :class="seg.colorClass">{{ seg.text }}</span>
                     </template>
                   </p>
                 </div>

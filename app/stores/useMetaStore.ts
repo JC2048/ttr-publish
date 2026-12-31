@@ -122,7 +122,6 @@ export interface TestingFlags {
   unlockAllSetsForPlaytest: boolean;
   unlockAllAchievementsForPlaytest: boolean;
   unlockBeaconLockingInCombat: boolean;
-  disableBeaconShattering: boolean;
   disableEverlasting: boolean;
   lockBossHp: boolean;
   lockPlayerHp: boolean;
@@ -257,7 +256,6 @@ export function createDefaultTestingFlags(): TestingFlags {
     unlockAllSetsForPlaytest: false,
     unlockAllAchievementsForPlaytest: false,
     unlockBeaconLockingInCombat: false,
-    disableBeaconShattering: false,
     disableEverlasting: false,
     lockBossHp: false,
     lockPlayerHp: false,
@@ -290,10 +288,6 @@ export function hydrateTestingFlags(
       typeof source.unlockBeaconLockingInCombat === "boolean"
         ? source.unlockBeaconLockingInCombat
         : defaults.unlockBeaconLockingInCombat,
-    disableBeaconShattering:
-      typeof source.disableBeaconShattering === "boolean"
-        ? source.disableBeaconShattering
-        : defaults.disableBeaconShattering,
     disableEverlasting:
       typeof source.disableEverlasting === "boolean"
         ? source.disableEverlasting
@@ -849,9 +843,6 @@ export const useMetaStore = defineStore("meta", () => {
   const effectiveUnlockBeaconLockingInCombat = computed(
     () => devModeEnabled.value && testing.value.unlockBeaconLockingInCombat,
   );
-  const effectiveDisableBeaconShattering = computed(
-    () => devModeEnabled.value && testing.value.disableBeaconShattering,
-  );
   const effectiveDisableEverlasting = computed(
     () => devModeEnabled.value && testing.value.disableEverlasting,
   );
@@ -1024,10 +1015,6 @@ export const useMetaStore = defineStore("meta", () => {
 
   function setUnlockBeaconLockingInCombat(enabled: boolean) {
     testing.value.unlockBeaconLockingInCombat = enabled;
-  }
-
-  function setDisableBeaconShattering(enabled: boolean) {
-    testing.value.disableBeaconShattering = enabled;
   }
 
   function setDisableEverlasting(enabled: boolean) {
@@ -1401,7 +1388,6 @@ export const useMetaStore = defineStore("meta", () => {
     prestigeUnlockedCount,
     areMythicsUnlocked,
     effectiveUnlockBeaconLockingInCombat,
-    effectiveDisableBeaconShattering,
     effectiveDisableEverlasting,
     effectiveLockBossHp,
     effectiveLockPlayerHp,
@@ -1430,7 +1416,6 @@ export const useMetaStore = defineStore("meta", () => {
     isBeaconUnlocked,
     setUnlockAllCompendiumEntries,
     setUnlockBeaconLockingInCombat,
-    setDisableBeaconShattering,
     setDisableEverlasting,
     setLockBossHp,
     setLockPlayerHp,

@@ -4,7 +4,7 @@ import {
   getEffectiveFormationsForLine,
   getFormationStats,
 } from "../data/formations";
-import { advancePlayerGauge, predictNextActors, staggerEnemyGauge } from "./actionGauge";
+import { advancePlayerGauge, getEffectiveSpeeds, predictNextActors, staggerEnemyGauge } from "./actionGauge";
 import { getEffectiveConfig } from "./config";
 import {
   areTilesDisabledByShroud,
@@ -53,6 +53,14 @@ export interface PlacementPreviewResult {
   forkMult: number;
   actionOrderChanged: boolean;
   nextQueueAfter: ActionActor[];
+  tensionBefore: number;
+  tensionMaxBefore: number;
+  tensionAdded: number;
+  tensionAfter: number;
+  willEnrage: boolean;
+  predictedRageLevel: number;
+  predictedIsFrenzied: boolean;
+  predictedEnemySpeed: number;
 }
 
 function cloneItemShallow(item: OwnedItemState | null): OwnedItemState | null {
@@ -185,6 +193,13 @@ export function previewPiecePlacement(
   let isFork = false;
   let forkMult = 1;
   const allScoredCellSet = new Set<CellIndex>();
+  const tensionBefore = state.tension ?? 0;
+  const tensionMaxBefore = state.tensionMax ?? config.tensionBaseMax;
+  let tensionAdded = 0;
+  let tensionAfter = tensionBefore;
+  let willEnrage = false;
+  let predictedRageLevel = state.rageLevel ?? 0;
+  let predictedIsFrenzied = Boolean(state.isFrenzied);
 
   if (completedLines.length >= 1) {
     const isPhysicalFork = completedLines.length >= 2;
@@ -347,7 +362,34 @@ export function previewPiecePlacement(
     if (extraPhysicalLines > 0) {
       staggerEnemyGauge(simState, extraPhysicalLines * 10, simEvents, "Fork Stagger");
     }
+
+    // Dry-run Tension / Rage / Frenzy prediction (unique scored player pieces + fork bonus)
+    const uniquePlayerPieces = Array.from(allScoredCellSet).filter(
+      (c) => simState.grid[c]?.owner === "player",
+    ).length;
+    const forkBonus = effectiveLineCount > 1 ? 1 : 0;
+    tensionAdded = uniquePlayerPieces + forkBonus;
+    tensionAfter = Math.min(tensionMaxBefore, tensionBefore + tensionAdded);
+    willEnrage = tensionBefore + tensionAdded >= tensionMaxBefore;
+    if (willEnrage) {
+      predictedRageLevel = (simState.rageLevel ?? 0) + 1;
+      const minMax = config.tensionMinMax ?? 3;
+      const nextMax = Math.max(
+        minMax,
+        tensionMaxBefore - (config.tensionDecayStep ?? 2),
+      );
+      predictedIsFrenzied = Boolean(simState.isFrenzied) || nextMax <= minMax;
+      simState.rageLevel = predictedRageLevel;
+      simState.tensionMax = nextMax;
+      simState.tension = 0;
+      if (predictedIsFrenzied) {
+        simState.isFrenzied = true;
+        simState.enemyStaggerRemaining = 0;
+      }
+    }
   }
+
+  const predictedEnemySpeed = getEffectiveSpeeds(simState).enemySpeed;
 
   // Compare baseline next 4 actors (after current player turn resolves with no tempo change)
   // vs simulated next 4 actors (after this placement's deterministic tempo effects).
@@ -371,5 +413,13 @@ export function previewPiecePlacement(
     forkMult,
     actionOrderChanged,
     nextQueueAfter,
+    tensionBefore,
+    tensionMaxBefore,
+    tensionAdded,
+    tensionAfter,
+    willEnrage,
+    predictedRageLevel,
+    predictedIsFrenzied,
+    predictedEnemySpeed,
   };
 }

@@ -1,7 +1,6 @@
 export interface DevGameplayCheats {
   unlockAllAchievementsForPlaytest: boolean
   unlockBeaconLockingInCombat: boolean
-  disableBeaconShattering: boolean
   disableEverlasting: boolean
   lockBossHp: boolean
   lockPlayerHp: boolean
@@ -16,7 +15,6 @@ export interface UnlockStatusSnapshot {
 const activeCheats: DevGameplayCheats = {
   unlockAllAchievementsForPlaytest: false,
   unlockBeaconLockingInCombat: false,
-  disableBeaconShattering: false,
   disableEverlasting: false,
   lockBossHp: false,
   lockPlayerHp: false
@@ -41,7 +39,6 @@ export function getUnlockStatus(): Readonly<UnlockStatusSnapshot> {
 export function syncDevCheats(enabled: boolean, flags: Partial<DevGameplayCheats>): void {
   activeCheats.unlockAllAchievementsForPlaytest = enabled && Boolean(flags.unlockAllAchievementsForPlaytest)
   activeCheats.unlockBeaconLockingInCombat = enabled && Boolean(flags.unlockBeaconLockingInCombat)
-  activeCheats.disableBeaconShattering = enabled && Boolean(flags.disableBeaconShattering)
   activeCheats.disableEverlasting = enabled && Boolean(flags.disableEverlasting)
   activeCheats.lockBossHp = enabled && Boolean(flags.lockBossHp)
   activeCheats.lockPlayerHp = enabled && Boolean(flags.lockPlayerHp)

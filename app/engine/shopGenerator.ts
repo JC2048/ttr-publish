@@ -99,16 +99,8 @@ export function rollBeaconTag(
   run: RunState,
   config: GameConfig,
 ): BeaconTag | undefined {
-  if (!config.anchoringEnabled && !config.fragileEnabled) return undefined;
-  const r = nextFloat(run.rngState);
-  if (config.anchoringEnabled && config.fragileEnabled) {
-    if (r < 0.25) return "anchoring";
-    if (r < 0.5) return "fragile";
-    return undefined;
-  }
-  if (config.anchoringEnabled && r < 0.25) return "anchoring";
-  if (config.fragileEnabled && r < 0.25) return "fragile";
-  return undefined;
+  if (!config.anchoringEnabled) return undefined;
+  return nextFloat(run.rngState) < 0.3 ? "anchoring" : undefined;
 }
 
 export interface ItemRarityWeights {
@@ -680,14 +672,6 @@ export function buyShopOffer(
       const existing = run.beacons[opts.targetBeaconLine];
       if (existing !== null) {
         if (existing.defId === def.id && !isBeaconMaxed(existing, def)) {
-          if (
-            !areBeaconTagsMergeCompatible(existing.beaconTag, offer.beaconTag)
-          ) {
-            return {
-              ok: false,
-              error: "Fragile and Anchoring Beacons cannot be merged",
-            };
-          }
           run.coins -= offer.price;
           run.coinsSpent += offer.price;
           offer.sold = true;
@@ -1306,17 +1290,6 @@ export function installPendingBeacon(
   const existing = run.beacons[lineId];
   if (existing !== null) {
     if (existing.defId === def.id && !isBeaconMaxed(existing, def)) {
-      if (
-        !areBeaconTagsMergeCompatible(
-          existing.beaconTag,
-          run.shop.pendingBeaconTag,
-        )
-      ) {
-        return {
-          ok: false,
-          error: "Fragile and Anchoring Beacons cannot be merged",
-        };
-      }
       addBeaconUpgradeStep(existing, def);
       const mergedTag = resolveMergedBeaconTag(
         existing.beaconTag,
@@ -1653,7 +1626,7 @@ export const FORGE_SECTION_META: Readonly<
     name: "Permanent Speed",
     shortLabel: "+5 Speed",
     icon: "i-material-symbols-sprint",
-    description: "Permanently gain +5 Player Speed for the rest of the run.",
+    description: "Permanently gain +3 Player Speed for the rest of the run.",
     targetMode: "instant",
   },
   duplicator: {
@@ -2649,7 +2622,7 @@ export function useForgeSlot(
       const cost = 4 + (run.forgeSpeedPurchases ?? 0);
       if (run.coins < cost) return { ok: false, error: "Not enough $" };
       charge(cost);
-      run.forgeSpeedBonus = (run.forgeSpeedBonus ?? 0) + 5;
+      run.forgeSpeedBonus = (run.forgeSpeedBonus ?? 0) + 3;
       run.forgeSpeedPurchases = (run.forgeSpeedPurchases ?? 0) + 1;
       markUsed();
       return { ok: true, message: "Gained +5 permanent Player Speed" };

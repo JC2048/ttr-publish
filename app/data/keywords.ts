@@ -14,6 +14,8 @@ export type CoreKeywordId =
   | "shield"
   | "advance"
   | "stagger"
+  | "tension"
+  | "rage"
   | "discard"
   | "plain"
   | "material"
@@ -30,7 +32,6 @@ export type CoreKeywordId =
   | "everlasting"
   | "rental"
   | "anchoring"
-  | "fragile"
   | "formation"
   | "vertical"
   | "horizontal"
@@ -110,6 +111,22 @@ export const KEYWORD_DEFINITIONS: Readonly<
     basic: true,
     description:
       "Enemy must wait through {stagger:stagger} before its turn bar can fill.",
+  },
+  tension: {
+    label: "Tension",
+    tag: "Keyword",
+    headerClass: "text-amber-300",
+    basic: true,
+    description:
+      "Fills by {count:+1} per scored piece ({count:+1} on {fork:fork}). When full, triggers {rage:Rage}.",
+  },
+  rage: {
+    label: "Rage",
+    tag: "Keyword",
+    headerClass: "text-amber-300",
+    basic: true,
+    description:
+      "Triggered when {tension:Tension} fills. Increases enemy speed, lowers max {tension:Tension}, reduces in-combat earnings, and {dmg:damages} HP directly.",
   },
   discard: {
     label: "Discard",
@@ -225,12 +242,6 @@ export const KEYWORD_DEFINITIONS: Readonly<
     headerClass: "text-cyan-300",
     description: "Cannot be moved or sold.",
   },
-  fragile: {
-    label: "Fragile",
-    tag: "Beacon Tag",
-    headerClass: "text-rose-300",
-    description: "{chance:1/5} chance to {break:break} when triggered.",
-  },
   formation: {
     label: "Formation",
     tag: "Keyword",
@@ -284,6 +295,8 @@ export const KEYWORD_ORDER: readonly CoreKeywordId[] = [
   "shield",
   "advance",
   "stagger",
+  "tension",
+  "rage",
   "discard",
   "plain",
   "material",
@@ -306,5 +319,4 @@ export const KEYWORD_ORDER: readonly CoreKeywordId[] = [
   "everlasting",
   "rental",
   "anchoring",
-  "fragile",
 ] as const;

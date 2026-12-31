@@ -149,19 +149,6 @@ async function onTriggerWipe() {
       </div>
 
       <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
-        <span class="text-[11px] font-bold text-slate-100 leading-tight">Disable Beacon Shattering</span>
-        <UButton
-          size="xs"
-          :color="metaStore.testing.disableBeaconShattering ? 'warning' : 'neutral'"
-          variant="soft"
-          class="shrink-0"
-          @click="metaStore.setDisableBeaconShattering(!metaStore.testing.disableBeaconShattering)"
-        >
-          {{ metaStore.testing.disableBeaconShattering ? 'ON' : 'OFF' }}
-        </UButton>
-      </div>
-
-      <div class="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
         <span class="text-[11px] font-bold text-slate-100 leading-tight">Disable Everlasting</span>
         <UButton
           size="xs"

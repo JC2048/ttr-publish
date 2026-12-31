@@ -128,7 +128,7 @@ export interface PieceInstance {
 }
 
 export type CharmTag = 'everlasting' | 'rental'
-export type BeaconTag = 'anchoring' | 'fragile'
+export type BeaconTag = 'anchoring'
 
 export type CharmTrigger =
   | 'line'
@@ -319,6 +319,10 @@ export interface CombatState {
   playerGauge: number
   enemyGauge: number
   enemyStaggerRemaining: number
+  tension: number
+  tensionMax: number
+  rageLevel: number
+  isFrenzied: boolean
   queuedPlayerTurns: number
   queuedEnemyTurns?: number
   playerBaseSpeed: number
@@ -643,10 +647,16 @@ export type GameEvent =
   | { type: 'TRICK_USED'; defId: string; name: string }
   | { type: 'HAND_DISCARDED_ALL'; discardedUids: string[]; drawnUids: string[] }
   | { type: 'ITEM_SOLD'; kind: 'volatile' | 'trick' | 'charm' | 'beacon'; name: string; payout: number }
-  | { type: 'BEACON_BROKEN'; lineId: LineId; defId: string; reason: string }
   | { type: 'BEACON_UPGRADED'; lineId: LineId; defId: string; level: number; progress: number; required: number }
   | { type: 'BOARD_REWIND'; source: string }
   | { type: 'ENEMY_PIECE_DESTROYED'; cell: CellIndex; pieceUid: string; source: string }
+  | {
+      type: 'ENEMY_ENRAGED'
+      rageLevel: number
+      isFrenzied: boolean
+      newTensionMax: number
+      damageDealt: number
+    }
   | { type: 'ROUND_ENDED'; winner: 'player' | 'enemy'; reason: string }
 
 export type ScoreLogCategory =

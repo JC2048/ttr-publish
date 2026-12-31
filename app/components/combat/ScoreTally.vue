@@ -218,9 +218,9 @@ onBeforeUnmount(() => {
       </div>
       <template v-if="activePreviewLine.forkMult > 1">
         <span class="inline-flex items-center text-sm font-bold text-slate-500 leading-none">×</span>
-        <div class="inline-flex items-center justify-center gap-1 rounded-lg border border-dashed border-amber-400/70 bg-amber-950/45 px-2 py-1.5 leading-none">
-          <span class="text-sm font-extrabold text-amber-300 tabular-nums leading-none">{{ formatMult(activePreviewLine.forkMult) }}</span>
-          <span class="text-[9px] font-bold uppercase text-amber-200/80 leading-none">Fork</span>
+        <div class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-rose-400/60 bg-rose-900/50 px-3 py-1.5 leading-none">
+          <span class="text-base font-extrabold text-rose-300 tabular-nums leading-none">{{ formatMult(activePreviewLine.forkMult) }}</span>
+          <span class="text-[10px] font-bold uppercase text-rose-200/80 leading-none">Fork</span>
         </div>
       </template>
     </div>
@@ -249,8 +249,8 @@ onBeforeUnmount(() => {
 
     <template v-if="tally.forkMult > 1">
       <span class="inline-flex items-center text-sm font-bold text-slate-500 leading-none">×</span>
-      <div class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-400/60 bg-rose-900/50 px-2.5 py-1.5 leading-none">
-        <span class="text-sm font-extrabold text-rose-300 tabular-nums leading-none">{{ formatMult(tally.forkMult) }}</span>
+      <div class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-400/60 bg-rose-900/50 px-3 py-1.5 leading-none">
+        <span class="text-base font-extrabold text-rose-300 tabular-nums leading-none">{{ formatMult(tally.forkMult) }}</span>
         <span class="text-[10px] font-bold uppercase text-rose-200/80 leading-none">Fork</span>
       </div>
     </template>

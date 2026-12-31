@@ -654,7 +654,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: "legacy_of_the_six",
     name: "Legacy of \u2588\u2588\u2588\u2588\u2588\u2588\u2588",
     description: "Have a combined formation level of 46 or higher.",
-    hiddenDescription: "You need to find the \u2588\u2588th room.",
+    hiddenDescription: "Make it a full house.",
     icon: "i-material-symbols-auto-awesome",
     category: "prestige",
   },

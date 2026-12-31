@@ -15,6 +15,8 @@ export type SemanticTone =
   | 'shield'
   | 'advance'
   | 'stagger'
+  | 'tension'
+  | 'rage'
   | 'break'
   | 'remove'
   | 'discard'
@@ -92,6 +94,8 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   shield: 'text-cyan-300 font-semibold',
   advance: 'text-np-sora font-semibold',
   stagger: 'text-blue-300 font-semibold',
+  tension: 'text-amber-300 font-semibold',
+  rage: 'text-amber-300 font-semibold',
   break: 'text-orange-400 font-semibold',
   remove: 'text-rose-400 font-semibold',
   discard: 'text-sky-300 font-semibold',
@@ -145,7 +149,7 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
 }
 
 const TOKEN_PATTERN =
-  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|tile|beacon|charm|retrigger|radiant|vanguard|kinetic|fortune|formation|vertical|horizontal|cross|diagonal|bent|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
+  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|tension|rage|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|tile|beacon|charm|retrigger|radiant|vanguard|kinetic|fortune|formation|vertical|horizontal|cross|diagonal|bent|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
 const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
 
 export function resolveChanceDisplay(

@@ -244,11 +244,28 @@ export const useRunStore = defineStore('run', () => {
     if (typeof loaded.forgeSpeedPurchases !== 'number') loaded.forgeSpeedPurchases = 0
     if (typeof loaded.bloodTemperStacks !== 'number') loaded.bloodTemperStacks = 0
     ensureRunFormations(loaded)
+    // Strip legacy 'fragile' Beacon tags from old saves
+    for (const lineId of Object.keys(loaded.beacons ?? {}) as LineId[]) {
+      const b = loaded.beacons[lineId]
+      if (b && (b.beaconTag as string | undefined) === 'fragile') {
+        delete b.beaconTag
+      }
+    }
     if (loaded.combat) {
+      for (const lineId of Object.keys(loaded.combat.beacons ?? {}) as LineId[]) {
+        const b = loaded.combat.beacons[lineId]
+        if (b && (b.beaconTag as string | undefined) === 'fragile') {
+          delete b.beaconTag
+        }
+      }
       if (typeof loaded.combat.enemyStaggerRemaining !== 'number') loaded.combat.enemyStaggerRemaining = 0
       if (typeof loaded.combat.tookHpDamageThisCombat !== 'boolean') loaded.combat.tookHpDamageThisCombat = false
       if (!loaded.combat.setId) loaded.combat.setId = loaded.setId
       const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
+      if (typeof loaded.combat.tension !== 'number') loaded.combat.tension = 0
+      if (typeof loaded.combat.tensionMax !== 'number') loaded.combat.tensionMax = cfg.tensionBaseMax
+      if (typeof loaded.combat.rageLevel !== 'number') loaded.combat.rageLevel = 0
+      if (typeof loaded.combat.isFrenzied !== 'boolean') loaded.combat.isFrenzied = false
       while (loaded.combat.hand.length < cfg.handSize) loaded.combat.hand.push(null)
       if (typeof loaded.combat.difficultyTier !== 'number') loaded.combat.difficultyTier = loaded.difficultyTier
       if (typeof loaded.combat.chronophageStacks !== 'number') loaded.combat.chronophageStacks = 0
@@ -287,7 +304,23 @@ export const useRunStore = defineStore('run', () => {
     }
     if (loaded.shop) {
       if (loaded.shop.pendingBeaconDefId === undefined) loaded.shop.pendingBeaconDefId = null
-      if (loaded.shop.pendingBeaconTag === undefined) loaded.shop.pendingBeaconTag = null
+      if (loaded.shop.pendingBeaconTag === undefined || (loaded.shop.pendingBeaconTag as string) === 'fragile') {
+        loaded.shop.pendingBeaconTag = null
+      }
+      if (Array.isArray(loaded.shop.itemOffers)) {
+        for (const offer of loaded.shop.itemOffers) {
+          if ((offer.beaconTag as string | undefined) === 'fragile') {
+            delete offer.beaconTag
+          }
+        }
+      }
+      if (loaded.shop.openPack && Array.isArray(loaded.shop.openPack.options)) {
+        for (const opt of loaded.shop.openPack.options) {
+          if ((opt.beaconTag as string | undefined) === 'fragile') {
+            delete opt.beaconTag
+          }
+        }
+      }
       if (typeof loaded.shop.consecutiveRerolls !== 'number') loaded.shop.consecutiveRerolls = 0
       if (typeof loaded.shop.spentThisVisit !== 'number') loaded.shop.spentThisVisit = 0
       if (!Array.isArray(loaded.shop.previewHand)) {
@@ -476,6 +509,11 @@ export const useRunStore = defineStore('run', () => {
       pieceLookup,
       initialPlayerGauge: combat.playerGauge,
       initialEnemyGauge: combat.enemyGauge,
+      initialEnemyStagger: combat.enemyStaggerRemaining ?? 0,
+      initialTension: combat.tension ?? 0,
+      initialTensionMax: combat.tensionMax,
+      initialRageLevel: combat.rageLevel ?? 0,
+      initialIsFrenzied: Boolean(combat.isFrenzied),
       initialCoins: combat.coins,
       initialPlayerHp: combat.playerHp,
       initialAegis: combat.aegisStacks,
