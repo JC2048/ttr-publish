@@ -11,6 +11,7 @@ import {
 import {
   animateArriveFromTop,
   animateBagCountBump,
+  animateFlyClone,
   animateLeaveUpFade,
   animateMasterPlanPopup,
 } from "~/composables/useFlyAnimation";
@@ -357,7 +358,8 @@ const GREAT_MAGICIAN_SHORT_DESC: Readonly<
 > = {
   convert_hand_engraving: "Engrave 4 random bag pieces with 1 engraving",
   convert_hand_material: "Imbue 4 random bag pieces with 1 material",
-  randomize_half_bag: "4 random bag pieces: 10% plain / 30% eng / 30% mat / 30% both",
+  randomize_half_bag:
+    "4 random bag pieces: 10% plain / 30% eng / 30% mat / 30% both",
   fill_trays: "Fill Trick & Volatile trays",
   create_rare_charm: "1 random rare charm (Must have space)",
   create_everlasting_mythic: "1 random Everlasting mythic charm",
@@ -399,15 +401,40 @@ function getForgeSimpleDesc(slot: ForgeSlotState): string {
     case "drafting_table": {
       if (!slot.formationId || !runStore.run) return "Upgrade Formation";
       const fDef = FORMATIONS[slot.formationId];
-      const lvl = ensureRunFormations(runStore.run)[slot.formationId]?.level ?? 1;
+      const lvl =
+        ensureRunFormations(runStore.run)[slot.formationId]?.level ?? 1;
       return `${fDef.name}\nLv ${lvl} → Lv ${lvl + 3}`;
     }
   }
 }
 
+function isForgeSlotActive(idx: number): boolean {
+  return interaction.activeForgeSlotIndex.value === idx;
+}
+
+function canStartHandPieceForge(slot: ForgeSlotState): boolean {
+  if (isRerollBlocked.value) return false;
+  if (playbackStore.isShopAnimating) return false;
+  if (slot.usedCount >= slot.maxUses) return false;
+  if (!runStore.run) return false;
+  if ((shop.value?.previewHand.length ?? 0) === 0) return false;
+  if (slot.kind === "piece_tempering") return runStore.run.coins >= 2;
+  const cost = getForgeSlotBaseCost(runStore.run, slot);
+  return runStore.run.coins >= cost;
+}
+
+function onReturnFromForge() {
+  if (playbackStore.isShopAnimating) return;
+  interaction.cancelForgeTargeting();
+}
+
 function getForgePurchaseLabel(idx: number, slot: ForgeSlotState): string {
   if (slot.usedCount >= slot.maxUses) return "Used";
   const cost = runStore.run ? getForgeSlotBaseCost(runStore.run, slot) : 0;
+  if (isHandPieceForgeKind(slot.kind)) {
+    if (!isForgeSlotActive(idx)) return "Select";
+    return `Buy · $${cost}`;
+  }
   if (isTargetedForgeKind(slot.kind)) return `Buy · $${cost}`;
   if (slot.kind === "blood_temper") return "Buy";
   if (slot.kind === "great_magician") return `Cast · $${cost}`;
@@ -428,8 +455,15 @@ function onApplyTemperFromTile(
   mode: "base" | "mult",
 ) {
   const piece = selectedForgePiece.value;
-  if (!piece || slot.usedCount >= slot.maxUses || isRerollBlocked.value) return;
-  interaction.cancelForgeTargeting();
+  if (
+    !piece ||
+    !isForgeSlotActive(idx) ||
+    slot.usedCount >= slot.maxUses ||
+    isRerollBlocked.value ||
+    playbackStore.isShopAnimating
+  ) {
+    return;
+  }
   runStore.shopUseForgeSlot(idx, {
     pieceUid: piece.uid,
     temperMode: mode,
@@ -453,13 +487,14 @@ function getForgeSlotIcon(slot: ForgeSlotState): string {
   return FORGE_SECTION_META[slot.kind].icon;
 }
 
-function canUseForgeSlot(slot: ForgeSlotState): boolean {
+function canUseForgeSlot(idx: number, slot: ForgeSlotState): boolean {
   if (isRerollBlocked.value) return false;
+  if (playbackStore.isShopAnimating) return false;
   if (slot.usedCount >= slot.maxUses) return false;
   if (!runStore.run) return false;
-  if (slot.kind === "piece_tempering")
-    return (shop.value?.previewHand.length ?? 0) > 0;
-  if (slot.kind === "incinerator" || slot.kind === "duplicator") {
+  if (isHandPieceForgeKind(slot.kind)) {
+    if (!isForgeSlotActive(idx)) return canStartHandPieceForge(slot);
+    if (slot.kind === "piece_tempering") return true;
     const cost = getForgeSlotBaseCost(runStore.run, slot);
     return Boolean(selectedForgePiece.value) && runStore.run.coins >= cost;
   }
@@ -485,7 +520,10 @@ function canUseForgeSlot(slot: ForgeSlotState): boolean {
   }
   if (slot.kind === "purifier") {
     const cost = getForgeSlotBaseCost(runStore.run, slot);
-    return Boolean(selectedPurifyTarget.value?.purifiable) && runStore.run.coins >= cost;
+    return (
+      Boolean(selectedPurifyTarget.value?.purifiable) &&
+      runStore.run.coins >= cost
+    );
   }
   if (slot.kind === "blood_temper")
     return (
@@ -504,28 +542,97 @@ const canRerollForge = computed(() => {
 });
 
 function onForgeSlotClick(idx: number, slot: ForgeSlotState, ev?: MouseEvent) {
-  if (slot.usedCount >= slot.maxUses || isRerollBlocked.value) return;
+  if (
+    slot.usedCount >= slot.maxUses ||
+    isRerollBlocked.value ||
+    playbackStore.isShopAnimating
+  ) {
+    return;
+  }
+  if (isHandPieceForgeKind(slot.kind) && !isForgeSlotActive(idx)) {
+    if (!canStartHandPieceForge(slot)) return;
+    interaction.startForgeTargeting(idx);
+    return;
+  }
   if (slot.kind === "incinerator" || slot.kind === "duplicator") {
     const piece = selectedForgePiece.value;
     if (!piece) return;
-    interaction.cancelForgeTargeting();
-    const res = runStore.shopUseForgeSlot(idx, { pieceUid: piece.uid });
-    if (res.ok && slot.kind === "duplicator") {
-      void nextTick(() => {
-        animateBagCountBump(
-          document.querySelector("[data-bag-button]") as HTMLElement | null,
+    const rate = Math.max(0.25, playbackStore.animationSpeedRate);
+    const pieceEl = document.querySelector(
+      `[data-hand-piece-uid="${piece.uid}"]`,
+    ) as HTMLElement | null;
+
+    if (slot.kind === "incinerator") {
+      playbackStore.isShopAnimating = true;
+      const done = () => {
+        const res = runStore.shopUseForgeSlot(idx, { pieceUid: piece.uid });
+        if (!res.ok) {
+          if (pieceEl) {
+            pieceEl.style.opacity = "";
+            pieceEl.style.transform = "";
+          }
+          playbackStore.isShopAnimating = false;
+          return;
+        }
+        setTimeout(
+          () => {
+            if (interaction.activeForgeSlotIndex.value === idx) {
+              interaction.cancelForgeTargeting();
+            }
+            playbackStore.isShopAnimating = false;
+          },
+          Math.max(120, Math.round(280 / rate)),
         );
-      });
-    } else if (
-      res.ok &&
-      slot.kind === "incinerator" &&
-      interaction.selectedPiece.value?.uid === piece.uid
-    ) {
-      interaction.clearSelection();
+      };
+      if (pieceEl) {
+        animate(pieceEl, {
+          opacity: [1, 0],
+          scale: [1, 0.35],
+          y: [0, 12],
+          duration: Math.max(120, Math.round(320 / rate)),
+          ease: "inCubic",
+          onComplete: done,
+        });
+      } else {
+        done();
+      }
+      return;
     }
+
+    // Duplicator: fly clone to Bag button, bump bag count, then auto-return
+    playbackStore.isShopAnimating = true;
+    const bagBtn = document.querySelector(
+      "[data-bag-button]",
+    ) as HTMLElement | null;
+    animateFlyClone(pieceEl, bagBtn, {
+      endScale: 0.25,
+      duration: Math.max(160, Math.round(340 / rate)),
+      onArrive: () => {
+        const res = runStore.shopUseForgeSlot(idx, { pieceUid: piece.uid });
+        if (!res.ok) {
+          playbackStore.isShopAnimating = false;
+          return;
+        }
+        void nextTick(() => {
+          animateBagCountBump(bagBtn);
+        });
+        setTimeout(
+          () => {
+            if (interaction.activeForgeSlotIndex.value === idx) {
+              interaction.cancelForgeTargeting();
+            }
+            playbackStore.isShopAnimating = false;
+          },
+          Math.max(140, Math.round(320 / rate)),
+        );
+      },
+    });
     return;
   }
-  if (slot.kind === "beacon_calibration" || slot.kind === "beacon_enhancement") {
+  if (
+    slot.kind === "beacon_calibration" ||
+    slot.kind === "beacon_enhancement"
+  ) {
     const entry = selectedBeaconEntry.value;
     if (!entry) return;
     runStore.shopUseForgeSlot(idx, { targetBeaconLine: entry.lineId });
@@ -579,7 +686,8 @@ function onForgeSlotClick(idx: number, slot: ForgeSlotState, ev?: MouseEvent) {
           };
         });
         animateMasterPlanPopup(
-          clickEl ?? (document.querySelector(".grid-rows-2") as HTMLElement | null),
+          clickEl ??
+            (document.querySelector("[data-shop-grid]") as HTMLElement | null),
           {
             rows,
             draftingMasteryTriggered: hasDraftingMastery,
@@ -607,6 +715,7 @@ function onForgeSlotLeave() {
 }
 
 function cancelBeaconPlacement() {
+  if (playbackStore.isShopAnimating) return;
   if (interaction.activeForgeSlotIndex.value !== null) {
     interaction.cancelForgeTargeting();
     return;
@@ -1221,7 +1330,7 @@ onMounted(() => {
             :disabled="!canRerollForge"
             @click="runStore.shopRerollForge()"
           >
-            Reroll Forge ${{ FORGE_REROLL_COST }}
+            Reroll Active Forge ${{ FORGE_REROLL_COST }}
           </UButton>
         </div>
 
@@ -1231,7 +1340,7 @@ onMounted(() => {
           class="w-full flex flex-col gap-2.5 items-center"
         >
           <!-- 3-Zone Shop Layout: Row 1 full-width Charms & Beacons (4+ slots) + Row 2 Packs & Kits (3 slots) & 2 Forge tiles -->
-          <div class="relative w-full grid grid-rows-2 gap-3">
+          <div data-shop-grid class="relative w-full flex flex-col gap-3">
             <!-- Row 1: Full-width Charms & Beacons (4+ slots) -->
             <div class="min-h-[156px] w-full">
               <div
@@ -1284,12 +1393,9 @@ onMounted(() => {
 
             <!-- Row 2: Packs & Kits (left) + 2 standalone vertical Forge tiles (right) -->
             <div
-              class="relative grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 h-[164px]"
+              class="relative grid grid-cols-[minmax(260px,2.2fr)_minmax(118px,1fr)_minmax(118px,1fr)] gap-3 min-h-[164px]"
             >
-              <ModalsPackOpenModal
-                v-if="shop?.openPack"
-                :anchored="true"
-              />
+              <ModalsPackOpenModal v-if="shop?.openPack" :anchored="true" />
               <div
                 class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 flex flex-col"
               >
@@ -1345,7 +1451,10 @@ onMounted(() => {
                     ? 'border-dashed border-slate-800/70 bg-slate-950/35 opacity-55'
                     : isMythicForgeSlot(slot)
                       ? 'border-fuchsia-400/90 bg-gradient-to-br from-np-tetsukon/95 via-fuchsia-950/90 to-slate-950/95 shadow-[0_0_16px_rgba(217,70,239,0.28),inset_0_0_14px_rgba(217,70,239,0.16)]'
-                      : FORGE_TILE_COLORS[slot.kind].border
+                      : isHandPieceForgeKind(slot.kind) &&
+                          isForgeSlotActive(sIdx)
+                        ? FORGE_TILE_COLORS[slot.kind].activeBorder
+                        : FORGE_TILE_COLORS[slot.kind].border
                 "
               >
                 <!-- Overlapping Top-Left Badge: uses left ("x left") or -50% discount -->
@@ -1407,10 +1516,20 @@ onMounted(() => {
                     />
                   </div>
                   <LineCyclePreview
-                    v-else-if="slot.kind === 'drafting_table' && slot.formationId && FORMATIONS[slot.formationId]"
-                    :frames="getFormationPreviewFrames(slot.formationId, runStore.run)"
+                    v-else-if="
+                      slot.kind === 'drafting_table' &&
+                      slot.formationId &&
+                      FORMATIONS[slot.formationId]
+                    "
+                    :frames="
+                      getFormationPreviewFrames(slot.formationId, runStore.run)
+                    "
                     size="sm"
-                    :class="slot.usedCount >= slot.maxUses ? 'grayscale opacity-50' : ''"
+                    :class="
+                      slot.usedCount >= slot.maxUses
+                        ? 'grayscale opacity-50'
+                        : ''
+                    "
                   />
                   <UIcon
                     v-else
@@ -1424,7 +1543,19 @@ onMounted(() => {
                           : FORGE_TILE_COLORS[slot.kind].icon
                     "
                   />
+                  <button
+                    v-if="
+                      isHandPieceForgeKind(slot.kind) && isForgeSlotActive(sIdx)
+                    "
+                    type="button"
+                    class="mt-auto w-full rounded-lg border border-slate-500/70 bg-slate-800/85 px-2 py-1 text-[11px] font-black uppercase tracking-wide leading-none text-slate-200 hover:bg-slate-700/90 hover:border-slate-400 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    :disabled="playbackStore.isShopAnimating"
+                    @click.stop="onReturnFromForge"
+                  >
+                    Return
+                  </button>
                   <div
+                    v-else
                     class="text-[10.5px] font-semibold leading-snug px-0.5 whitespace-pre-line"
                     :class="
                       slot.usedCount >= slot.maxUses
@@ -1438,9 +1569,11 @@ onMounted(() => {
                   </div>
                 </div>
 
-                <!-- Bottom: Larger purchase buttons (Tempering shows 2 colored price-only buttons unlocked by selecting a piece) -->
+                <!-- Bottom: Larger purchase buttons (Tempering shows 2 colored price-only buttons once active) -->
                 <div
-                  v-if="slot.kind === 'piece_tempering'"
+                  v-if="
+                    slot.kind === 'piece_tempering' && isForgeSlotActive(sIdx)
+                  "
                   class="relative z-10 grid grid-cols-2 gap-1.5 w-full"
                 >
                   <button
@@ -1449,6 +1582,7 @@ onMounted(() => {
                     :class="
                       slot.usedCount >= slot.maxUses ||
                       isRerollBlocked ||
+                      playbackStore.isShopAnimating ||
                       !selectedForgePiece ||
                       (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
                         ? 'border-sky-500/35 bg-sky-950/45 text-sky-400/50 cursor-not-allowed'
@@ -1457,13 +1591,14 @@ onMounted(() => {
                     :disabled="
                       slot.usedCount >= slot.maxUses ||
                       isRerollBlocked ||
+                      playbackStore.isShopAnimating ||
                       !selectedForgePiece ||
                       (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
                     "
                     :title="
                       selectedForgePiece
                         ? `+8 Base ($${getTemperButtonCost(slot)})`
-                        : 'Select a Sample Hand piece first'
+                        : 'Select a piece in hand first'
                     "
                     @click.stop="onApplyTemperFromTile(sIdx, slot, 'base')"
                   >
@@ -1475,6 +1610,7 @@ onMounted(() => {
                     :class="
                       slot.usedCount >= slot.maxUses ||
                       isRerollBlocked ||
+                      playbackStore.isShopAnimating ||
                       !selectedForgePiece ||
                       (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
                         ? 'border-rose-500/35 bg-rose-950/45 text-rose-400/50 cursor-not-allowed'
@@ -1483,13 +1619,14 @@ onMounted(() => {
                     :disabled="
                       slot.usedCount >= slot.maxUses ||
                       isRerollBlocked ||
+                      playbackStore.isShopAnimating ||
                       !selectedForgePiece ||
                       (runStore.run?.coins ?? 0) < getTemperButtonCost(slot)
                     "
                     :title="
                       selectedForgePiece
                         ? `+2 Mult ($${getTemperButtonCost(slot)})`
-                        : 'Select a Sample Hand piece first'
+                        : 'Select a piece in hand first'
                     "
                     @click.stop="onApplyTemperFromTile(sIdx, slot, 'mult')"
                   >
@@ -1503,17 +1640,22 @@ onMounted(() => {
                   :class="
                     slot.usedCount >= slot.maxUses
                       ? 'border-slate-800 bg-slate-900/60 text-slate-600 cursor-not-allowed'
-                      : !canUseForgeSlot(slot)
+                      : !canUseForgeSlot(sIdx, slot)
                         ? 'border-slate-700/80 bg-slate-900/70 text-slate-500 cursor-not-allowed'
                         : `${FORGE_TILE_COLORS[slot.kind].btn} cursor-pointer`
                   "
-                  :disabled="!canUseForgeSlot(slot)"
+                  :disabled="!canUseForgeSlot(sIdx, slot)"
                   :title="
-                    isHandPieceForgeKind(slot.kind) && !selectedForgePiece
-                      ? 'Select a Sample Hand piece first'
-                      : (slot.kind === 'beacon_calibration' || slot.kind === 'beacon_enhancement') && !selectedBeaconEntry
+                    isHandPieceForgeKind(slot.kind) &&
+                    isForgeSlotActive(sIdx) &&
+                    !selectedForgePiece
+                      ? 'Select a piece in hand first'
+                      : (slot.kind === 'beacon_calibration' ||
+                            slot.kind === 'beacon_enhancement') &&
+                          !selectedBeaconEntry
                         ? 'Select a Beacon first'
-                        : slot.kind === 'purifier' && !selectedPurifyTarget?.purifiable
+                        : slot.kind === 'purifier' &&
+                            !selectedPurifyTarget?.purifiable
                           ? 'Select a tagged Charm or Beacon first'
                           : undefined
                   "

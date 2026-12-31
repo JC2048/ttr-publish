@@ -11,6 +11,7 @@ export interface FormationLevelUpPopupPayload {
   toMult: number
   baseDelta: number
   multDelta: number
+  speedRate?: number
 }
 
 export function animateFormationLevelUpPopup(
@@ -21,9 +22,12 @@ export function animateFormationLevelUpPopup(
   const rect = sourceEl.getBoundingClientRect()
   if (rect.width === 0 || rect.height === 0) return
 
+  const rate = Math.max(0.25, payload.speedRate ?? 1)
+  const scale = (ms: number) => Math.max(40, Math.round(ms / rate))
+
   const anchor = document.createElement('div')
   anchor.style.position = 'fixed'
-  const shopGridRect = sourceEl.closest('.grid-rows-2')?.getBoundingClientRect()
+  const shopGridRect = sourceEl.closest('[data-shop-grid], .grid-rows-2')?.getBoundingClientRect()
   const topY = Math.max(80, Math.round(shopGridRect ? shopGridRect.top - 12 : rect.top - 72))
   anchor.style.left = '50%'
   anchor.style.top = `${topY}px`
@@ -80,48 +84,55 @@ export function animateFormationLevelUpPopup(
   const multProxy = { value: payload.fromMult }
   const multDecimals = Number.isInteger(payload.toMult) && Number.isInteger(payload.fromMult) ? 0 : 1
 
+  const countUpDuration = scale(220)
+  const showToApplyDelayMs = 400
+  const applyToCloseDelayMs = 600
+
   animate(wrap, {
     opacity: [0, 1],
     y: [10, -14],
     scale: [0.84, 1.05, 1],
-    duration: 185,
+    duration: scale(220),
     ease: 'outCubic',
     onComplete: () => {
-      animate(baseProxy, {
-        value: payload.toBase,
-        duration: 250,
-        ease: 'outQuart',
-        onUpdate: () => {
-          baseVal.textContent = `+${formatScoreNumber(Math.round(baseProxy.value))}`
-        },
-        onComplete: () => {
-          baseVal.textContent = `+${formatScoreNumber(payload.toBase)}`
-        }
-      })
-      animate(multProxy, {
-        value: payload.toMult,
-        duration: 250,
-        ease: 'outQuart',
-        onUpdate: () => {
-          const rounded = multDecimals === 0
-            ? Math.round(multProxy.value)
-            : Number(multProxy.value.toFixed(multDecimals))
-          multVal.textContent = `+${formatScoreNumber(rounded)}`
-        },
-        onComplete: () => {
-          multVal.textContent = `+${formatScoreNumber(payload.toMult)}`
-        }
-      })
-      animate([baseWrap, multWrap], {
-        scale: [1, 1.16, 1],
-        duration: 225,
-        ease: spring({ stiffness: 360, damping: 16 })
-      })
+      setTimeout(() => {
+        animate(baseProxy, {
+          value: payload.toBase,
+          duration: countUpDuration,
+          ease: 'outQuart',
+          onUpdate: () => {
+            baseVal.textContent = `+${formatScoreNumber(Math.round(baseProxy.value))}`
+          },
+          onComplete: () => {
+            baseVal.textContent = `+${formatScoreNumber(payload.toBase)}`
+          }
+        })
+        animate(multProxy, {
+          value: payload.toMult,
+          duration: countUpDuration,
+          ease: 'outQuart',
+          onUpdate: () => {
+            const rounded = multDecimals === 0
+              ? Math.round(multProxy.value)
+              : Number(multProxy.value.toFixed(multDecimals))
+            multVal.textContent = `+${formatScoreNumber(rounded)}`
+          },
+          onComplete: () => {
+            multVal.textContent = `+${formatScoreNumber(payload.toMult)}`
+          }
+        })
+        animate([baseWrap, multWrap], {
+          scale: [1, 1.16, 1],
+          duration: scale(210),
+          ease: spring({ stiffness: 360, damping: 16 })
+        })
+      }, showToApplyDelayMs)
+
       animate(wrap, {
         opacity: [1, 0],
         y: [-14, -40],
-        delay: 520,
-        duration: 250,
+        delay: showToApplyDelayMs + countUpDuration + applyToCloseDelayMs,
+        duration: scale(300),
         ease: 'inCubic',
         onComplete: () => {
           anchor.remove()
@@ -151,7 +162,7 @@ export function animateMasterPlanPopup(
 
   const anchor = document.createElement('div')
   anchor.style.position = 'fixed'
-  const shopGridRect = sourceEl.closest('.grid-rows-2')?.getBoundingClientRect()
+  const shopGridRect = sourceEl.closest('[data-shop-grid], .grid-rows-2')?.getBoundingClientRect()
   const rawCenterY = shopGridRect
     ? Math.round(shopGridRect.top + shopGridRect.height * 0.45)
     : Math.round(window.innerHeight * 0.42)

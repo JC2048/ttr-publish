@@ -127,6 +127,7 @@ export const usePlaybackStore = defineStore('playback', () => {
     seq: number
     items: { uid: string; before: PieceInstance; wasSelected?: boolean }[]
     staggerMs: number
+    onComplete?: () => void
   } | null>(null)
   const shuffleOfFateSequence = ref<{
     seq: number
@@ -272,7 +273,8 @@ export const usePlaybackStore = defineStore('playback', () => {
 
   function triggerHandPieceModify(
     items: { uid: string; before: PieceInstance; wasSelected?: boolean }[],
-    staggerMs = 180
+    staggerMs = 180,
+    opts?: { lockShop?: boolean; onComplete?: () => void }
   ) {
     if (items.length === 0) return
     const nextOverrides = { ...handPieceOverrides.value }
@@ -285,13 +287,14 @@ export const usePlaybackStore = defineStore('playback', () => {
     }
     handPieceOverrides.value = nextOverrides
     heldSelectedHandUids.value = nextHeld
-    if (items.length > 1) {
+    if (items.length > 1 || opts?.lockShop) {
       isShopAnimating.value = true
     }
     handPieceModifyBatch.value = {
       seq: popSeqCounter++,
       items,
-      staggerMs
+      staggerMs,
+      onComplete: opts?.onComplete
     }
   }
 

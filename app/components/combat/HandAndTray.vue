@@ -126,10 +126,27 @@ const applyImbueLabel = computed(() =>
     : "Engrave piece",
 );
 
+const activeHandPieceForgeSlot = computed(() => {
+  if (props.mode !== "shop") return null;
+  const idx = interaction.activeForgeSlotIndex.value;
+  if (idx === null) return null;
+  const slot = runStore.run?.shop?.forgeSlots[idx];
+  if (!slot) return null;
+  if (
+    slot.kind === "piece_tempering" ||
+    slot.kind === "incinerator" ||
+    slot.kind === "duplicator"
+  ) {
+    return slot;
+  }
+  return null;
+});
+
 const showHandInCenter = computed(
   () =>
     props.mode === "combat" ||
     Boolean(openImbuePack.value) ||
+    Boolean(activeHandPieceForgeSlot.value) ||
     shuffleDisplayItems.value.length > 0,
 );
 
@@ -140,7 +157,13 @@ const handSlots = computed<(PieceInstance | null)[]>(() => {
         item.swapped ? item.after : item.before,
       );
     }
-    return openImbuePack.value?.targetPieces ?? [];
+    if (openImbuePack.value) {
+      return openImbuePack.value.targetPieces ?? [];
+    }
+    if (activeHandPieceForgeSlot.value) {
+      return runStore.run?.shop?.previewHand ?? [];
+    }
+    return [];
   }
   const size = runStore.effectiveConfig.handSize;
   const raw = playbackStore.displayHand ?? runStore.run?.combat?.hand ?? [];
@@ -742,7 +765,9 @@ watch(
     );
     await Promise.all(tasks);
     if (playbackStore.handPieceModifyBatch?.seq === batchSeq) {
+      const onComplete = batch.onComplete;
       playbackStore.finishHandPieceModifyBatch();
+      onComplete?.();
     }
   },
 );

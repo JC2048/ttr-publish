@@ -270,7 +270,11 @@ export function useBoardInteraction() {
   }
 
   function cancelForgeTargeting() {
+    const wasActive = activeForgeSlotIndex.value !== null
     activeForgeSlotIndex.value = null
+    if (wasActive && selectedPiece.value?.source === 'hand') {
+      selectedPiece.value = null
+    }
   }
 
   return {

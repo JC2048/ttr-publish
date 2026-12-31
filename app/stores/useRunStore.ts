@@ -786,7 +786,10 @@ export const useRunStore = defineStore('run', () => {
     const prevSpent = run.value.coinsSpent
     const res = buyAndOpenPack(run.value, packUid)
     if (!res.ok) setError(res.error ?? 'Cannot open pack')
-    else runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
+    else {
+      interaction.cancelForgeTargeting()
+      runAchievementEval([], { shopSpendDelta: run.value.coinsSpent - prevSpent })
+    }
   }
 
   function shopPickPackOption(optionUid: string, target?: { pieceUid?: string; cell?: CellIndex }) {
@@ -902,7 +905,11 @@ export const useRunStore = defineStore('run', () => {
       }
     }
     const slot = run.value.shop?.forgeSlots[slotIndex]
-    if (!slot || slot.usedCount >= slot.maxUses) {
+    const isHandPieceForge =
+      slotBefore?.kind === 'piece_tempering' ||
+      slotBefore?.kind === 'incinerator' ||
+      slotBefore?.kind === 'duplicator'
+    if (!isHandPieceForge && (!slot || slot.usedCount >= slot.maxUses)) {
       interaction.cancelForgeTargeting()
     }
     // Trigger piece-modification animations
@@ -911,12 +918,22 @@ export const useRunStore = defineStore('run', () => {
       : null
     if (slotBefore?.kind === 'piece_tempering' && payload?.pieceUid) {
       const before = beforePreviewHand.find(p => p.uid === payload.pieceUid)
+      const shouldAutoReturn = !slot || slot.usedCount >= slot.maxUses || run.value.coins < 2
       if (before) {
         playbackStore.triggerHandPieceModify([{
           uid: payload.pieceUid,
           before,
           wasSelected: selectedHandUid === payload.pieceUid
-        }])
+        }], 180, {
+          lockShop: true,
+          onComplete: () => {
+            if (shouldAutoReturn && interaction.activeForgeSlotIndex.value === slotIndex) {
+              interaction.cancelForgeTargeting()
+            }
+          }
+        })
+      } else if (shouldAutoReturn) {
+        interaction.cancelForgeTargeting()
       }
     } else if (
       slotBefore?.kind === 'great_magician' &&
@@ -976,6 +993,7 @@ export const useRunStore = defineStore('run', () => {
       setError(res.error ?? 'Finish shop actions first')
       return
     }
+    interaction.cancelForgeTargeting()
     runAchievementEval([], { shopExitSnapshot })
     // Skip Round Prep screen: enter combat directly
     await startCombat()

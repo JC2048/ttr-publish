@@ -12,6 +12,7 @@ import type { KeywordId } from '~/data/keywords'
 import { getBeaconDef, getCharmDef, getPieceUpgrade, getTileDef, getTrickDef } from '~/engine/factories'
 import { getVolatileTrayCap } from '~/engine/effects'
 import { formatCharmCategory, formatScoreNumber, type FormationId, type PackOption, type VisualToken } from '~/engine/types'
+import { usePlaybackStore } from '~/stores/usePlaybackStore'
 import { useRunStore } from '~/stores/useRunStore'
 
 const props = defineProps<{
@@ -19,6 +20,7 @@ const props = defineProps<{
 }>()
 
 const runStore = useRunStore()
+const playbackStore = usePlaybackStore()
 const interaction = useBoardInteraction()
 const hoverInspector = useHoverInspector()
 const openPack = computed(() => runStore.run?.shop?.openPack ?? null)
@@ -219,6 +221,7 @@ function onSelectOption(opt: PackOption, ev: MouseEvent) {
         toMult: toStats.mult,
         baseDelta: def.basePerLevel,
         multDelta: def.multPerLevel,
+        speedRate: playbackStore.animationSpeedRate,
       })
     }
     runStore.shopPickPackOption(opt.uid)
