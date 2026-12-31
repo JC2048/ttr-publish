@@ -134,24 +134,24 @@ export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> =
   {
     //       R1   R2   R3   R4    R5    R6    R7    R8    R9    R10   R11    R12    R13    R14    R15    R16    R17     R18     R19     R20     R21     R22     R23      R24
     1: [
-      500, 660, 840, 1100, 1400, 1840, 2400, 3100, 4000, 5200, 6800, 8800,
-      11600, 15000, 19200, 25000, 32000, 42000, 56000, 70000, 96000, 120000,
-      156000, 200000,
+      250, 350, 480, 650, 880, 1200, 1600, 2200, 3000, 4000, 5400, 7200, 9700,
+      13000, 17000, 23000, 30000, 40000, 52500, 69000, 90000, 120000, 155000,
+      200000,
     ],
     2: [
-      500, 680, 900, 1200, 1600, 2200, 3000, 3800, 5200, 6800, 9200, 12200,
-      16400, 22000, 30000, 40000, 52000, 70000, 94000, 124000, 168000, 220000,
-      300000, 400000,
+      250, 370, 530, 770, 1100, 1600, 2250, 3200, 4500, 6300, 8700, 12000,
+      16800, 22800, 31200, 42500, 57000, 76500, 102000, 136000, 180000, 240000,
+      308000, 400000,
     ],
     5: [
-      500, 700, 1000, 1400, 2000, 2600, 3600, 5000, 7000, 9800, 13600, 19000,
-      26000, 37000, 51000, 71000, 100000, 138000, 192000, 270000, 370000,
-      520000, 720000, 1000000,
+      250, 400, 600, 960, 1500, 2300, 3400, 5200, 7700, 11300, 16500, 24000,
+      34000, 49000, 69000, 96000, 132000, 180000, 250000, 330000, 440000,
+      600000, 770000, 1000000,
     ],
     10: [
-      500, 720, 1100, 1500, 2200, 3000, 4400, 6200, 9000, 12800, 18400, 27000,
-      38000, 54000, 78000, 112000, 160000, 230000, 330000, 470000, 680000,
-      970000, 1400000, 2000000,
+      250, 420, 700, 1150, 1900, 3000, 4700, 7400, 11500, 17600, 26600, 40000,
+      58800, 86000, 124000, 177000, 250000, 350000, 480000, 650000, 880000,
+      1200000, 1550000, 2000000,
     ],
   } as const;
 
@@ -181,7 +181,7 @@ export const HP_CURVE_MULTIPLIERS: Readonly<
 export const ENDLESS_CONFIG = {
   expStartRound: 25,
   expEndRound: 48,
-  baseGrowth: 1.6,
+  baseGrowth: 1.3,
   quadAccel: 0.08,
   sciNotationThreshold: 1e10,
 } as const;
@@ -417,8 +417,7 @@ export function getEffectiveConfig(
   const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize;
   const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct;
   const rentalEnabled = tier >= 9;
-  const tensionBaseMax =
-    tier >= 12 ? 9 : tier >= 4 ? 10 : base.tensionBaseMax;
+  const tensionBaseMax = tier >= 12 ? 9 : tier >= 4 ? 10 : base.tensionBaseMax;
   const tensionDecayStep = tier >= 9 ? 3 : base.tensionDecayStep;
   const rageSpeedBonusPct = tier >= 12 ? 0.3 : base.rageSpeedBonusPct;
   const bossCadence = tier >= 11 ? 3 : base.bossCadence;
