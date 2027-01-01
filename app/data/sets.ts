@@ -41,7 +41,6 @@ export interface SetDefinition {
 export const SET_ORDER: readonly SetId[] = [
   "standard",
   "gilded",
-  "artisan",
   "clockwork",
   "mosaic",
   "alchemist",
@@ -96,27 +95,6 @@ export const SETS: Readonly<Record<SetId, SetDefinition>> = {
     interestEnabled: false,
     startingMaterials: { gold: 4 },
     excludedCharmIds: ["brokers_abacus"],
-  },
-  artisan: {
-    id: "artisan",
-    name: "Artisan Set",
-    description:
-      "Start with {obsidian:Obsidian} pieces and larger hand size. Start with a Kiln Tile and less {discard:discard}.",
-    tooltips: {
-      obsidian: { upgrade: "obsidian" },
-      "Kiln Tile": { tile: "kiln_tile", colorClass: "text-np-nadeshiko" },
-    },
-    pieceShape: "rounded_square",
-    borderStyle: "double_thin",
-    starterBagCount: 20,
-    basePieceValue: 20,
-    baseLineMult: 0,
-    handSize: 5,
-    baseDiscardsPerRound: 2,
-    startingCoins: 5,
-    interestEnabled: true,
-    startingMaterials: { obsidian: 6 },
-    startingTiles: [{ cell: 4, tileId: "kiln_tile" }],
   },
   clockwork: {
     id: "clockwork",

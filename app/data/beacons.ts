@@ -509,29 +509,30 @@ export const BEACONS = [
       ctx.addMult(pickLevelValue([2, 3, 4, 5], level), "Cinder Lantern");
     },
   }),
-  defineBeacon({
-    id: "sentinel_beam",
-    name: "Sentinel Beam",
-    beaconCategory: "vanguard",
-    category: "Vanguard · Base",
-    description:
-      "Piece scored on this line: {base:+10 / +20 / +30 / +40 base} if it is {protected:protected}.",
-    keywords: ["protected"],
-    tags: ["base", "beacon", "common", "protected", "vanguard"],
-    rarity: "common",
-    cost: 2,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-shield",
-      bgClass: VANGUARD_STYLE.bgClass,
-      borderClass: VANGUARD_STYLE.borderClass,
-      iconColorClass: "text-np-fuji",
-    },
-    onPieceScoredOnLine(ctx, _lineId, _item, level, _cell, piece) {
-      if (!piece.protected) return;
-      ctx.addBase(pickLevelValue([10, 20, 30, 40], level), "Sentinel Beam");
-    },
-  }),
+  // ON HOLD — may receive changes later: sentinel_beam
+  // defineBeacon({
+  //   id: "sentinel_beam",
+  //   name: "Sentinel Beam",
+  //   beaconCategory: "vanguard",
+  //   category: "Vanguard · Base",
+  //   description:
+  //     "Piece scored on this line: {base:+10 / +20 / +30 / +40 base} if it is {protected:protected}.",
+  //   keywords: ["protected"],
+  //   tags: ["base", "beacon", "common", "protected", "vanguard"],
+  //   rarity: "common",
+  //   cost: 2,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-shield",
+  //     bgClass: VANGUARD_STYLE.bgClass,
+  //     borderClass: VANGUARD_STYLE.borderClass,
+  //     iconColorClass: "text-np-fuji",
+  //   },
+  //   onPieceScoredOnLine(ctx, _lineId, _item, level, _cell, piece) {
+  //     if (!piece.protected) return;
+  //     ctx.addBase(pickLevelValue([10, 20, 30, 40], level), "Sentinel Beam");
+  //   },
+  // }),
   defineBeacon({
     id: "citadel_spire",
     name: "Citadel Spire",
@@ -671,36 +672,37 @@ export const BEACONS = [
       });
     },
   }),
-  defineBeacon({
-    id: "warding_light",
-    name: "Warding Light",
-    beaconCategory: "typeless",
-    category: "Typeless · Survival",
-    description:
-      "First {count:1 / 1 / 2 / 3} pieces placed on this line each round become {protected:protected}.",
-    keywords: ["protected"],
-    tags: ["beacon", "protected", "survival", "typeless", "uncommon"],
-    rarity: "uncommon",
-    cost: 3,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-verified-user",
-      bgClass: TYPELESS_STYLE.bgClass,
-      borderClass: TYPELESS_STYLE.borderClass,
-      iconColorClass: "text-np-fuji",
-    },
-    onPiecePlaced(ctx, _lineId, item, level) {
-      const cap = pickLevelValue([1, 1, 2, 3], level);
-      withPerRoundCap(ctx.state, `warding_light_${item.uid}`, cap, () => {
-        ctx.piece.protected = true;
-        ctx.events.push({
-          type: "TRIGGER_BADGE",
-          source: "Warding Light",
-          label: "Protected",
-          cell: ctx.cell,
-          tone: "count",
-        });
-      });
-    },
-  }),
+  // ON HOLD — may receive changes later: warding_light
+  // defineBeacon({
+  //   id: "warding_light",
+  //   name: "Warding Light",
+  //   beaconCategory: "typeless",
+  //   category: "Typeless · Survival",
+  //   description:
+  //     "First {count:1 / 1 / 2 / 3} pieces placed on this line each round become {protected:protected}.",
+  //   keywords: ["protected"],
+  //   tags: ["beacon", "protected", "survival", "typeless", "uncommon"],
+  //   rarity: "uncommon",
+  //   cost: 3,
+  //   copyable: false,
+  //   visual: {
+  //     icon: "i-material-symbols-verified-user",
+  //     bgClass: TYPELESS_STYLE.bgClass,
+  //     borderClass: TYPELESS_STYLE.borderClass,
+  //     iconColorClass: "text-np-fuji",
+  //   },
+  //   onPiecePlaced(ctx, _lineId, item, level) {
+  //     const cap = pickLevelValue([1, 1, 2, 3], level);
+  //     withPerRoundCap(ctx.state, `warding_light_${item.uid}`, cap, () => {
+  //       ctx.piece.protected = true;
+  //       ctx.events.push({
+  //         type: "TRIGGER_BADGE",
+  //         source: "Warding Light",
+  //         label: "Protected",
+  //         cell: ctx.cell,
+  //         tone: "count",
+  //       });
+  //     });
+  //   },
+  // }),
 ];

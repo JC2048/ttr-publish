@@ -1,7 +1,6 @@
 import type { KeywordId } from "~/data/keywords";
 import {
   getClearJadeMultValue,
-  getSeasonedBaseValue,
   isPieceDisabled,
 } from "~/engine/effects";
 import { getPieceUpgrade, type TrickDef } from "~/engine/factories";
@@ -110,23 +109,16 @@ export function buildPieceTooltip(
     : undefined;
 
   const parts = [vol?.name, eng?.name, mat?.name].filter(Boolean);
-  const engDesc = eng
-    ? eng.id === "seasoned" && piece.isVolatile && run
-      ? `${eng.description} (Current: {base:+${formatScoreNumber(getSeasonedBaseValue(run, combat))} base})`
-      : eng.description
-    : undefined;
+  const engDesc = eng ? eng.description : undefined;
   const matDesc = mat
     ? mat.id === "clear_jade" && piece.isVolatile && run
       ? `${mat.description} (Current: {mult:+${formatScoreNumber(getClearJadeMultValue(run, combat))} mult})`
       : mat.description
     : undefined;
   const descParts = [vol?.description, engDesc, matDesc].filter(Boolean);
-  const totalBase =
-    piece.baseValue + piece.bonusBase + (piece.wanderingBase ?? 0);
-  const totalBonusBase = piece.bonusBase + (piece.wanderingBase ?? 0);
-  const totalBonusMult = Number(
-    (piece.bonusMult + (piece.jadeMult ?? 0)).toFixed(2),
-  );
+  const totalBase = piece.baseValue + piece.bonusBase;
+  const totalBonusBase = piece.bonusBase;
+  const totalBonusMult = Number(piece.bonusMult.toFixed(2));
 
   const sections: TooltipSection[] = [];
   const kwSet = new Set<KeywordId>();
@@ -142,7 +134,6 @@ export function buildPieceTooltip(
   if (eng) kwSet.add("engraving");
   if (piece.isVolatile) kwSet.add("volatile");
   if (piece.isVanishing) kwSet.add("vanishing");
-  if (piece.protected) kwSet.add("protected");
   if (isPieceDisabled(piece)) kwSet.add("disabled");
 
   if (vol) {
@@ -211,15 +202,6 @@ export function buildPieceTooltip(
       tag: "Keyword",
       headerClass: "text-np-usugaki",
       description: "{break:Breaks} permanently when leaving the board.",
-    });
-  }
-  if (piece.protected) {
-    sections.push({
-      title: "Protected",
-      tag: "Board Status",
-      headerClass: "text-np-fuji",
-      description:
-        "Stays on the board when cleared or {wipe:wiped}, then loses {protected:Protected}.",
     });
   }
   if (isPieceDisabled(piece)) {

@@ -8,6 +8,7 @@ import {
   getEffectiveBeaconLevel,
   getEffectiveMaterial,
   getMaterialMatches,
+  getPermanentPlayerPieces,
   getSellValueForCharm,
   hasActiveCharm,
   isCharmActive,
@@ -87,7 +88,6 @@ export function getCharmDynamicValueSuffix(
       return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'scarlet_core': {
       const astrolabeBonus = combat && hasActiveCharm(combat, 'astrolabe') ? 1 : 0
-      const crowned = Boolean(combat?.crowningActiveThisSession)
       let totalLevels = 0
       if (beacons) {
         for (const lineId of LINE_ORDER) {
@@ -95,7 +95,7 @@ export function getCharmDynamicValueSuffix(
           if (!b) continue
           const bDef = getBeaconDef(b.defId)
           if (!bDef || bDef.beaconCategory !== 'radiant') continue
-          totalLevels += getEffectiveBeaconLevel(b, bDef, crowned, astrolabeBonus)
+          totalLevels += getEffectiveBeaconLevel(b, bDef, false, astrolabeBonus)
         }
       }
       return `(Current: {mult:×${formatScoreNumber(1 + 0.1 * totalLevels)} Mult} · ${totalLevels} Radiant Lv)`
@@ -163,18 +163,18 @@ export function getCharmDynamicValueSuffix(
       return `(Currently scoring ${label} · {mult:×${multStr} Mult})`
     }
     case 'collectors_tray': {
-      const unique = run ? new Set(run.permanentBag.filter(p => p.engraving).map(p => p.engraving)).size : 0
-      return `(Current: {base:+${formatScoreNumber(10 * unique)} Base})`
+      const count = run ? getPermanentPlayerPieces(run, combat).filter(p => Boolean(p.engraving)).length : 0
+      return `(Current: {base:+${formatScoreNumber(20 * count)} Base})`
     }
     case 'bullion_bar':
-      return `(Current: {base:+${formatScoreNumber(coins)} Base})`
+      return `(Current: {base:+${formatScoreNumber(coins * 2)} Base})`
     case 'gilded_boot':
       return `(Current: {mult:×${formatScoreNumber(1 + 0.1 * Math.floor(coins / 6))} Mult})`
     case 'tachometer_dial': {
       const excess = combat
         ? (() => {
             const s = getEffectiveSpeeds(combat)
-            return Math.max(0, Math.floor(s.playerSpeed - s.enemySpeed * 2))
+            return Math.max(0, Math.floor(s.playerSpeed - s.enemySpeed * 1.5))
           })()
         : 0
       return `(Current: {mult:+${formatScoreNumber(excess)} mult})`
@@ -221,7 +221,7 @@ export function getCharmDynamicValueSuffix(
       const sum = beacons
         ? getCombinedOwnedSellValue({ charms, beacons }, config)
         : charms.reduce((acc, c) => acc + getSellValueForCharm(c, config), 0)
-      return `(Current: {base:+${formatScoreNumber(sum * 4)} Base})`
+      return `(Current: {mult:+${formatScoreNumber(sum)} Mult})`
     }
     case 'minimalist_box': {
       const empty = Math.max(0, config.charmCap - charms.length) + 1
@@ -257,9 +257,12 @@ export function getCharmDynamicValueSuffix(
     }
     case 'midas_ring': {
       if (!combat) return null
-      const used = combat.capUsage[`midas_ring_${charm.uid}`] ?? combat.capUsage['midas_ring'] ?? 0
-      return `(Remaining: {count:${Math.max(0, 2 - used)} / 2 left})`
+      return `(${charm.runtime.usedThisRound ? 'Spent' : 'Ready'})`
     }
+    case 'chisel_kit':
+      return `(Current: {base:+${formatScoreNumber(numRuntime(charm, 'bonusBase'))} Base})`
+    case 'treasure_trove':
+      return `(Current: {mult:+${formatScoreNumber(numRuntime(charm, 'bonusMult'))} Mult})`
     case 'tariff_stamp': {
       if (!combat) return null
       const used = combat.capUsage[`tariff_stamp_${charm.uid}`] ?? 0
@@ -341,6 +344,8 @@ export function isCharmGlowing(
     case 'tribute_chute':
       return !item.runtime.usedThisRound
     case 'scribes_nib':
+      return !item.runtime.usedThisRound
+    case 'midas_ring':
       return !item.runtime.usedThisRound
     case 'slipstream_boot':
       return combat.consecutivePlayerActions >= 2

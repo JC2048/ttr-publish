@@ -23,7 +23,6 @@ export type SemanticTone =
   | 'fork'
   | 'wipe'
   | 'vanishing'
-  | 'protected'
   | 'disabled'
   | 'volatile'
   | 'formation'
@@ -48,22 +47,16 @@ export type SemanticTone =
   | 'gold'
   | 'glass'
   | 'jade'
-  | 'obsidian'
   | 'amber'
-  | 'copper'
   | 'neon'
   | 'clear_jade'
   | 'fiberglass'
   | 'blazing'
-  | 'wandering'
   | 'vampiric'
   | 'resonant'
   | 'fated'
   | 'swift'
-  | 'chilling'
   | 'destined'
-  | 'seasoned'
-  | 'crowning'
   | 'warding'
 
 export interface TooltipSegment {
@@ -102,7 +95,6 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   fork: 'text-indigo-300 font-semibold',
   wipe: 'text-orange-400 font-semibold',
   vanishing: 'text-np-usugaki font-semibold',
-  protected: 'text-np-fuji font-semibold',
   disabled: 'text-rose-400 font-semibold',
   volatile: 'text-orange-400 font-semibold',
   trick: 'text-np-fuji font-semibold',
@@ -117,28 +109,22 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
   vanguard: 'text-np-sora font-semibold',
   kinetic: 'text-np-rokusyoh font-semibold',
   fortune: 'text-np-yamabuki font-semibold',
-  // Materials (10)
+  // Materials (8)
   steel: 'text-np-sora font-semibold',
   gold: 'text-np-yamabuki font-semibold',
   glass: 'text-np-mizu font-semibold',
   jade: 'text-np-byakuroku font-semibold',
-  obsidian: 'text-np-fuji font-semibold',
   amber: 'text-np-usugaki font-semibold',
-  copper: 'text-np-rokusyoh font-semibold',
   neon: 'text-np-nadeshiko font-semibold',
   clear_jade: 'text-np-byakuroku font-semibold',
   fiberglass: 'text-np-mizu font-semibold',
-  // Engravings (11)
+  // Engravings (7)
   blazing: 'text-np-imayoh font-semibold',
-  wandering: 'text-np-sora font-semibold',
   vampiric: 'text-np-wakatake font-semibold',
   resonant: 'text-np-benimidori font-semibold',
   fated: 'text-np-fuji font-semibold',
   swift: 'text-np-yamabuki font-semibold',
-  chilling: 'text-np-mizu font-semibold',
   destined: 'text-np-nadeshiko font-semibold',
-  seasoned: 'text-np-byakuroku font-semibold',
-  crowning: 'text-np-yamabuki font-semibold',
   warding: 'text-np-wakatake font-semibold',
   formation: 'text-indigo-300 font-semibold',
   vertical: 'text-indigo-300 font-semibold',
@@ -149,7 +135,7 @@ const TONE_CLASS_MAP: Record<SemanticTone, string> = {
 }
 
 const TOKEN_PATTERN =
-  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|tension|rage|break|remove|discard|fork|wipe|vanishing|protected|disabled|volatile|trick|plain_piece|material|engraving|tile|beacon|charm|retrigger|radiant|vanguard|kinetic|fortune|formation|vertical|horizontal|cross|diagonal|bent|steel|gold|glass|jade|obsidian|amber|copper|neon|clear_jade|fiberglass|blazing|wandering|vampiric|resonant|fated|swift|chilling|destined|seasoned|crowning|warding):([^}]+)\}/g
+  /\{(trigger|important|base|mult|coins|hp|dmg|chance|count|shield|advance|stagger|tension|rage|break|remove|discard|fork|wipe|vanishing|disabled|volatile|trick|plain_piece|material|engraving|tile|beacon|charm|retrigger|radiant|vanguard|kinetic|fortune|formation|vertical|horizontal|cross|diagonal|bent|steel|gold|glass|jade|amber|neon|clear_jade|fiberglass|blazing|vampiric|resonant|fated|swift|destined|warding):([^}]+)\}/g
 const CHANCE_RATIO_PATTERN = /^(\d+)\s*(?:-in-|\/)\s*(\d+)$/i
 
 export function resolveChanceDisplay(

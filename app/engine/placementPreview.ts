@@ -12,7 +12,6 @@ import {
   getCellCoords,
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
-  getMaterialMatchesAt,
   hasActiveCharm,
   isCharmActive,
   isPieceDisabled,
@@ -22,7 +21,6 @@ import {
 import { getBeaconDef, getBossRuleDef, getCharmDef, getPieceUpgrade } from "./factories";
 import { detectPlayerLines } from "./lineDetector";
 import {
-  CORNER_CELLS,
   LINE_ORDER,
   STANDARD_LINES,
   type ActionActor,
@@ -168,15 +166,11 @@ export function previewPiecePlacement(
     }
   }
 
-  // Deterministic placement tempo: Slipstream Stone (+10% AA on Swift)
+  // Deterministic placement tempo: Swift (+15% AA on place, even on non-scoring placements)
   if (simPiece.engraving === "swift") {
-    const slipCount = getActiveCharmCountWithPrism(simState, "slipstream_stone");
-    for (let i = 0; i < slipCount; i++) {
-      advancePlayerGauge(simState, 10, config, simEvents, "Slipstream Stone", {
-        cell: placedCellFinal,
-        fromSwift: true,
-      });
-    }
+    advancePlayerGauge(simState, 15, config, simEvents, "Swift", {
+      cell: placedCellFinal,
+    });
   }
 
   // Deterministic placement tempo: Hasting volatile skips turn consumption
@@ -227,21 +221,9 @@ export function previewPiecePlacement(
     const astrolabeBonus = hasActiveCharm(simState, "astrolabe") ? 1 : 0;
     const isSilencer = getEffectiveBossRuleId(simState) === "silencer";
     const pocketWatchCount = getActiveCharmCountWithPrism(simState, "pocket_watch");
-    const copperCoilCount = getActiveCharmCountWithPrism(simState, "copper_coil");
     const plainCanvasCount = getActiveCharmCountWithPrism(simState, "plain_canvas");
 
-    const hasRoyalDecree = hasActiveCharm(simState, "royal_decree");
-    const crowningActive = completedLines.some((l) => {
-      const sorted = [...l.cells].sort((a, b) => a - b) as CellIndex[];
-      const lPieces = sorted
-        .map((c) => ({ cell: c, piece: simState.grid[c] }))
-        .filter((e): e is { cell: CellIndex; piece: PieceInstance } => e.piece != null && e.piece.owner === "player");
-      return Boolean(
-        (simState.lastPlacedCell !== null &&
-          lPieces.some((lp) => lp.cell === simState.lastPlacedCell && lp.piece.engraving === "crowning")) ||
-          (hasRoyalDecree && lPieces.some((lp) => lp.piece.engraving === "crowning")),
-      );
-    });
+    const crowningActive = false;
 
     for (const line of completedLines) {
       const formationIds = getEffectiveFormationsForLine(line, isPhysicalFork, hasRotunda);
@@ -270,23 +252,9 @@ export function previewPiecePlacement(
       const allPlain = linePieces.every((lp) => isPlainPiece(lp.piece));
       const silencerBlocks = isSilencer && allPlain;
 
-      // Deterministic per-piece scoring tempo: Swift & Chilling
+      // Per-piece scoring effects
       for (const { cell, piece } of linePieces) {
         if (isPieceDisabled(piece)) continue;
-        if (piece.engraving === "swift") {
-          advancePlayerGauge(simState, 10, config, simEvents, "Swift", {
-            cell,
-            fromLineScore: true,
-            fromSwift: true,
-          });
-        }
-        if (piece.engraving === "chilling") {
-          const shardCount = CORNER_CELLS.includes(cell)
-            ? getActiveCharmCountWithPrism(simState, "icicle_shard")
-            : 0;
-          const amount = 5 * Math.pow(2, shardCount);
-          staggerEnemyGauge(simState, amount, simEvents, "Chilling", cell);
-        }
 
         // Snare Flare (per-piece Beacon on intersecting lines)
         if (!line.isTrojan && !silencerBlocks && !(isSilencer && isPlainPiece(piece))) {
@@ -326,21 +294,7 @@ export function previewPiecePlacement(
         }
       }
 
-      // Copper Coil (+10% AA per Copper piece scored)
-      if (copperCoilCount > 0) {
-        const copperCount = linePieces.filter((p) =>
-          getMaterialMatchesAt(simState, p.cell, p.piece, ["copper"]),
-        ).length;
-        if (copperCount > 0) {
-          for (let i = 0; i < copperCoilCount; i++) {
-            advancePlayerGauge(simState, copperCount * 10, config, simEvents, "Copper Coil", {
-              fromLineScore: true,
-            });
-          }
-        }
-      }
-
-      // Plain Canvas (+2 Speed on 2+ plain pieces)
+      // Plain Canvas (+5 Speed on 2+ plain pieces)
       if (plainCanvasCount > 0) {
         const plainCount = linePieces.filter((p) => isPlainPiece(p.piece)).length;
         if (plainCount >= 2) {
@@ -348,7 +302,7 @@ export function previewPiecePlacement(
             (c) => c.defId === "plain_canvas" && isCharmActive(simState, c.uid),
           );
           if (canvasCharm) {
-            canvasCharm.runtime.bonusSpeed = Number(canvasCharm.runtime.bonusSpeed ?? 0) + 2 * plainCanvasCount;
+            canvasCharm.runtime.bonusSpeed = Number(canvasCharm.runtime.bonusSpeed ?? 0) + 5 * plainCanvasCount;
           }
         }
       }

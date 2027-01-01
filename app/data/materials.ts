@@ -1,9 +1,8 @@
 import {
   addCoins,
   getClearJadeMultValue,
-  isCharmActive,
 } from "../engine/effects";
-import { definePieceUpgrade, getCharmDef } from "../engine/factories";
+import { definePieceUpgrade } from "../engine/factories";
 
 // TODO: Confirm final Material Symbols icon choices for individual Materials.
 export const MATERIALS = [
@@ -12,7 +11,7 @@ export const MATERIALS = [
     slot: "material",
     name: "Steel",
     category: "Material · Additive",
-    description: "{base:+25 base}.",
+    description: "{base:+40 base}.",
     keywords: ["material"],
     tags: ["additive", "base", "material", "steel"],
     visual: {
@@ -22,7 +21,7 @@ export const MATERIALS = [
       iconColorClass: "text-np-sora",
     },
     onScore(ctx) {
-      ctx.addBase(25, "Steel");
+      ctx.addBase(40, "Steel");
     },
   }),
   definePieceUpgrade({
@@ -30,9 +29,9 @@ export const MATERIALS = [
     slot: "material",
     name: "Gold",
     category: "Material · Currency",
-    description: "{coins:+$2} on score ({coins:+$1} on {wipe:wipe}).",
-    keywords: ["material", "wipe"],
-    tags: ["coins", "currency", "gold", "material", "wipe"],
+    description: "{coins:+$1} on score.",
+    keywords: ["material"],
+    tags: ["coins", "currency", "gold", "material"],
     visual: {
       icon: "i-material-symbols-monetization-on",
       bgClass: "bg-yellow-600/65",
@@ -41,7 +40,7 @@ export const MATERIALS = [
       shimmer: true,
     },
     onScore(ctx) {
-      addCoins(ctx.state, 2, ctx.events, "Gold");
+      addCoins(ctx.state, 1, ctx.events, "Gold");
     },
   }),
   definePieceUpgrade({
@@ -50,7 +49,7 @@ export const MATERIALS = [
     name: "Glass",
     category: "Material · Mult / Hazard",
     description:
-      "{mult:×2 mult}. {chance:1/3} chance to {break:break} after scoring.",
+      "{mult:×2 mult}. {chance:1/4} chance to {break:break} after scoring.",
     keywords: ["material", "break"],
     tags: ["break", "chance", "glass", "hazard", "material", "mult", "xmult"],
     visual: {
@@ -67,10 +66,10 @@ export const MATERIALS = [
     id: "jade",
     slot: "material",
     name: "Jade",
-    category: "Material · Growth",
-    description: "{trigger:On score:} permanently {mult:+0.5 mult}.",
+    category: "Material · Additive",
+    description: "{mult:+6 mult}.",
     keywords: ["material"],
-    tags: ["growth", "jade", "material", "mult"],
+    tags: ["additive", "jade", "material", "mult"],
     visual: {
       icon: "i-material-symbols-hexagon",
       bgClass: "bg-np-chitose",
@@ -78,40 +77,7 @@ export const MATERIALS = [
       iconColorClass: "text-np-byakuroku",
     },
     onScore(ctx) {
-      let growthMult = 1;
-      for (const c of ctx.state.charms) {
-        if (!isCharmActive(ctx.state, c.uid)) continue;
-        const gm = getCharmDef(c.defId)?.jadeGrowthMult;
-        if (gm && gm > growthMult) growthMult = gm;
-      }
-      const gain = Number((0.5 * growthMult).toFixed(2));
-      ctx.piece.jadeMult = Number(
-        ((ctx.piece.jadeMult ?? 0) + gain).toFixed(2),
-      );
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Jade",
-        label: `Grew +${gain} Mult`,
-        cell: ctx.cell,
-        value: gain,
-        tone: "mult",
-      });
-    },
-  }),
-  definePieceUpgrade({
-    id: "obsidian",
-    slot: "material",
-    name: "Obsidian",
-    category: "Material · Survival",
-    description: "Gains {protected:protected} when placed.",
-    keywords: ["material", "protected"],
-    tags: ["material", "obsidian", "protected", "survival"],
-    survivesFirstClearOrWipe: true,
-    visual: {
-      icon: "i-material-symbols-security",
-      bgClass: "bg-np-tetsukon",
-      borderClass: "border-np-fuji",
-      iconColorClass: "text-np-fuji",
+      ctx.addMult(6, "Jade");
     },
   }),
   definePieceUpgrade({
@@ -130,23 +96,6 @@ export const MATERIALS = [
       bgClass: "bg-np-kohaku/45",
       borderClass: "border-np-kohaku",
       iconColorClass: "text-np-usugaki",
-    },
-  }),
-  definePieceUpgrade({
-    id: "copper",
-    slot: "material",
-    name: "Copper",
-    category: "Material · Spatial",
-    description:
-      "{trigger:On score:} triggers tiles under all connected copper pieces.",
-    keywords: ["material"],
-    tags: ["copper", "material", "spatial", "tile"],
-    triggersConnectedCopperTiles: true,
-    visual: {
-      icon: "i-material-symbols-cable",
-      bgClass: "bg-np-kyara",
-      borderClass: "border-amber-700",
-      iconColorClass: "text-np-rokusyoh",
     },
   }),
   definePieceUpgrade({

@@ -7,7 +7,6 @@ import {
   getCombinedOwnedSellValue,
   getEffectiveBeaconLevel,
   getPermanentPlayerPieces,
-  getSeasonedBaseValue,
   getUniqueEngravingsInPermanentBag,
   hasActiveCharm
 } from '~/engine/effects'
@@ -49,14 +48,11 @@ export function getPieceGrowthBadges(
 ): GrowthBadgeSegment[] {
   if (!piece) return []
   const badges: GrowthBadgeSegment[] = []
-  let totalBase = piece.bonusBase + (piece.wanderingBase ?? 0)
-  let totalMult = piece.bonusMult + (piece.jadeMult ?? 0)
+  let totalBase = piece.bonusBase
+  let totalMult = piece.bonusMult
   if (run && piece.isVolatile) {
     if (piece.material === 'clear_jade') {
       totalMult += getClearJadeMultValue(run, combat)
-    }
-    if (piece.engraving === 'seasoned') {
-      totalBase += getSeasonedBaseValue(run, combat)
     }
   }
   totalMult = Number(totalMult.toFixed(2))
@@ -91,7 +87,7 @@ export function getItemGrowthBadges(
 
   switch (item.defId) {
     case 'bullion_bar': {
-      const bonus = Math.max(0, coins)
+      const bonus = Math.max(0, coins) * 2
       if (bonus > 0) badges.push({ kind: 'base', label: formatGrowthNumber(bonus) })
       return badges
     }
@@ -107,9 +103,9 @@ export function getItemGrowthBadges(
       return badges
     }
     case 'collectors_tray': {
-      if (!effectiveRun) return badges
-      const uniqueCount = getUniqueEngravingsInPermanentBag(effectiveRun).length
-      if (uniqueCount > 0) badges.push({ kind: 'base', label: formatGrowthNumber(10 * uniqueCount) })
+      if (!run) return badges
+      const count = getPermanentPlayerPieces(run, combat).filter(p => Boolean(p.engraving)).length
+      if (count > 0) badges.push({ kind: 'base', label: formatGrowthNumber(20 * count) })
       return badges
     }
     case 'bottom_of_the_bag': {
@@ -139,7 +135,7 @@ export function getItemGrowthBadges(
     case 'appraisers_scale': {
       if (!activeBeacons) return badges
       const total = getCombinedOwnedSellValue({ charms: activeCharms, beacons: activeBeacons }, cfg)
-      if (total > 0) badges.push({ kind: 'base', label: formatGrowthNumber(total * 4) })
+      if (total > 0) badges.push({ kind: 'mult', label: formatGrowthNumber(total) })
       return badges
     }
     case 'minimalist_box': {
@@ -160,14 +156,13 @@ export function getItemGrowthBadges(
       const astrolabeBonus = combat
         ? (hasActiveCharm(combat, 'astrolabe') ? 1 : 0)
         : (activeCharms.some(c => c.defId === 'astrolabe') ? 1 : 0)
-      const crowned = Boolean(combat?.crowningActiveThisSession)
       let totalLevels = 0
       for (const lineId of LINE_ORDER) {
         const b = activeBeacons[lineId]
         if (!b) continue
         const bDef = getBeaconDef(b.defId)
         if (!bDef || bDef.beaconCategory !== 'radiant') continue
-        totalLevels += getEffectiveBeaconLevel(b, bDef, crowned, astrolabeBonus)
+        totalLevels += getEffectiveBeaconLevel(b, bDef, false, astrolabeBonus)
       }
       if (totalLevels > 0) badges.push({ kind: 'xmult', label: formatXMult(1 + 0.1 * totalLevels) })
       return badges
@@ -177,14 +172,13 @@ export function getItemGrowthBadges(
       const astrolabeBonus = combat
         ? (hasActiveCharm(combat, 'astrolabe') ? 1 : 0)
         : (activeCharms.some(c => c.defId === 'astrolabe') ? 1 : 0)
-      const crowned = Boolean(combat?.crowningActiveThisSession)
       let crownedCount = 0
       for (const lineId of LINE_ORDER) {
         const b = activeBeacons[lineId]
         if (!b) continue
         const bDef = getBeaconDef(b.defId)
         if (!bDef) continue
-        if (getEffectiveBeaconLevel(b, bDef, crowned, astrolabeBonus) > getBeaconMaxUpgradeLevel(bDef)) {
+        if (getEffectiveBeaconLevel(b, bDef, false, astrolabeBonus) > getBeaconMaxUpgradeLevel(bDef)) {
           crownedCount += 1
         }
       }

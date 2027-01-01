@@ -27,7 +27,6 @@ export type CoreKeywordId =
   | "wipe"
   | "retrigger"
   | "vanishing"
-  | "protected"
   | "disabled"
   | "everlasting"
   | "rental"
@@ -209,14 +208,6 @@ export const KEYWORD_DEFINITIONS: Readonly<
     basic: true,
     description: "{break:Breaks} permanently when leaving the board.",
   },
-  protected: {
-    label: "Protected",
-    tag: "Keyword",
-    headerClass: "text-np-fuji",
-    basic: true,
-    description:
-      "Stays on the board when cleared or {wipe:wiped}, then loses {protected:Protected}.",
-  },
   disabled: {
     label: "Disabled",
     tag: "Keyword",
@@ -307,7 +298,6 @@ export const KEYWORD_ORDER: readonly CoreKeywordId[] = [
   "wipe",
   "retrigger",
   "vanishing",
-  "protected",
   "disabled",
   "formation",
   "vertical",

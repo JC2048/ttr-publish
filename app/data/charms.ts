@@ -6,6 +6,7 @@ import {
   addCoins,
   addVolatileToTray,
   applyEngravingToPiece,
+  applyMaterialToPiece,
   areTilesDisabledByShroud,
   countPermanentBagPieces,
   countPermanentMaterial,
@@ -23,12 +24,12 @@ import {
   getPermanentPlayerPieces,
   getUniqueEngravingsInPermanentBag,
   getVolatileTrayCap,
-  growWanderingPiece,
   hasActiveCharm,
   isBeaconMaxed,
   isPlainPiece,
   isTileDisabled,
   notifyEnemyRemovedUnscored,
+  notifyPieceUpgraded,
   withPerRoundCap,
 } from "../engine/effects";
 import { defineCharm, getBeaconDef } from "../engine/factories";
@@ -46,12 +47,9 @@ import {
 
 const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   "blazing",
-  "wandering",
   "resonant",
   "fated",
   "swift",
-  "chilling",
-  "crowning",
   "warding",
 ] as const;
 
@@ -265,25 +263,26 @@ export const CHARMS = [
       charmShape: "die_cube",
     },
   }),
-  defineCharm({
-    id: "brass_metronome",
-    name: "Brass Metronome",
-    trigger: "line",
-    effect: "retrigger",
-    description: "First  scoring piece {retrigger:retriggers} {count:+1} time.",
-    keywords: ["retrigger"],
-    tags: ["charm", "line", "rare", "retrigger"],
-    rarity: "rare",
-    cost: 9,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-av-timer",
-      charmShape: "weight",
-    },
-    getExternalRetriggerCount(_line, _cell, pieceIndexInLine) {
-      return pieceIndexInLine === 0 ? 1 : 0;
-    },
-  }),
+  // LEGACY / UNUSED: brass_metronome
+  // defineCharm({
+  //   id: "brass_metronome",
+  //   name: "Brass Metronome",
+  //   trigger: "line",
+  //   effect: "retrigger",
+  //   description: "First  scoring piece {retrigger:retriggers} {count:+1} time.",
+  //   keywords: ["retrigger"],
+  //   tags: ["charm", "line", "rare", "retrigger"],
+  //   rarity: "rare",
+  //   cost: 9,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-av-timer",
+  //     charmShape: "weight",
+  //   },
+  //   getExternalRetriggerCount(_line, _cell, pieceIndexInLine) {
+  //     return pieceIndexInLine === 0 ? 1 : 0;
+  //   },
+  // }),
   defineCharm({
     id: "blueprint_prism",
     name: "Blueprint Prism",
@@ -366,31 +365,32 @@ export const CHARMS = [
       return b > 0 ? `×${Number((1 + b).toFixed(2))}` : undefined;
     },
   }),
-  defineCharm({
-    id: "smugglers_pocket",
-    name: "Smuggler's Pocket",
-    trigger: "enhancement",
-    effect: "base",
-    description:
-      "{count:+3} {volatile:volatile} tray cap. {volatile:Volatiles} give {base:+15 base} when scored.",
-    keywords: ["volatile"],
-    tags: ["base", "charm", "common", "enhancement", "tray", "volatile"],
-    rarity: "common",
-    cost: 4,
-    copyable: false,
-    blacklistedForCopy: true,
-    trayCapBonus: 3,
-    visual: {
-      icon: "i-material-symbols-inventory-2",
-      charmShape: "pouch",
-    },
-    onScoreLine(ctx) {
-      const volCount = ctx.pieces.filter((p) => p.piece.isVolatile).length;
-      if (volCount > 0) {
-        ctx.addBase(volCount * 15, "Smuggler's Pocket");
-      }
-    },
-  }),
+  // LEGACY / UNUSED: smugglers_pocket
+  // defineCharm({
+  //   id: "smugglers_pocket",
+  //   name: "Smuggler's Pocket",
+  //   trigger: "enhancement",
+  //   effect: "base",
+  //   description:
+  //     "{count:+3} {volatile:volatile} tray cap. {volatile:Volatiles} give {base:+15 base} when scored.",
+  //   keywords: ["volatile"],
+  //   tags: ["base", "charm", "common", "enhancement", "tray", "volatile"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: false,
+  //   blacklistedForCopy: true,
+  //   trayCapBonus: 3,
+  //   visual: {
+  //     icon: "i-material-symbols-inventory-2",
+  //     charmShape: "pouch",
+  //   },
+  //   onScoreLine(ctx) {
+  //     const volCount = ctx.pieces.filter((p) => p.piece.isVolatile).length;
+  //     if (volCount > 0) {
+  //       ctx.addBase(volCount * 15, "Smuggler's Pocket");
+  //     }
+  //   },
+  // }),
   defineCharm({
     id: "abyssal_kiln",
     name: "Abyssal Kiln",
@@ -553,48 +553,49 @@ export const CHARMS = [
       }
     },
   }),
-  defineCharm({
-    id: "pendulum_weight",
-    name: "Pendulum Weight",
-    trigger: "combat",
-    effect: "base",
-    description: "{trigger:On enemy turn:} {base:+10 base} this round.",
-    keywords: [],
-    tags: ["base", "charm", "combat", "common"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    initRuntime: () => ({ bonusBase: 0 }),
-    visual: {
-      icon: "i-material-symbols-fitness-center",
-      charmShape: "weight",
-    },
-    onCombatStart(_ctx, item) {
-      item.runtime.bonusBase = 0;
-    },
-    onEnemyTurnTaken(ctx, item) {
-      const cur =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      item.runtime.bonusBase = cur + 10;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Pendulum Weight",
-        label: `+${item.runtime.bonusBase} Base`,
-        tone: "base",
-        value: 10,
-      });
-    },
-    onScoreLine(ctx, item) {
-      const bonus =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      if (bonus > 0) ctx.addBase(bonus, "Pendulum Weight");
-    },
-    getLiveBadge(item) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      return b > 0 ? `+${b}` : undefined;
-    },
-  }),
+  // LEGACY / UNUSED: pendulum_weight
+  // defineCharm({
+  //   id: "pendulum_weight",
+  //   name: "Pendulum Weight",
+  //   trigger: "combat",
+  //   effect: "base",
+  //   description: "{trigger:On enemy turn:} {base:+10 base} this round.",
+  //   keywords: [],
+  //   tags: ["base", "charm", "combat", "common"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   initRuntime: () => ({ bonusBase: 0 }),
+  //   visual: {
+  //     icon: "i-material-symbols-fitness-center",
+  //     charmShape: "weight",
+  //   },
+  //   onCombatStart(_ctx, item) {
+  //     item.runtime.bonusBase = 0;
+  //   },
+  //   onEnemyTurnTaken(ctx, item) {
+  //     const cur =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     item.runtime.bonusBase = cur + 10;
+  //     ctx.events.push({
+  //       type: "TRIGGER_BADGE",
+  //       source: "Pendulum Weight",
+  //       label: `+${item.runtime.bonusBase} Base`,
+  //       tone: "base",
+  //       value: 10,
+  //     });
+  //   },
+  //   onScoreLine(ctx, item) {
+  //     const bonus =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     if (bonus > 0) ctx.addBase(bonus, "Pendulum Weight");
+  //   },
+  //   getLiveBadge(item) {
+  //     const b =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     return b > 0 ? `+${b}` : undefined;
+  //   },
+  // }),
   defineCharm({
     id: "brokers_abacus",
     name: "Broker's Abacus",
@@ -614,63 +615,64 @@ export const CHARMS = [
       charmShape: "ingot",
     },
   }),
-  defineCharm({
-    id: "pawn_ticket",
-    name: "Pawn Ticket",
-    trigger: "currency",
-    effect: "base",
-    description:
-      "{trigger:On selling a} {volatile:volatile} {trigger:or} {trick:trick}{trigger::} permanently {base:+5 base}.",
-    keywords: ["volatile", "trick"],
-    tags: [
-      "base",
-      "charm",
-      "common",
-      "currency",
-      "growth",
-      "trick",
-      "volatile",
-    ],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    initRuntime: () => ({ bonusBase: 0 }),
-    visual: {
-      icon: "i-material-symbols-receipt-long",
-      badgeColorClass: "text-sky-400",
-      charmShape: "tag",
-    },
-    onItemSold({ item, kind, events }) {
-      if (kind !== "volatile" && kind !== "trick") return;
-      const cur =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      item.runtime.bonusBase = cur + 5;
-      events?.push({
-        type: "TRIGGER_BADGE",
-        source: "Pawn Ticket",
-        label: `Grew +5 Base`,
-        value: 5,
-        tone: "base",
-      });
-    },
-    onScoreLine(ctx, item) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      if (b > 0) ctx.addBase(b, "Pawn Ticket");
-    },
-    getLiveBadge(item) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      return b > 0 ? `+${b}` : undefined;
-    },
-  }),
+  // LEGACY / UNUSED: pawn_ticket
+  // defineCharm({
+  //   id: "pawn_ticket",
+  //   name: "Pawn Ticket",
+  //   trigger: "currency",
+  //   effect: "base",
+  //   description:
+  //     "{trigger:On selling a} {volatile:volatile} {trigger:or} {trick:trick}{trigger::} permanently {base:+5 base}.",
+  //   keywords: ["volatile", "trick"],
+  //   tags: [
+  //     "base",
+  //     "charm",
+  //     "common",
+  //     "currency",
+  //     "growth",
+  //     "trick",
+  //     "volatile",
+  //   ],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   initRuntime: () => ({ bonusBase: 0 }),
+  //   visual: {
+  //     icon: "i-material-symbols-receipt-long",
+  //     badgeColorClass: "text-sky-400",
+  //     charmShape: "tag",
+  //   },
+  //   onItemSold({ item, kind, events }) {
+  //     if (kind !== "volatile" && kind !== "trick") return;
+  //     const cur =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     item.runtime.bonusBase = cur + 5;
+  //     events?.push({
+  //       type: "TRIGGER_BADGE",
+  //       source: "Pawn Ticket",
+  //       label: `Grew +5 Base`,
+  //       value: 5,
+  //       tone: "base",
+  //     });
+  //   },
+  //   onScoreLine(ctx, item) {
+  //     const b =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     if (b > 0) ctx.addBase(b, "Pawn Ticket");
+  //   },
+  //   getLiveBadge(item) {
+  //     const b =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     return b > 0 ? `+${b}` : undefined;
+  //   },
+  // }),
   defineCharm({
     id: "brass_piggybank",
     name: "Brass Piggybank",
     trigger: "passive",
     effect: "currency",
     description:
-      "{trigger:After round payouts:} bank {coins:$2} (if held) and increase sell value by $4.",
+      "{trigger:After round payouts:} bank {coins:$2} (if held) and increase sell value by $6.",
     keywords: [],
     tags: ["charm", "coins", "currency", "passive", "uncommon"],
     rarity: "uncommon",
@@ -693,7 +695,7 @@ export const CHARMS = [
       const next = cur + 2;
       ctx.item.runtime.bankedCoins = next;
       ctx.messages.push(
-        `Brass Piggybank banked $2 (Total: $${next} · Sell: $${3 + next * 2})`,
+        `Brass Piggybank banked $2 (Total: $${next} · Sell: $${3 + next * 3})`,
       );
     },
     getSellValue(item) {
@@ -701,7 +703,7 @@ export const CHARMS = [
         typeof item.runtime.bankedCoins === "number"
           ? item.runtime.bankedCoins
           : 0;
-      return 3 + banked * 2;
+      return 3 + banked * 3;
     },
     getLiveBadge(item) {
       const banked =
@@ -756,7 +758,7 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "base",
     description:
-      "{base:+10 base} per unique {engraving:engraving} in your bag.",
+      "{base:+20 base} per {engraving:engraved} piece in your bag.",
     keywords: ["engraving"],
     tags: ["bag", "base", "charm", "common", "engraving", "enhancement"],
     rarity: "common",
@@ -768,21 +770,23 @@ export const CHARMS = [
       charmShape: "ingot",
     },
     onScoreLine(ctx) {
-      const uniqueCount = getUniqueEngravingsInPermanentBag(ctx.run).length;
-      if (uniqueCount > 0) {
-        ctx.addBase(uniqueCount * 10, "Collector's Tray");
+      const count = getPermanentPlayerPieces(ctx.run, ctx.state).filter((p) =>
+        Boolean(p.engraving),
+      ).length;
+      if (count > 0) {
+        ctx.addBase(count * 20, "Collector's Tray");
       }
     },
   }),
   defineCharm({
     id: "amber_censer",
     name: "Amber Censer",
-    trigger: "combat",
+    trigger: "enhancement",
     effect: "mult",
     description:
-      "{trigger:On} {trick:trick} {trigger:played:} permanently {mult:+2 mult}.",
-    keywords: ["trick"],
-    tags: ["charm", "combat", "common", "growth", "mult", "trick"],
+      "{trigger:On piece upgrade} ({engraving:engraving} {trigger:or} {material:coating} {trigger:applied):} permanently {mult:+2 mult}.",
+    keywords: ["engraving", "material"],
+    tags: ["charm", "enhancement", "common", "growth", "mult"],
     rarity: "common",
     cost: 4,
     copyable: true,
@@ -791,18 +795,6 @@ export const CHARMS = [
       icon: "i-material-symbols-local-dining",
       badgeColorClass: "text-rose-400",
       charmShape: "quatrefoil",
-    },
-    onTrickPlayed(ctx, item) {
-      const cur =
-        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      item.runtime.bonusMult = cur + 2;
-      ctx.events?.push({
-        type: "TRIGGER_BADGE",
-        source: "Amber Censer",
-        label: `Grew +2 Mult`,
-        value: 2,
-        tone: "mult",
-      });
     },
     onScoreLine(ctx, item) {
       const m =
@@ -819,26 +811,27 @@ export const CHARMS = [
   // V6 CHARM EXPANSION (42 net new Charms; Gravity Core kept for Center Pin)
   // =========================================================================
   // A. Basic & Positional (4 new)
-  defineCharm({
-    id: "chalk_slate",
-    name: "Chalk Slate",
-    trigger: "line",
-    effect: "base",
-    description: "{base:+25 base} per unused {discard:discard} remaining.",
-    keywords: ["discard"],
-    tags: ["base", "charm", "common", "discard", "line"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-edit",
-      charmShape: "tag",
-    },
-    onScoreLine(ctx) {
-      const bonus = Math.max(0, ctx.state.discardsRemaining) * 25;
-      if (bonus > 0) ctx.addBase(bonus, "Chalk Slate");
-    },
-  }),
+  // LEGACY / UNUSED: chalk_slate
+  // defineCharm({
+  //   id: "chalk_slate",
+  //   name: "Chalk Slate",
+  //   trigger: "line",
+  //   effect: "base",
+  //   description: "{base:+25 base} per unused {discard:discard} remaining.",
+  //   keywords: ["discard"],
+  //   tags: ["base", "charm", "common", "discard", "line"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-edit",
+  //     charmShape: "tag",
+  //   },
+  //   onScoreLine(ctx) {
+  //     const bonus = Math.max(0, ctx.state.discardsRemaining) * 25;
+  //     if (bonus > 0) ctx.addBase(bonus, "Chalk Slate");
+  //   },
+  // }),
   defineCharm({
     id: "red_ribbon",
     name: "Red Ribbon",
@@ -858,28 +851,29 @@ export const CHARMS = [
       ctx.addMult(3, "Red Ribbon");
     },
   }),
-  defineCharm({
-    id: "corner_stamp",
-    name: "Corner Stamp",
-    trigger: "line",
-    effect: "base",
-    description: "{base:+15 base} per corner cell in the scored line.",
-    keywords: [],
-    tags: ["base", "charm", "common", "corner", "line"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-crop-free",
-      charmShape: "seal",
-    },
-    onScoreLine(ctx) {
-      const count = ctx.line.cells.filter((c) =>
-        CORNER_CELLS.includes(c),
-      ).length;
-      if (count > 0) ctx.addBase(15 * count, "Corner Stamp");
-    },
-  }),
+  // LEGACY / UNUSED: corner_stamp
+  // defineCharm({
+  //   id: "corner_stamp",
+  //   name: "Corner Stamp",
+  //   trigger: "line",
+  //   effect: "base",
+  //   description: "{base:+15 base} per corner cell in the scored line.",
+  //   keywords: [],
+  //   tags: ["base", "charm", "common", "corner", "line"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-crop-free",
+  //     charmShape: "seal",
+  //   },
+  //   onScoreLine(ctx) {
+  //     const count = ctx.line.cells.filter((c) =>
+  //       CORNER_CELLS.includes(c),
+  //     ).length;
+  //     if (count > 0) ctx.addBase(15 * count, "Corner Stamp");
+  //   },
+  // }),
   defineCharm({
     id: "even_scale",
     name: "Even Scale",
@@ -915,7 +909,7 @@ export const CHARMS = [
     name: "Bullion Bar",
     trigger: "currency",
     effect: "base",
-    description: "{base:+1 base} per {coins:$1} held.",
+    description: "{base:+2 base} per {coins:$1} held.",
     keywords: [],
     tags: ["base", "charm", "coins", "common", "currency"],
     rarity: "common",
@@ -926,7 +920,7 @@ export const CHARMS = [
       charmShape: "ingot",
     },
     onScoreLine(ctx) {
-      const bonus = Math.max(0, ctx.state.coins);
+      const bonus = Math.max(0, ctx.state.coins) * 2;
       if (bonus > 0) ctx.addBase(bonus, "Bullion Bar");
     },
   }),
@@ -950,41 +944,42 @@ export const CHARMS = [
         ctx.mulMult(Number((1 + steps * 0.1).toFixed(2)), "Gilded Boot");
     },
   }),
-  defineCharm({
-    id: "merchants_receipt",
-    name: "Merchant's Receipt",
-    trigger: "currency",
-    effect: "mult",
-    description: "{trigger:On shop reroll:} permanently {mult:+1 mult}.",
-    keywords: [],
-    tags: ["charm", "common", "currency", "growth", "mult", "shop"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    initRuntime: () => ({ bonusMult: 0 }),
-    visual: {
-      icon: "i-material-symbols-receipt",
-      badgeColorClass: "text-rose-400",
-      charmShape: "tag",
-    },
-    onShopReroll(ctx) {
-      const cur =
-        typeof ctx.item.runtime.bonusMult === "number"
-          ? ctx.item.runtime.bonusMult
-          : 0;
-      ctx.item.runtime.bonusMult = Number((cur + 1).toFixed(2));
-    },
-    onScoreLine(ctx, item) {
-      const m =
-        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      if (m > 0) ctx.addMult(m, "Merchant's Receipt");
-    },
-    getLiveBadge(item) {
-      const m =
-        typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
-      return m > 0 ? `+${m}` : undefined;
-    },
-  }),
+  // LEGACY / UNUSED: merchants_receipt
+  // defineCharm({
+  //   id: "merchants_receipt",
+  //   name: "Merchant's Receipt",
+  //   trigger: "currency",
+  //   effect: "mult",
+  //   description: "{trigger:On shop reroll:} permanently {mult:+1 mult}.",
+  //   keywords: [],
+  //   tags: ["charm", "common", "currency", "growth", "mult", "shop"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   initRuntime: () => ({ bonusMult: 0 }),
+  //   visual: {
+  //     icon: "i-material-symbols-receipt",
+  //     badgeColorClass: "text-rose-400",
+  //     charmShape: "tag",
+  //   },
+  //   onShopReroll(ctx) {
+  //     const cur =
+  //       typeof ctx.item.runtime.bonusMult === "number"
+  //         ? ctx.item.runtime.bonusMult
+  //         : 0;
+  //     ctx.item.runtime.bonusMult = Number((cur + 1).toFixed(2));
+  //   },
+  //   onScoreLine(ctx, item) {
+  //     const m =
+  //       typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
+  //     if (m > 0) ctx.addMult(m, "Merchant's Receipt");
+  //   },
+  //   getLiveBadge(item) {
+  //     const m =
+  //       typeof item.runtime.bonusMult === "number" ? item.runtime.bonusMult : 0;
+  //     return m > 0 ? `+${m}` : undefined;
+  //   },
+  // }),
   defineCharm({
     id: "coin_purse",
     name: "Coin Purse",
@@ -1082,7 +1077,7 @@ export const CHARMS = [
     trigger: "tempo",
     effect: "mult",
     description:
-      "{trigger:If your speed is at least} {count:2×} {trigger:enemy speed:} {mult:+1 mult} for every speed exceeding {count:2×} enemy speed.",
+      "{trigger:If your speed is at least} {count:1.5×} {trigger:enemy speed:} {mult:+1 mult} for every speed exceeding {count:1.5×} enemy speed.",
     keywords: [],
     tags: ["charm", "common", "mult", "speed", "tempo"],
     rarity: "common",
@@ -1094,7 +1089,7 @@ export const CHARMS = [
     },
     onScoreLine(ctx) {
       const { playerSpeed, enemySpeed } = getEffectiveSpeeds(ctx.state);
-      const excess = Math.floor(playerSpeed - enemySpeed * 2);
+      const excess = Math.floor(playerSpeed - enemySpeed * 1.5);
       if (excess > 0) ctx.addMult(excess, "Tachometer Dial");
     },
   }),
@@ -1276,32 +1271,33 @@ export const CHARMS = [
     },
   }),
   // E. Material Synergies (13)
-  defineCharm({
-    id: "crystal_goblet",
-    name: "Crystal Goblet",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "{mult:+1 mult} per {glass:glass} in bag; scored {glass:glass} gives {mult:+4 mult}.",
-    keywords: ["glass"],
-    tags: ["bag", "charm", "common", "enhancement", "glass", "mult"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-wine-bar",
-      charmShape: "quatrefoil",
-    },
-    onScorePiece(ctx) {
-      if (getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["glass"])) {
-        ctx.addMult(4, "Crystal Goblet");
-      }
-    },
-    onScoreLine(ctx) {
-      const count = countPermanentMaterial(ctx.run, "glass");
-      if (count > 0) ctx.addMult(count, "Crystal Goblet");
-    },
-  }),
+  // ON HOLD — may receive changes later: crystal_goblet
+  // defineCharm({
+  //   id: "crystal_goblet",
+  //   name: "Crystal Goblet",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description:
+  //     "{mult:+1 mult} per {glass:glass} in bag; scored {glass:glass} gives {mult:+4 mult}.",
+  //   keywords: ["glass"],
+  //   tags: ["bag", "charm", "common", "enhancement", "glass", "mult"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-wine-bar",
+  //     charmShape: "quatrefoil",
+  //   },
+  //   onScorePiece(ctx) {
+  //     if (getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["glass"])) {
+  //       ctx.addMult(4, "Crystal Goblet");
+  //     }
+  //   },
+  //   onScoreLine(ctx) {
+  //     const count = countPermanentMaterial(ctx.run, "glass");
+  //     if (count > 0) ctx.addMult(count, "Crystal Goblet");
+  //   },
+  // }),
   defineCharm({
     id: "shatter_jar",
     name: "Shatter Jar",
@@ -1359,28 +1355,29 @@ export const CHARMS = [
       return mx > 0 ? `×${formatMult(1 + mx)}` : undefined;
     },
   }),
-  defineCharm({
-    id: "iron_ingot",
-    name: "Iron Ingot",
-    trigger: "enhancement",
-    effect: "mult",
-    description: "{mult:+3 mult} per {steel:steel} piece in hand when scoring.",
-    keywords: ["steel"],
-    tags: ["charm", "common", "enhancement", "hand", "mult", "steel"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-view-agenda",
-      charmShape: "ingot",
-    },
-    onScoreLine(ctx) {
-      const steelInHand = ctx.state.hand.filter(
-        (p) => p && getMaterialMatches(p, ["steel"]),
-      ).length;
-      if (steelInHand > 0) ctx.addMult(steelInHand * 3, "Iron Ingot");
-    },
-  }),
+  // ON HOLD — may receive changes later: iron_ingot
+  // defineCharm({
+  //   id: "iron_ingot",
+  //   name: "Iron Ingot",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description: "{mult:+3 mult} per {steel:steel} piece in hand when scoring.",
+  //   keywords: ["steel"],
+  //   tags: ["charm", "common", "enhancement", "hand", "mult", "steel"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-view-agenda",
+  //     charmShape: "ingot",
+  //   },
+  //   onScoreLine(ctx) {
+  //     const steelInHand = ctx.state.hand.filter(
+  //       (p) => p && getMaterialMatches(p, ["steel"]),
+  //     ).length;
+  //     if (steelInHand > 0) ctx.addMult(steelInHand * 3, "Iron Ingot");
+  //   },
+  // }),
   defineCharm({
     id: "forged_shield",
     name: "Forged Shield",
@@ -1405,39 +1402,45 @@ export const CHARMS = [
   defineCharm({
     id: "midas_ring",
     name: "Midas Ring",
-    trigger: "enhancement",
+    trigger: "place",
     effect: "currency",
     description:
-      "{trigger:On} {gold:gold} {trigger:scored:} {base:+10 base} and {coins:+$2} (max {count:2}/round).",
-    keywords: ["gold"],
+      "{trigger:First piece placed each round:} permanently turns it into {gold:gold} (overrides existing {material:material}).",
+    keywords: ["gold", "material"],
     tags: [
-      "base",
       "charm",
       "coins",
       "common",
       "currency",
       "enhancement",
       "gold",
+      "place",
     ],
     rarity: "common",
     cost: 4,
-    copyable: true,
+    copyable: false,
+    blacklistedForCopy: true,
+    initRuntime: () => ({ usedThisRound: false }),
     visual: {
       icon: "i-material-symbols-ring-volume",
       charmShape: "dial",
     },
-    onScorePiece(ctx, item) {
-      if (getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["gold"])) {
-        ctx.addBase(10, "Midas Ring");
-        withPerRoundCap(
-          ctx.state,
-          `midas_ring_${ctx.actorUid ?? item.uid}`,
-          2,
-          () => {
-            addCoins(ctx.state, 2, ctx.events, "Midas Ring");
-          },
-        );
-      }
+    onCombatStart(_ctx, item) {
+      item.runtime.usedThisRound = false;
+    },
+    onPiecePlaced(ctx, item) {
+      if (item.runtime.usedThisRound) return;
+      item.runtime.usedThisRound = true;
+      if (ctx.piece.isVolatile || ctx.piece.isAnchor) return;
+      applyMaterialToPiece(ctx.piece, "gold");
+      ctx.events.push({
+        type: "PIECE_MUTATED",
+        cell: ctx.cell,
+        pieceUid: ctx.piece.uid,
+        label: "Coated Gold",
+        material: "gold",
+      });
+      notifyPieceUpgraded(ctx.run, 1, ctx.state, ctx.events, ctx.cell);
     },
   }),
   defineCharm({
@@ -1493,174 +1496,93 @@ export const CHARMS = [
       }
     },
   }),
-  defineCharm({
-    id: "copper_coil",
-    name: "Copper Coil",
-    trigger: "enhancement",
-    effect: "action",
-    description:
-      "{trigger:On} {copper:copper} {trigger:scored:} {advance:advance} {count:10%}.",
-    keywords: ["copper", "advance"],
-    tags: ["action", "advance", "charm", "copper", "enhancement", "uncommon"],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-cable",
-    },
-    onScoreLine(ctx) {
-      const copperCount = ctx.pieces.filter((p) =>
-        getMaterialMatchesAt(ctx.state, p.cell, p.piece, ["copper"]),
-      ).length;
-      const adv = copperCount * 10;
-      if (adv > 0) {
-        advancePlayerGauge(
-          ctx.state,
-          adv,
-          ctx.config,
-          ctx.events,
-          "Copper Coil",
-          { fromLineScore: true },
-        );
-      }
-    },
-  }),
-  defineCharm({
-    id: "patina_coin",
-    name: "Patina Coin",
-    trigger: "enhancement",
-    effect: "base",
-    description:
-      "Scored {copper:copper} gives {base:+12 base} per other {copper:copper} on board.",
-    keywords: ["copper"],
-    tags: ["base", "charm", "common", "copper", "enhancement"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-toll",
-      charmShape: "seal",
-    },
-    onScorePiece(ctx) {
-      if (!getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["copper"]))
-        return;
-      const others = ctx.state.grid.filter(
-        (p, idx) =>
-          idx !== ctx.cell &&
-          p?.owner === "player" &&
-          getMaterialMatchesAt(ctx.state, idx as CellIndex, p, ["copper"]),
-      ).length;
-      if (others > 0) ctx.addBase(others * 12, "Patina Coin");
-    },
-  }),
-  defineCharm({
-    id: "volcanic_shard",
-    name: "Volcanic Shard",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "Scored {obsidian:obsidian} gives {base:+25 base} and {mult:+2 mult}.",
-    keywords: ["obsidian"],
-    tags: ["base", "charm", "common", "enhancement", "mult", "obsidian"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-volcano",
-      charmShape: "gem",
-    },
-    onScorePiece(ctx) {
-      if (getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["obsidian"])) {
-        ctx.addBase(25, "Volcanic Shard");
-        ctx.addMult(2, "Volcanic Shard");
-      }
-    },
-  }),
-  defineCharm({
-    id: "obsidian_fang",
-    name: "Obsidian Fang",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "{trigger:On line of 3} {protected:protected} {trigger:pieces:} {remove:remove} {count:1} random enemy piece.",
-    keywords: ["protected"],
-    tags: [
-      "charm",
-      "enhancement",
-      "mult",
-      "obsidian",
-      "protected",
-      "rare",
-      "remove",
-    ],
-    rarity: "rare",
-    cost: 8,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-security",
-      charmShape: "gem",
-    },
-    onScoreLine(ctx) {
-      if (
-        ctx.pieces.length === 3 &&
-        ctx.pieces.every((p) => Boolean(p.piece.protected))
-      ) {
-        const enemyCells: CellIndex[] = [];
-        for (let i = 0; i < 9; i++) {
-          if (ctx.state.grid[i]?.owner === "enemy")
-            enemyCells.push(i as CellIndex);
-        }
-        const victim = pickRandom(enemyCells, ctx.rngState);
-        if (victim !== null) {
-          const ep = ctx.state.grid[victim];
-          if (ep) {
-            ctx.state.grid[victim] = null;
-            ctx.events.push({
-              type: "ENEMY_PIECE_DESTROYED",
-              cell: victim,
-              pieceUid: ep.uid,
-              source: "Obsidian Fang",
-            });
-            ctx.events.push({
-              type: "PIECE_CLEARED",
-              cell: victim,
-              pieceUid: ep.uid,
-              reason: "score",
-            });
-            notifyEnemyRemovedUnscored(
-              ctx.run,
-              ctx.state,
-              ctx.config,
-              ctx.events,
-            );
-          }
-        }
-      }
-    },
-  }),
-  defineCharm({
-    id: "jade_seal",
-    name: "Jade Seal",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "{jade:Jade} grows {count:2×} faster; {jade:Clear Jade}'s per-round growth is {count:2×} stronger.",
-    keywords: ["jade", "clear_jade"],
-    tags: ["charm", "common", "enhancement", "growth", "jade", "mult"],
-    rarity: "common",
-    cost: 4,
-    copyable: false,
-    blacklistedForCopy: true,
-    jadeGrowthMult: 2,
-    clearJadeRoundMult: 2,
-    visual: {
-      icon: "i-material-symbols-hexagon",
-      charmShape: "seal",
-      bgClass: "bg-np-chitose",
-      borderClass: "border-np-wakatake",
-      iconColorClass: "text-np-byakuroku",
-    },
-  }),
+  // ON HOLD — may receive changes later: obsidian_fang
+  // defineCharm({
+  //   id: "obsidian_fang",
+  //   name: "Obsidian Fang",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description:
+  //     "{trigger:On line of 3} {protected:protected} {trigger:pieces:} {remove:remove} {count:1} random enemy piece.",
+  //   keywords: ["protected"],
+  //   tags: [
+  //     "charm",
+  //     "enhancement",
+  //     "mult",
+  //     "obsidian",
+  //     "protected",
+  //     "rare",
+  //     "remove",
+  //   ],
+  //   rarity: "rare",
+  //   cost: 8,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-security",
+  //     charmShape: "gem",
+  //   },
+  //   onScoreLine(ctx) {
+  //     if (
+  //       ctx.pieces.length === 3 &&
+  //       ctx.pieces.every((p) => Boolean(p.piece.protected))
+  //     ) {
+  //       const enemyCells: CellIndex[] = [];
+  //       for (let i = 0; i < 9; i++) {
+  //         if (ctx.state.grid[i]?.owner === "enemy")
+  //           enemyCells.push(i as CellIndex);
+  //       }
+  //       const victim = pickRandom(enemyCells, ctx.rngState);
+  //       if (victim !== null) {
+  //         const ep = ctx.state.grid[victim];
+  //         if (ep) {
+  //           ctx.state.grid[victim] = null;
+  //           ctx.events.push({
+  //             type: "ENEMY_PIECE_DESTROYED",
+  //             cell: victim,
+  //             pieceUid: ep.uid,
+  //             source: "Obsidian Fang",
+  //           });
+  //           ctx.events.push({
+  //             type: "PIECE_CLEARED",
+  //             cell: victim,
+  //             pieceUid: ep.uid,
+  //             reason: "score",
+  //           });
+  //           notifyEnemyRemovedUnscored(
+  //             ctx.run,
+  //             ctx.state,
+  //             ctx.config,
+  //             ctx.events,
+  //           );
+  //         }
+  //       }
+  //     }
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: jade_seal
+  // defineCharm({
+  //   id: "jade_seal",
+  //   name: "Jade Seal",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description:
+  //     "{jade:Jade} grows {count:2×} faster; {jade:Clear Jade}'s per-round growth is {count:2×} stronger.",
+  //   keywords: ["jade", "clear_jade"],
+  //   tags: ["charm", "common", "enhancement", "growth", "jade", "mult"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: false,
+  //   blacklistedForCopy: true,
+  //   jadeGrowthMult: 2,
+  //   clearJadeRoundMult: 2,
+  //   visual: {
+  //     icon: "i-material-symbols-hexagon",
+  //     charmShape: "seal",
+  //     bgClass: "bg-np-chitose",
+  //     borderClass: "border-np-wakatake",
+  //     iconColorClass: "text-np-byakuroku",
+  //   },
+  // }),
   defineCharm({
     id: "imperial_pendant",
     name: "Imperial Pendant",
@@ -1689,165 +1611,195 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "base",
     description:
-      "{base:+10 base} per scored piece with an {engraving:engraving}.",
+      "{trigger:On piece scored with an} {engraving:engraving}{trigger::} permanently {base:+5 base}.",
     keywords: ["engraving"],
-    tags: ["base", "charm", "common", "engraving", "enhancement"],
+    tags: ["base", "charm", "common", "engraving", "enhancement", "growth"],
     rarity: "common",
     cost: 3,
     copyable: true,
+    initRuntime: () => ({ bonusBase: 0 }),
     visual: {
       icon: "i-material-symbols-build",
+      badgeColorClass: "text-sky-400",
     },
-    onScorePiece(ctx) {
-      if (ctx.piece.engraving) ctx.addBase(10, "Chisel Kit");
-    },
-  }),
-  defineCharm({
-    id: "etchers_loupe",
-    name: "Etcher's Loupe",
-    trigger: "enhancement",
-    effect: "mult",
-    description: "{mult:+2 mult} per {engraving:engraving} in bag.",
-    keywords: ["engraving"],
-    tags: ["bag", "charm", "common", "engraving", "enhancement", "mult"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-search",
-      badgeColorClass: "text-rose-400",
-      charmShape: "dial",
-    },
-    onScoreLine(ctx) {
-      const permPieces = ctx.run.combat
-        ? [
-            ...ctx.state.drawPile,
-            ...ctx.state.discardPile,
-            ...ctx.state.hand.filter(
-              (p): p is NonNullable<typeof p> => p !== null,
-            ),
-            ...ctx.state.grid.filter(
-              (p): p is NonNullable<typeof p> =>
-                p !== null &&
-                p.owner === "player" &&
-                !p.isAnchor &&
-                !p.isVolatile,
-            ),
-          ]
-        : ctx.run.permanentBag;
-      const count = permPieces.filter((p) => Boolean(p.engraving)).length;
-      if (count > 0) ctx.addMult(count * 2, "Etcher's Loupe");
-    },
-  }),
-  defineCharm({
-    id: "runic_tablet",
-    name: "Runic Tablet",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "{trigger:On piece with} {engraving:engraving} {trigger:scored:} {mult:×2 mult}. Rotates after scoring or round.",
-    keywords: ["engraving"],
-    tags: ["charm", "engraving", "enhancement", "mult", "uncommon", "xmult"],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: true,
-    initRuntime: () => ({ activeEngraving: null }),
-    visual: {
-      icon: "i-material-symbols-auto-stories",
-      charmShape: "tag",
-    },
-    onCombatStart(ctx, item) {
-      const existing =
-        ctx.state.runicTabletEngraving ??
-        (typeof item.runtime.activeEngraving === "string"
-          ? (item.runtime.activeEngraving as EngravingId)
-          : null);
-      const picked =
-        existing && ALL_STANDARD_ENGRAVINGS.includes(existing)
-          ? existing
-          : (pickRandom(ALL_STANDARD_ENGRAVINGS, ctx.rngState) ?? "blazing");
-      ctx.state.runicTabletEngraving = picked;
-      item.runtime.activeEngraving = picked;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Runic Tablet",
-        label: `Target: ${picked}`,
-        tone: "mult",
-      });
-    },
-    onRoundEnd(ctx) {
-      const cur =
-        typeof ctx.item.runtime.activeEngraving === "string"
-          ? (ctx.item.runtime.activeEngraving as EngravingId)
-          : null;
-      const others = cur
-        ? ALL_STANDARD_ENGRAVINGS.filter((e) => e !== cur)
-        : ALL_STANDARD_ENGRAVINGS;
-      const next = pickRandom(others, ctx.rngState) ?? others[0]!;
-      ctx.item.runtime.activeEngraving = next;
-    },
-    onScorePiece(ctx) {
-      if (
-        ctx.state.runicTabletEngraving &&
-        ctx.piece.engraving === ctx.state.runicTabletEngraving
-      ) {
-        ctx.mulMult(2, "Runic Tablet");
+    onScorePiece(ctx, item) {
+      if (ctx.piece.engraving && !ctx.isPrismCopy) {
+        const cur =
+          typeof item.runtime.bonusBase === "number"
+            ? item.runtime.bonusBase
+            : 0;
+        item.runtime.bonusBase = cur + 5;
+        ctx.events.push({
+          type: "TRIGGER_BADGE",
+          source: "Chisel Kit",
+          label: "Grew +5 Base",
+          cell: ctx.cell,
+          value: 5,
+          tone: "base",
+        });
       }
     },
+    onScoreLine(ctx, item) {
+      const b =
+        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+      if (b > 0) ctx.addBase(b, "Chisel Kit");
+    },
     getLiveBadge(item) {
-      const eng =
-        typeof item.runtime.activeEngraving === "string"
-          ? item.runtime.activeEngraving
-          : null;
-      return eng ? eng.slice(0, 4).toUpperCase() : undefined;
+      const b =
+        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+      return b > 0 ? `+${b}` : undefined;
     },
   }),
-  defineCharm({
-    id: "wax_stamp",
-    name: "Wax Stamp",
-    trigger: "enhancement",
-    effect: "retrigger",
-    description:
-      "First {engraving:engraving} triggered in each scored line {retrigger:retriggers} {count:+1} time.",
-    keywords: ["engraving", "retrigger"],
-    tags: ["charm", "engraving", "enhancement", "retrigger", "uncommon"],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: true,
-    blacklistedForCopy: false,
-    firstEngravingRetrigger: true,
-    visual: {
-      icon: "i-material-symbols-verified",
-      charmShape: "seal",
-    },
-  }),
+  // LEGACY / UNUSED: etchers_loupe
+  // defineCharm({
+  //   id: "etchers_loupe",
+  //   name: "Etcher's Loupe",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description: "{mult:+2 mult} per {engraving:engraving} in bag.",
+  //   keywords: ["engraving"],
+  //   tags: ["bag", "charm", "common", "engraving", "enhancement", "mult"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-search",
+  //     badgeColorClass: "text-rose-400",
+  //     charmShape: "dial",
+  //   },
+  //   onScoreLine(ctx) {
+  //     const permPieces = ctx.run.combat
+  //       ? [
+  //           ...ctx.state.drawPile,
+  //           ...ctx.state.discardPile,
+  //           ...ctx.state.hand.filter(
+  //             (p): p is NonNullable<typeof p> => p !== null,
+  //           ),
+  //           ...ctx.state.grid.filter(
+  //             (p): p is NonNullable<typeof p> =>
+  //               p !== null &&
+  //               p.owner === "player" &&
+  //               !p.isAnchor &&
+  //               !p.isVolatile,
+  //           ),
+  //         ]
+  //       : ctx.run.permanentBag;
+  //     const count = permPieces.filter((p) => Boolean(p.engraving)).length;
+  //     if (count > 0) ctx.addMult(count * 2, "Etcher's Loupe");
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: runic_tablet
+  // defineCharm({
+  //   id: "runic_tablet",
+  //   name: "Runic Tablet",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description:
+  //     "{trigger:On piece with} {engraving:engraving} {trigger:scored:} {mult:×2 mult}. Rotates after scoring or round.",
+  //   keywords: ["engraving"],
+  //   tags: ["charm", "engraving", "enhancement", "mult", "uncommon", "xmult"],
+  //   rarity: "uncommon",
+  //   cost: 6,
+  //   copyable: true,
+  //   initRuntime: () => ({ activeEngraving: null }),
+  //   visual: {
+  //     icon: "i-material-symbols-auto-stories",
+  //     charmShape: "tag",
+  //   },
+  //   onCombatStart(ctx, item) {
+  //     const existing =
+  //       ctx.state.runicTabletEngraving ??
+  //       (typeof item.runtime.activeEngraving === "string"
+  //         ? (item.runtime.activeEngraving as EngravingId)
+  //         : null);
+  //     const picked =
+  //       existing && ALL_STANDARD_ENGRAVINGS.includes(existing)
+  //         ? existing
+  //         : (pickRandom(ALL_STANDARD_ENGRAVINGS, ctx.rngState) ?? "blazing");
+  //     ctx.state.runicTabletEngraving = picked;
+  //     item.runtime.activeEngraving = picked;
+  //     ctx.events.push({
+  //       type: "TRIGGER_BADGE",
+  //       source: "Runic Tablet",
+  //       label: `Target: ${picked}`,
+  //       tone: "mult",
+  //     });
+  //   },
+  //   onRoundEnd(ctx) {
+  //     const cur =
+  //       typeof ctx.item.runtime.activeEngraving === "string"
+  //         ? (ctx.item.runtime.activeEngraving as EngravingId)
+  //         : null;
+  //     const others = cur
+  //       ? ALL_STANDARD_ENGRAVINGS.filter((e) => e !== cur)
+  //       : ALL_STANDARD_ENGRAVINGS;
+  //     const next = pickRandom(others, ctx.rngState) ?? others[0]!;
+  //     ctx.item.runtime.activeEngraving = next;
+  //   },
+  //   onScorePiece(ctx) {
+  //     if (
+  //       ctx.state.runicTabletEngraving &&
+  //       ctx.piece.engraving === ctx.state.runicTabletEngraving
+  //     ) {
+  //       ctx.mulMult(2, "Runic Tablet");
+  //     }
+  //   },
+  //   getLiveBadge(item) {
+  //     const eng =
+  //       typeof item.runtime.activeEngraving === "string"
+  //         ? item.runtime.activeEngraving
+  //         : null;
+  //     return eng ? eng.slice(0, 4).toUpperCase() : undefined;
+  //   },
+  // }),
+  // LEGACY / UNUSED: wax_stamp
+  // defineCharm({
+  //   id: "wax_stamp",
+  //   name: "Wax Stamp",
+  //   trigger: "enhancement",
+  //   effect: "retrigger",
+  //   description:
+  //     "First {engraving:engraving} triggered in each scored line {retrigger:retriggers} {count:+1} time.",
+  //   keywords: ["engraving", "retrigger"],
+  //   tags: ["charm", "engraving", "enhancement", "retrigger", "uncommon"],
+  //   rarity: "uncommon",
+  //   cost: 5,
+  //   copyable: true,
+  //   blacklistedForCopy: false,
+  //   firstEngravingRetrigger: true,
+  //   visual: {
+  //     icon: "i-material-symbols-verified",
+  //     charmShape: "seal",
+  //   },
+  // }),
   // G. Boss & Enemy Interaction (2)
-  defineCharm({
-    id: "censors_seal",
-    name: "Censor's Seal",
-    trigger: "combat",
-    effect: "survival",
-    description:
-      "{trigger:First Boss seal, crack, or lock each round:} block it for {coins:+$3} and {shield:+1 shield}.",
-    keywords: ["shield"],
-    tags: ["charm", "coins", "combat", "common", "shield", "survival"],
-    rarity: "common",
-    cost: 3,
-    copyable: false,
-    blacklistedForCopy: true,
-    negatesBossSealCrackLock: true,
-    visual: {
-      icon: "i-material-symbols-gavel",
-      charmShape: "seal",
-    },
-  }),
+  // LEGACY / UNUSED: censors_seal
+  // defineCharm({
+  //   id: "censors_seal",
+  //   name: "Censor's Seal",
+  //   trigger: "combat",
+  //   effect: "survival",
+  //   description:
+  //     "{trigger:First Boss seal, crack, or lock each round:} block it for {coins:+$3} and {shield:+1 shield}.",
+  //   keywords: ["shield"],
+  //   tags: ["charm", "coins", "combat", "common", "shield", "survival"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: false,
+  //   blacklistedForCopy: true,
+  //   negatesBossSealCrackLock: true,
+  //   visual: {
+  //     icon: "i-material-symbols-gavel",
+  //     charmShape: "seal",
+  //   },
+  // }),
   defineCharm({
     id: "vulture_claw",
     name: "Vulture Claw",
     trigger: "combat",
     effect: "base",
     description:
-      "{trigger:When an enemy piece is} {remove:removed} {trigger:unscored:} permanently {base:+6 base}.",
+      "{trigger:When an enemy piece is} {remove:removed} {trigger:unscored:} permanently {base:+25 base}.",
     keywords: [],
     tags: ["base", "charm", "combat", "common", "growth", "remove"],
     rarity: "common",
@@ -1861,12 +1813,12 @@ export const CHARMS = [
     onEnemyRemovedUnscored(ctx, item) {
       const cur =
         typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      item.runtime.bonusBase = cur + 6;
+      item.runtime.bonusBase = cur + 25;
       ctx.events.push({
         type: "TRIGGER_BADGE",
         source: "Vulture Claw",
-        label: "Grew +6 Base",
-        value: 6,
+        label: "Grew +25 Base",
+        value: 25,
         tone: "base",
       });
     },
@@ -1926,11 +1878,11 @@ export const CHARMS = [
     id: "appraisers_scale",
     name: "Appraiser's Scale",
     trigger: "currency",
-    effect: "base",
+    effect: "mult",
     description:
-      "{base:+4 base} per {coins:$1} total sell value of your {charm:charms} and {beacon:beacons}.",
+      "{mult:+1 mult} per {coins:$1} total sell value of your {charm:charms} and {beacon:beacons}.",
     keywords: ["charm", "beacon"],
-    tags: ["base", "beacon", "charm", "coins", "common", "currency"],
+    tags: ["mult", "beacon", "charm", "coins", "common", "currency"],
     rarity: "common",
     cost: 4,
     copyable: true,
@@ -1939,7 +1891,7 @@ export const CHARMS = [
     },
     onScoreLine(ctx) {
       const total = getCombinedOwnedSellValue(ctx.state, ctx.config);
-      if (total > 0) ctx.addBase(total * 4, "Appraiser's Scale");
+      if (total > 0) ctx.addMult(total, "Appraiser's Scale");
     },
   }),
   defineCharm({
@@ -1996,7 +1948,6 @@ export const CHARMS = [
         isVanishing: false,
         placedThisTurn: false,
         movedThisTurn: false,
-        obsidianSurviveUsed: false,
         tempMaterial: undefined,
         runtime: ctx.piece.runtime ? { ...ctx.piece.runtime } : undefined,
       };
@@ -2125,6 +2076,7 @@ export const CHARMS = [
         label: `Etched ${picked}`,
         engraving: picked,
       });
+      notifyPieceUpgraded(ctx.run, 1, ctx.state, ctx.events, ctx.cell);
     },
   }),
   defineCharm({
@@ -2191,9 +2143,6 @@ export const CHARMS = [
             !p.isAnchor &&
             p.engraving
           ) {
-            if (p.engraving === "wandering") {
-              p.wanderingBase = 0;
-            }
             p.engraving = undefined;
           }
         }
@@ -2223,71 +2172,73 @@ export const CHARMS = [
   }),
 
   // --- V8 General Beacon Charms (3) ---
-  defineCharm({
-    id: "lens_grinder",
-    name: "Lens Grinder",
-    trigger: "line",
-    effect: "utility",
-    description:
-      "{trigger:On line scored:} {chance:1/3} chance for {count:+1} upgrade step on a random non-maxed beacon.",
-    keywords: [],
-    tags: ["beacon", "chance", "charm", "common", "line", "utility"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-construction",
-      charmShape: "dial",
-    },
-    onScoreLine(ctx) {
-      const nonMaxed = LINE_ORDER.map((lineId) => {
-        const item = ctx.state.beacons[lineId];
-        const def = item ? getBeaconDef(item.defId) : undefined;
-        return item && def && !isBeaconMaxed(item, def)
-          ? { lineId, item, def }
-          : null;
-      }).filter((e): e is NonNullable<typeof e> => e !== null);
-      if (nonMaxed.length === 0) return;
-      if (!rollChance(1, 3, ctx.state, ctx.rngState)) return;
-      const target = pickRandom(nonMaxed, ctx.rngState);
-      if (!target) return;
-      const res = addBeaconUpgradeStep(target.item, target.def);
-      ctx.events.push({
-        type: "BEACON_UPGRADED",
-        lineId: target.lineId,
-        defId: target.item.defId,
-        level: res.newLevel,
-        progress: res.progress,
-        required: res.required,
-      });
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Lens Grinder",
-        label: res.upgraded
-          ? `${target.def.name} Lv${res.newLevel}!`
-          : `${target.def.name} +1`,
-        tone: "count",
-      });
-    },
-  }),
-  defineCharm({
-    id: "signal_registry",
-    name: "Signal Registry",
-    trigger: "passive",
-    effect: "utility",
-    description: "Non-maxed owned beacons appear much more often in shops.",
-    keywords: [],
-    tags: ["beacon", "charm", "passive", "rare", "shop", "utility"],
-    rarity: "rare",
-    cost: 9,
-    copyable: false,
-    blacklistedForCopy: true,
-    signalRegistryBoost: true,
-    visual: {
-      icon: "i-material-symbols-radar",
-      charmShape: "tag",
-    },
-  }),
+  // ON HOLD — may receive changes later: lens_grinder
+  // defineCharm({
+  //   id: "lens_grinder",
+  //   name: "Lens Grinder",
+  //   trigger: "line",
+  //   effect: "utility",
+  //   description:
+  //     "{trigger:On line scored:} {chance:1/3} chance for {count:+1} upgrade step on a random non-maxed beacon.",
+  //   keywords: [],
+  //   tags: ["beacon", "chance", "charm", "common", "line", "utility"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-construction",
+  //     charmShape: "dial",
+  //   },
+  //   onScoreLine(ctx) {
+  //     const nonMaxed = LINE_ORDER.map((lineId) => {
+  //       const item = ctx.state.beacons[lineId];
+  //       const def = item ? getBeaconDef(item.defId) : undefined;
+  //       return item && def && !isBeaconMaxed(item, def)
+  //         ? { lineId, item, def }
+  //         : null;
+  //     }).filter((e): e is NonNullable<typeof e> => e !== null);
+  //     if (nonMaxed.length === 0) return;
+  //     if (!rollChance(1, 3, ctx.state, ctx.rngState)) return;
+  //     const target = pickRandom(nonMaxed, ctx.rngState);
+  //     if (!target) return;
+  //     const res = addBeaconUpgradeStep(target.item, target.def);
+  //     ctx.events.push({
+  //       type: "BEACON_UPGRADED",
+  //       lineId: target.lineId,
+  //       defId: target.item.defId,
+  //       level: res.newLevel,
+  //       progress: res.progress,
+  //       required: res.required,
+  //     });
+  //     ctx.events.push({
+  //       type: "TRIGGER_BADGE",
+  //       source: "Lens Grinder",
+  //       label: res.upgraded
+  //         ? `${target.def.name} Lv${res.newLevel}!`
+  //         : `${target.def.name} +1`,
+  //       tone: "count",
+  //     });
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: signal_registry
+  // defineCharm({
+  //   id: "signal_registry",
+  //   name: "Signal Registry",
+  //   trigger: "passive",
+  //   effect: "utility",
+  //   description: "Non-maxed owned beacons appear much more often in shops.",
+  //   keywords: [],
+  //   tags: ["beacon", "charm", "passive", "rare", "shop", "utility"],
+  //   rarity: "rare",
+  //   cost: 9,
+  //   copyable: false,
+  //   blacklistedForCopy: true,
+  //   signalRegistryBoost: true,
+  //   visual: {
+  //     icon: "i-material-symbols-radar",
+  //     charmShape: "tag",
+  //   },
+  // }),
   defineCharm({
     id: "kaleidoscope",
     name: "Kaleidoscope",
@@ -2341,23 +2292,24 @@ export const CHARMS = [
   }),
 
   // --- V8 Radiant Charms (3) ---
-  defineCharm({
-    id: "ruby_brooch",
-    name: "Ruby Brooch",
-    trigger: "beacon",
-    effect: "retrigger",
-    description:
-      "{trigger:On} {radiant:Radiant} {beacon:beacon} {trigger:trigger:} {chance:1/3} chance to {retrigger:retrigger} it.",
-    keywords: ["beacon", "retrigger"],
-    tags: ["beacon", "chance", "charm", "common", "radiant", "retrigger"],
-    rarity: "common",
-    cost: 5,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-diamond",
-      charmShape: "gem",
-    },
-  }),
+  // ON HOLD — may receive changes later: ruby_brooch
+  // defineCharm({
+  //   id: "ruby_brooch",
+  //   name: "Ruby Brooch",
+  //   trigger: "beacon",
+  //   effect: "retrigger",
+  //   description:
+  //     "{trigger:On} {radiant:Radiant} {beacon:beacon} {trigger:trigger:} {chance:1/3} chance to {retrigger:retrigger} it.",
+  //   keywords: ["beacon", "retrigger"],
+  //   tags: ["beacon", "chance", "charm", "common", "radiant", "retrigger"],
+  //   rarity: "common",
+  //   cost: 5,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-diamond",
+  //     charmShape: "gem",
+  //   },
+  // }),
   defineCharm({
     id: "scarlet_core",
     name: "Scarlet Core",
@@ -2386,7 +2338,7 @@ export const CHARMS = [
         totalLevels += getEffectiveBeaconLevel(
           b,
           bDef,
-          ctx.state.crowningActiveThisSession,
+          false,
           astrolabeBonus,
         );
       }
@@ -2397,49 +2349,51 @@ export const CHARMS = [
   }),
 
   // --- V8 Vanguard Charms (3) ---
-  defineCharm({
-    id: "granite_lens",
-    name: "Granite Lens",
-    trigger: "beacon",
-    effect: "base",
-    description:
-      "{trigger:On} {vanguard:Vanguard} {beacon:beacon} {trigger:trigger:} {base:+10 base} per mounted {vanguard:Vanguard} beacon.",
-    keywords: ["beacon"],
-    tags: ["base", "beacon", "charm", "common", "vanguard"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-filter-tilt-shift",
-      charmShape: "quatrefoil",
-    },
-    onBeaconTriggered(ctx, _beaconItem, beaconDef) {
-      if (beaconDef.beaconCategory !== "vanguard") return;
-      const count = LINE_ORDER.filter((id) => {
-        const b = ctx.state.beacons[id];
-        return b && getBeaconDef(b.defId)?.beaconCategory === "vanguard";
-      }).length;
-      if (count > 0) ctx.addBase(10 * count, "Granite Lens");
-    },
-  }),
-  defineCharm({
-    id: "pillar_pin",
-    name: "Pillar Pin",
-    trigger: "beacon",
-    effect: "retrigger",
-    description:
-      "{trigger:First} {vanguard:Vanguard} {beacon:beacon} {trigger:trigger per score:} {retrigger:retrigger} the tile under that piece.",
-    keywords: ["beacon", "retrigger"],
-    tags: ["beacon", "charm", "retrigger", "tile", "uncommon", "vanguard"],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: true,
-    blacklistedForCopy: false,
-    visual: {
-      icon: "i-material-symbols-push-pin",
-      charmShape: "banner",
-    },
-  }),
+  // ON HOLD — may receive changes later: granite_lens
+  // defineCharm({
+  //   id: "granite_lens",
+  //   name: "Granite Lens",
+  //   trigger: "beacon",
+  //   effect: "base",
+  //   description:
+  //     "{trigger:On} {vanguard:Vanguard} {beacon:beacon} {trigger:trigger:} {base:+10 base} per mounted {vanguard:Vanguard} beacon.",
+  //   keywords: ["beacon"],
+  //   tags: ["base", "beacon", "charm", "common", "vanguard"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-filter-tilt-shift",
+  //     charmShape: "quatrefoil",
+  //   },
+  //   onBeaconTriggered(ctx, _beaconItem, beaconDef) {
+  //     if (beaconDef.beaconCategory !== "vanguard") return;
+  //     const count = LINE_ORDER.filter((id) => {
+  //       const b = ctx.state.beacons[id];
+  //       return b && getBeaconDef(b.defId)?.beaconCategory === "vanguard";
+  //     }).length;
+  //     if (count > 0) ctx.addBase(10 * count, "Granite Lens");
+  //   },
+  // }),
+  // LEGACY / UNUSED: pillar_pin
+  // defineCharm({
+  //   id: "pillar_pin",
+  //   name: "Pillar Pin",
+  //   trigger: "beacon",
+  //   effect: "retrigger",
+  //   description:
+  //     "{trigger:First} {vanguard:Vanguard} {beacon:beacon} {trigger:trigger per score:} {retrigger:retrigger} the tile under that piece.",
+  //   keywords: ["beacon", "retrigger"],
+  //   tags: ["beacon", "charm", "retrigger", "tile", "uncommon", "vanguard"],
+  //   rarity: "uncommon",
+  //   cost: 6,
+  //   copyable: true,
+  //   blacklistedForCopy: false,
+  //   visual: {
+  //     icon: "i-material-symbols-push-pin",
+  //     charmShape: "banner",
+  //   },
+  // }),
 
   // --- V8 Kinetic Charms ---
   defineCharm({
@@ -2501,70 +2455,72 @@ export const CHARMS = [
   }),
 
   // --- V8 Fortune Charms (3) ---
-  defineCharm({
-    id: "tariff_stamp",
-    name: "Tariff Stamp",
-    trigger: "beacon",
-    effect: "currency",
-    description:
-      "{trigger:On} {fortune:Fortune} {beacon:beacon} {trigger:trigger:} {coins:+$1} per beacon level (max {count:3}/round).",
-    keywords: ["beacon"],
-    tags: ["beacon", "charm", "coins", "common", "currency", "fortune"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-approval",
-      charmShape: "seal",
-    },
-    onBeaconTriggered(ctx, _beaconItem, beaconDef, effLvl, item) {
-      if (beaconDef.beaconCategory !== "fortune") return;
-      withPerRoundCap(
-        ctx.state,
-        `tariff_stamp_${ctx.actorUid ?? item.uid}`,
-        3,
-        () => {
-          addCoins(ctx.state, effLvl, ctx.events, "Tariff Stamp");
-        },
-      );
-    },
-  }),
-  defineCharm({
-    id: "gilded_compass",
-    name: "Gilded Compass",
-    trigger: "beacon",
-    effect: "currency",
-    description:
-      "{trigger:First} {fortune:Fortune} {beacon:beacon} {trigger:trigger each round:} bank {count:1} free shop reroll (max {count:3}).",
-    keywords: ["beacon"],
-    tags: ["beacon", "charm", "common", "currency", "fortune", "shop"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-explore",
-      charmShape: "dial",
-    },
-    onBeaconTriggered(ctx, _beaconItem, beaconDef, _effLvl, charmItem) {
-      if (beaconDef.beaconCategory !== "fortune") return;
-      withPerRoundCap(
-        ctx.state,
-        `gilded_compass_${ctx.actorUid ?? charmItem.uid}`,
-        1,
-        () => {
-          if (ctx.run.bankedFreeRerolls >= 3) return;
-          ctx.run.bankedFreeRerolls += 1;
-          ctx.events.push({
-            type: "TRIGGER_BADGE",
-            source: "Gilded Compass",
-            label: `Free Reroll (${ctx.run.bankedFreeRerolls}/3)`,
-            tone: "coins",
-            value: 1,
-          });
-        },
-      );
-    },
-  }),
+  // LEGACY / UNUSED: tariff_stamp
+  // defineCharm({
+  //   id: "tariff_stamp",
+  //   name: "Tariff Stamp",
+  //   trigger: "beacon",
+  //   effect: "currency",
+  //   description:
+  //     "{trigger:On} {fortune:Fortune} {beacon:beacon} {trigger:trigger:} {coins:+$1} per beacon level (max {count:3}/round).",
+  //   keywords: ["beacon"],
+  //   tags: ["beacon", "charm", "coins", "common", "currency", "fortune"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-approval",
+  //     charmShape: "seal",
+  //   },
+  //   onBeaconTriggered(ctx, _beaconItem, beaconDef, effLvl, item) {
+  //     if (beaconDef.beaconCategory !== "fortune") return;
+  //     withPerRoundCap(
+  //       ctx.state,
+  //       `tariff_stamp_${ctx.actorUid ?? item.uid}`,
+  //       3,
+  //       () => {
+  //         addCoins(ctx.state, effLvl, ctx.events, "Tariff Stamp");
+  //       },
+  //     );
+  //   },
+  // }),
+  // LEGACY / UNUSED: gilded_compass
+  // defineCharm({
+  //   id: "gilded_compass",
+  //   name: "Gilded Compass",
+  //   trigger: "beacon",
+  //   effect: "currency",
+  //   description:
+  //     "{trigger:First} {fortune:Fortune} {beacon:beacon} {trigger:trigger each round:} bank {count:1} free shop reroll (max {count:3}).",
+  //   keywords: ["beacon"],
+  //   tags: ["beacon", "charm", "common", "currency", "fortune", "shop"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-explore",
+  //     charmShape: "dial",
+  //   },
+  //   onBeaconTriggered(ctx, _beaconItem, beaconDef, _effLvl, charmItem) {
+  //     if (beaconDef.beaconCategory !== "fortune") return;
+  //     withPerRoundCap(
+  //       ctx.state,
+  //       `gilded_compass_${ctx.actorUid ?? charmItem.uid}`,
+  //       1,
+  //       () => {
+  //         if (ctx.run.bankedFreeRerolls >= 3) return;
+  //         ctx.run.bankedFreeRerolls += 1;
+  //         ctx.events.push({
+  //           type: "TRIGGER_BADGE",
+  //           source: "Gilded Compass",
+  //           label: `Free Reroll (${ctx.run.bankedFreeRerolls}/3)`,
+  //           tone: "coins",
+  //           value: 1,
+  //         });
+  //       },
+  //     );
+  //   },
+  // }),
   defineCharm({
     id: "assay_mark",
     name: "Assay Mark",
@@ -2608,44 +2564,45 @@ export const CHARMS = [
     },
   }),
 
-  defineCharm({
-    id: "apothecarys_cauldron",
-    name: "Apothecary's Cauldron",
-    trigger: "combat",
-    effect: "survival",
-    description:
-      "{trigger:First HP damage taken each round:} gain a {trick:Tonic Vial} (if slot open).",
-    keywords: [],
-    tags: ["charm", "combat", "common", "heal", "survival", "trick"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    blacklistedForCopy: false,
-    visual: {
-      icon: "i-material-symbols-stockpot",
-      charmShape: "quatrefoil",
-    },
-    onPlayerDamaged(ctx) {
-      if (ctx.damageTaken <= 0) return;
-      const actor = ctx.actorUid ?? ctx.item.uid;
-      withPerRoundCap(ctx.state, `apothecarys_cauldron_${actor}`, 1, () => {
-        if (ctx.state.tricks.length < ctx.config.trickCap) {
-          ctx.state.tricks.push({
-            uid: `trick_cauldron_${actor}_${ctx.state.round}_${ctx.state.turn}`,
-            defId: "tonic_vial",
-            paidCost: 3,
-            runtime: {},
-          });
-          ctx.events.push({
-            type: "TRIGGER_BADGE",
-            source: "Apothecary's Cauldron",
-            label: "+Tonic Vial",
-            tone: "hp",
-          });
-        }
-      });
-    },
-  }),
+  // ON HOLD — may receive changes later: apothecarys_cauldron
+  // defineCharm({
+  //   id: "apothecarys_cauldron",
+  //   name: "Apothecary's Cauldron",
+  //   trigger: "combat",
+  //   effect: "survival",
+  //   description:
+  //     "{trigger:First HP damage taken each round:} gain a {trick:Tonic Vial} (if slot open).",
+  //   keywords: [],
+  //   tags: ["charm", "combat", "common", "heal", "survival", "trick"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   blacklistedForCopy: false,
+  //   visual: {
+  //     icon: "i-material-symbols-stockpot",
+  //     charmShape: "quatrefoil",
+  //   },
+  //   onPlayerDamaged(ctx) {
+  //     if (ctx.damageTaken <= 0) return;
+  //     const actor = ctx.actorUid ?? ctx.item.uid;
+  //     withPerRoundCap(ctx.state, `apothecarys_cauldron_${actor}`, 1, () => {
+  //       if (ctx.state.tricks.length < ctx.config.trickCap) {
+  //         ctx.state.tricks.push({
+  //           uid: `trick_cauldron_${actor}_${ctx.state.round}_${ctx.state.turn}`,
+  //           defId: "tonic_vial",
+  //           paidCost: 3,
+  //           runtime: {},
+  //         });
+  //         ctx.events.push({
+  //           type: "TRIGGER_BADGE",
+  //           source: "Apothecary's Cauldron",
+  //           label: "+Tonic Vial",
+  //           tone: "hp",
+  //         });
+  //       }
+  //     });
+  //   },
+  // }),
   defineCharm({
     id: "bloodstone_ring",
     name: "Bloodstone Ring",
@@ -2674,113 +2631,116 @@ export const CHARMS = [
       );
     },
   }),
-  defineCharm({
-    id: "bounty_tag",
-    name: "Bounty Tag",
-    trigger: "combat",
-    effect: "currency",
-    description:
-      "{trigger:On enemy piece} {remove:removed}{trigger::} {coins:+$2}.",
-    keywords: [],
-    tags: ["charm", "coins", "combat", "common", "currency", "remove"],
-    rarity: "common",
-    cost: 4,
-    copyable: false,
-    blacklistedForCopy: true,
-    visual: {
-      icon: "i-material-symbols-loyalty",
-      charmShape: "tag",
-    },
-    onEnemyRemoved(ctx) {
-      addCoins(ctx.state, 2, ctx.events, "Bounty Tag");
-    },
-  }),
-  defineCharm({
-    id: "recycle_bin",
-    name: "Recycle Bin",
-    trigger: "currency",
-    effect: "utility",
-    description:
-      "Selling a {volatile:volatile} or trick will instead give {coins:$0} and a random replacement of the same kind (max {count:2}/round).",
-    keywords: ["volatile"],
-    tags: ["charm", "currency", "trick", "uncommon", "utility", "volatile"],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: false,
-    blacklistedForCopy: true,
-    initRuntime: () => ({ usedThisRound: 0 }),
-    visual: {
-      icon: "i-material-symbols-recycling",
-      charmShape: "ingot",
-    },
-    onShopEnter(ctx) {
-      ctx.item.runtime.usedThisRound = 0;
-    },
-  }),
-  defineCharm({
-    id: "gilded_chisel",
-    name: "Gilded Chisel",
-    trigger: "enhancement",
-    effect: "currency",
-    description:
-      "{trigger:Round end:} {coins:+$1}. {trigger:Score} {count:3+} {trigger:Gold in one scoring session:} permanently {coins:+$1} payout (max {count:1}/round).",
-    keywords: [],
-    tags: [
-      "charm",
-      "coins",
-      "common",
-      "currency",
-      "enhancement",
-      "gold",
-      "growth",
-    ],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    initRuntime: () => ({ roundPayout: 1, grewThisRound: false }),
-    visual: {
-      icon: "i-material-symbols-carpenter",
-    },
-    onCombatStart(_ctx, item) {
-      item.runtime.grewThisRound = false;
-    },
-    onScoringSession(ctx, item) {
-      if (item.runtime.grewThisRound || ctx.isPrismCopy) return;
-      let goldCount = 0;
-      for (const cell of ctx.scoredCells) {
-        const p = ctx.state.grid[cell];
-        if (
-          p &&
-          p.owner === "player" &&
-          getMaterialMatchesAt(ctx.state, cell, p, ["gold"])
-        ) {
-          goldCount += 1;
-        }
-      }
-      if (goldCount >= 3) {
-        item.runtime.grewThisRound = true;
-        const cur =
-          typeof item.runtime.roundPayout === "number"
-            ? item.runtime.roundPayout
-            : 1;
-        item.runtime.roundPayout = cur + 1;
-        ctx.events.push({
-          type: "TRIGGER_BADGE",
-          source: "Gilded Chisel",
-          label: `Payout +$1 ($${item.runtime.roundPayout}/rd)`,
-          value: 1,
-          tone: "coins",
-        });
-      }
-    },
-    getLiveBadge(item) {
-      const p =
-        typeof item.runtime.roundPayout === "number"
-          ? item.runtime.roundPayout
-          : 1;
-      return `+$${p}`;
-    },
-  }),
+  // LEGACY / UNUSED: bounty_tag
+  // defineCharm({
+  //   id: "bounty_tag",
+  //   name: "Bounty Tag",
+  //   trigger: "combat",
+  //   effect: "currency",
+  //   description:
+  //     "{trigger:On enemy piece} {remove:removed}{trigger::} {coins:+$2}.",
+  //   keywords: [],
+  //   tags: ["charm", "coins", "combat", "common", "currency", "remove"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: false,
+  //   blacklistedForCopy: true,
+  //   visual: {
+  //     icon: "i-material-symbols-loyalty",
+  //     charmShape: "tag",
+  //   },
+  //   onEnemyRemoved(ctx) {
+  //     addCoins(ctx.state, 2, ctx.events, "Bounty Tag");
+  //   },
+  // }),
+  // LEGACY / UNUSED: recycle_bin
+  // defineCharm({
+  //   id: "recycle_bin",
+  //   name: "Recycle Bin",
+  //   trigger: "currency",
+  //   effect: "utility",
+  //   description:
+  //     "Selling a {volatile:volatile} or trick will instead give {coins:$0} and a random replacement of the same kind (max {count:2}/round).",
+  //   keywords: ["volatile"],
+  //   tags: ["charm", "currency", "trick", "uncommon", "utility", "volatile"],
+  //   rarity: "uncommon",
+  //   cost: 5,
+  //   copyable: false,
+  //   blacklistedForCopy: true,
+  //   initRuntime: () => ({ usedThisRound: 0 }),
+  //   visual: {
+  //     icon: "i-material-symbols-recycling",
+  //     charmShape: "ingot",
+  //   },
+  //   onShopEnter(ctx) {
+  //     ctx.item.runtime.usedThisRound = 0;
+  //   },
+  // }),
+  // LEGACY / UNUSED: gilded_chisel
+  // defineCharm({
+  //   id: "gilded_chisel",
+  //   name: "Gilded Chisel",
+  //   trigger: "enhancement",
+  //   effect: "currency",
+  //   description:
+  //     "{trigger:Round end:} {coins:+$1}. {trigger:Score} {count:3+} {trigger:Gold in one scoring session:} permanently {coins:+$1} payout (max {count:1}/round).",
+  //   keywords: [],
+  //   tags: [
+  //     "charm",
+  //     "coins",
+  //     "common",
+  //     "currency",
+  //     "enhancement",
+  //     "gold",
+  //     "growth",
+  //   ],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   initRuntime: () => ({ roundPayout: 1, grewThisRound: false }),
+  //   visual: {
+  //     icon: "i-material-symbols-carpenter",
+  //   },
+  //   onCombatStart(_ctx, item) {
+  //     item.runtime.grewThisRound = false;
+  //   },
+  //   onScoringSession(ctx, item) {
+  //     if (item.runtime.grewThisRound || ctx.isPrismCopy) return;
+  //     let goldCount = 0;
+  //     for (const cell of ctx.scoredCells) {
+  //       const p = ctx.state.grid[cell];
+  //       if (
+  //         p &&
+  //         p.owner === "player" &&
+  //         getMaterialMatchesAt(ctx.state, cell, p, ["gold"])
+  //       ) {
+  //         goldCount += 1;
+  //       }
+  //     }
+  //     if (goldCount >= 3) {
+  //       item.runtime.grewThisRound = true;
+  //       const cur =
+  //         typeof item.runtime.roundPayout === "number"
+  //           ? item.runtime.roundPayout
+  //           : 1;
+  //       item.runtime.roundPayout = cur + 1;
+  //       ctx.events.push({
+  //         type: "TRIGGER_BADGE",
+  //         source: "Gilded Chisel",
+  //         label: `Payout +$1 ($${item.runtime.roundPayout}/rd)`,
+  //         value: 1,
+  //         tone: "coins",
+  //       });
+  //     }
+  //   },
+  //   getLiveBadge(item) {
+  //     const p =
+  //       typeof item.runtime.roundPayout === "number"
+  //         ? item.runtime.roundPayout
+  //         : 1;
+  //     return `+$${p}`;
+  //   },
+  // }),
   defineCharm({
     id: "reserve_weight",
     name: "Reserve Weight",
@@ -2828,7 +2788,7 @@ export const CHARMS = [
     trigger: "enhancement",
     effect: "action",
     description:
-      "{trigger:Scored line with} {count:2+} {plain_piece:plain} {trigger:pieces:} permanently {count:+2} speed.",
+      "{trigger:Scored line with} {count:2+} {plain_piece:plain} {trigger:pieces:} permanently {count:+5} speed.",
     keywords: ["plain"],
     tags: [
       "action",
@@ -2854,12 +2814,12 @@ export const CHARMS = [
           typeof item.runtime.bonusSpeed === "number"
             ? item.runtime.bonusSpeed
             : 0;
-        item.runtime.bonusSpeed = cur + 2;
+        item.runtime.bonusSpeed = cur + 5;
         ctx.events.push({
           type: "TRIGGER_BADGE",
           source: "Plain Canvas",
-          label: `Grew +2 Speed`,
-          value: 2,
+          label: `Grew +5 Speed`,
+          value: 5,
           tone: "count",
         });
       }
@@ -2947,118 +2907,95 @@ export const CHARMS = [
       return `×${formatMult(1 + mx)}`;
     },
   }),
-  defineCharm({
-    id: "keystone",
-    name: "Keystone",
-    trigger: "line",
-    effect: "base",
-    description:
-      "{trigger:On piece scored:} {base:+10 base} per adjacent piece.",
-    keywords: [],
-    tags: ["base", "charm", "common", "line"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-grid-view",
-      charmShape: "ingot",
-    },
-    onScorePiece(ctx) {
-      const count = getOrthogonalNeighbors(ctx.cell).filter(
-        (c) => ctx.state.grid[c] !== null,
-      ).length;
-      if (count > 0) ctx.addBase(count * 10, "Keystone");
-    },
-  }),
-  defineCharm({
-    id: "counterweight",
-    name: "Counterweight",
-    trigger: "combat",
-    effect: "base",
-    description:
-      "{trigger:On piece scored:} {base:+8 base} per enemy piece on board.",
-    keywords: [],
-    tags: ["base", "charm", "combat", "common"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-monitor-weight",
-      charmShape: "weight",
-    },
-    onScorePiece(ctx) {
-      const count = ctx.state.grid.filter((p) => p?.owner === "enemy").length;
-      if (count > 0) ctx.addBase(count * 8, "Counterweight");
-    },
-  }),
-  defineCharm({
-    id: "drafting_compass",
-    name: "Drafting Compass",
-    trigger: "enhancement",
-    effect: "base",
-    description:
-      "{wandering:Wandering} grows {count:3×} faster; {seasoned:Seasoned}'s per-round growth is {count:2×} stronger.",
-    keywords: ["wandering", "seasoned"],
-    tags: [
-      "base",
-      "charm",
-      "engraving",
-      "enhancement",
-      "growth",
-      "uncommon",
-      "wandering",
-    ],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: false,
-    blacklistedForCopy: true,
-    visual: {
-      icon: "i-material-symbols-architecture",
-      charmShape: "dial",
-    },
-  }),
-  defineCharm({
-    id: "tally_chalk",
-    name: "Tally Chalk",
-    trigger: "combat",
-    effect: "base",
-    description:
-      "{trigger:On} {discard:discard} {trigger:used:} permanently {base:+6 base}.",
-    keywords: ["discard"],
-    tags: ["base", "charm", "combat", "discard", "growth", "uncommon"],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: true,
-    initRuntime: () => ({ bonusBase: 0 }),
-    visual: {
-      icon: "i-material-symbols-checklist",
-      badgeColorClass: "text-sky-400",
-      charmShape: "tag",
-    },
-    onDiscardAll(ctx, item) {
-      const gain = 6;
-      const cur =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      item.runtime.bonusBase = cur + gain;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Tally Chalk",
-        label: `Grew +${gain} Base`,
-        value: gain,
-        tone: "base",
-      });
-    },
-    onScoreLine(ctx, item) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      if (b > 0) ctx.addBase(b, "Tally Chalk");
-    },
-    getLiveBadge(item) {
-      const b =
-        typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
-      return `+${b}`;
-    },
-  }),
+  // LEGACY / UNUSED: keystone
+  // defineCharm({
+  //   id: "keystone",
+  //   name: "Keystone",
+  //   trigger: "line",
+  //   effect: "base",
+  //   description:
+  //     "{trigger:On piece scored:} {base:+10 base} per adjacent piece.",
+  //   keywords: [],
+  //   tags: ["base", "charm", "common", "line"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-grid-view",
+  //     charmShape: "ingot",
+  //   },
+  //   onScorePiece(ctx) {
+  //     const count = getOrthogonalNeighbors(ctx.cell).filter(
+  //       (c) => ctx.state.grid[c] !== null,
+  //     ).length;
+  //     if (count > 0) ctx.addBase(count * 10, "Keystone");
+  //   },
+  // }),
+  // LEGACY / UNUSED: counterweight
+  // defineCharm({
+  //   id: "counterweight",
+  //   name: "Counterweight",
+  //   trigger: "combat",
+  //   effect: "base",
+  //   description:
+  //     "{trigger:On piece scored:} {base:+8 base} per enemy piece on board.",
+  //   keywords: [],
+  //   tags: ["base", "charm", "combat", "common"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-monitor-weight",
+  //     charmShape: "weight",
+  //   },
+  //   onScorePiece(ctx) {
+  //     const count = ctx.state.grid.filter((p) => p?.owner === "enemy").length;
+  //     if (count > 0) ctx.addBase(count * 8, "Counterweight");
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: tally_chalk
+  // defineCharm({
+  //   id: "tally_chalk",
+  //   name: "Tally Chalk",
+  //   trigger: "combat",
+  //   effect: "base",
+  //   description:
+  //     "{trigger:On} {discard:discard} {trigger:used:} permanently {base:+6 base}.",
+  //   keywords: ["discard"],
+  //   tags: ["base", "charm", "combat", "discard", "growth", "uncommon"],
+  //   rarity: "uncommon",
+  //   cost: 6,
+  //   copyable: true,
+  //   initRuntime: () => ({ bonusBase: 0 }),
+  //   visual: {
+  //     icon: "i-material-symbols-checklist",
+  //     badgeColorClass: "text-sky-400",
+  //     charmShape: "tag",
+  //   },
+  //   onDiscardAll(ctx, item) {
+  //     const gain = 6;
+  //     const cur =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     item.runtime.bonusBase = cur + gain;
+  //     ctx.events.push({
+  //       type: "TRIGGER_BADGE",
+  //       source: "Tally Chalk",
+  //       label: `Grew +${gain} Base`,
+  //       value: gain,
+  //       tone: "base",
+  //     });
+  //   },
+  //   onScoreLine(ctx, item) {
+  //     const b =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     if (b > 0) ctx.addBase(b, "Tally Chalk");
+  //   },
+  //   getLiveBadge(item) {
+  //     const b =
+  //       typeof item.runtime.bonusBase === "number" ? item.runtime.bonusBase : 0;
+  //     return `+${b}`;
+  //   },
+  // }),
   defineCharm({
     id: "alchemists_flask",
     name: "Alchemist's Flask",
@@ -3091,52 +3028,53 @@ export const CHARMS = [
       });
     },
   }),
-  defineCharm({
-    id: "ice_cube",
-    name: "Ice Cube",
-    trigger: "line",
-    effect: "base",
-    description:
-      "{base:+60 base}. Loses {base:-10 base} each round end (melts at {base:0}).",
-    keywords: [],
-    tags: ["base", "charm", "common", "line"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    initRuntime: () => ({ remainingBase: 60 }),
-    visual: {
-      icon: "i-material-symbols-ac-unit",
-      badgeColorClass: "text-sky-400",
-      charmShape: "ingot",
-    },
-    onScoreLine(ctx, item) {
-      const rem =
-        typeof item.runtime.remainingBase === "number"
-          ? item.runtime.remainingBase
-          : 0;
-      if (rem > 0) ctx.addBase(rem, "Ice Cube");
-    },
-    onRoundEnd(ctx) {
-      const cur =
-        typeof ctx.item.runtime.remainingBase === "number"
-          ? ctx.item.runtime.remainingBase
-          : 0;
-      const next = cur - 10;
-      ctx.item.runtime.remainingBase = Math.max(0, next);
-      if (next <= 0) {
-        const idx = ctx.run.charms.findIndex((c) => c.uid === ctx.item.uid);
-        if (idx >= 0) ctx.run.charms.splice(idx, 1);
-        ctx.messages.push("Ice Cube melted!");
-      }
-    },
-    getLiveBadge(item) {
-      const rem =
-        typeof item.runtime.remainingBase === "number"
-          ? item.runtime.remainingBase
-          : 0;
-      return `+${rem}`;
-    },
-  }),
+  // LEGACY / UNUSED: ice_cube
+  // defineCharm({
+  //   id: "ice_cube",
+  //   name: "Ice Cube",
+  //   trigger: "line",
+  //   effect: "base",
+  //   description:
+  //     "{base:+60 base}. Loses {base:-10 base} each round end (melts at {base:0}).",
+  //   keywords: [],
+  //   tags: ["base", "charm", "common", "line"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   initRuntime: () => ({ remainingBase: 60 }),
+  //   visual: {
+  //     icon: "i-material-symbols-ac-unit",
+  //     badgeColorClass: "text-sky-400",
+  //     charmShape: "ingot",
+  //   },
+  //   onScoreLine(ctx, item) {
+  //     const rem =
+  //       typeof item.runtime.remainingBase === "number"
+  //         ? item.runtime.remainingBase
+  //         : 0;
+  //     if (rem > 0) ctx.addBase(rem, "Ice Cube");
+  //   },
+  //   onRoundEnd(ctx) {
+  //     const cur =
+  //       typeof ctx.item.runtime.remainingBase === "number"
+  //         ? ctx.item.runtime.remainingBase
+  //         : 0;
+  //     const next = cur - 10;
+  //     ctx.item.runtime.remainingBase = Math.max(0, next);
+  //     if (next <= 0) {
+  //       const idx = ctx.run.charms.findIndex((c) => c.uid === ctx.item.uid);
+  //       if (idx >= 0) ctx.run.charms.splice(idx, 1);
+  //       ctx.messages.push("Ice Cube melted!");
+  //     }
+  //   },
+  //   getLiveBadge(item) {
+  //     const rem =
+  //       typeof item.runtime.remainingBase === "number"
+  //         ? item.runtime.remainingBase
+  //         : 0;
+  //     return `+${rem}`;
+  //   },
+  // }),
   defineCharm({
     id: "paper_lantern",
     name: "Paper Lantern",
@@ -3256,31 +3194,32 @@ export const CHARMS = [
       }
     },
   }),
-  defineCharm({
-    id: "echo_chamber",
-    name: "Echo Chamber",
-    trigger: "place",
-    effect: "retrigger",
-    description:
-      "{trigger:On piece scored:} randomly {retrigger:retrigger} its {material:material}, {engraving:engraving}, or {tile:tile} {count:+1} time.",
-    keywords: ["retrigger"],
-    tags: [
-      "charm",
-      "engraving",
-      "material",
-      "place",
-      "rare",
-      "retrigger",
-      "tile",
-    ],
-    rarity: "rare",
-    cost: 9,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-waves",
-      charmShape: "quatrefoil",
-    },
-  }),
+  // ON HOLD — may receive changes later: echo_chamber
+  // defineCharm({
+  //   id: "echo_chamber",
+  //   name: "Echo Chamber",
+  //   trigger: "place",
+  //   effect: "retrigger",
+  //   description:
+  //     "{trigger:On piece scored:} randomly {retrigger:retrigger} its {material:material}, {engraving:engraving}, or {tile:tile} {count:+1} time.",
+  //   keywords: ["retrigger"],
+  //   tags: [
+  //     "charm",
+  //     "engraving",
+  //     "material",
+  //     "place",
+  //     "rare",
+  //     "retrigger",
+  //     "tile",
+  //   ],
+  //   rarity: "rare",
+  //   cost: 9,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-waves",
+  //     charmShape: "quatrefoil",
+  //   },
+  // }),
   defineCharm({
     id: "bent_prism",
     name: "Bent Prism",
@@ -3471,46 +3410,47 @@ export const CHARMS = [
       });
     },
   }),
-  defineCharm({
-    id: "astrolabe",
-    name: "Astrolabe",
-    trigger: "beacon",
-    effect: "mult",
-    description:
-      "All mounted {beacon:beacons} act as {count:+1} level. Each crowned {beacon:beacon} gives {mult:+0.5× mult}.",
-    keywords: ["beacon"],
-    tags: ["beacon", "charm", "mult", "mythic", "xmult"],
-    rarity: "mythic",
-    cost: 15,
-    copyable: true,
-    blacklistedForCopy: false,
-    visual: {
-      icon: "i-material-symbols-orbit",
-      charmShape: "dial",
-    },
-    onScoreLine(ctx) {
-      const astrolabeBonus = hasActiveCharm(ctx.state, "astrolabe") ? 1 : 0;
-      let crownedCount = 0;
-      for (const lineId of LINE_ORDER) {
-        const b = ctx.state.beacons[lineId];
-        if (!b) continue;
-        const bDef = getBeaconDef(b.defId);
-        if (!bDef) continue;
-        const effLevel = getEffectiveBeaconLevel(
-          b,
-          bDef,
-          ctx.state.crowningActiveThisSession,
-          astrolabeBonus,
-        );
-        if (effLevel > getBeaconMaxUpgradeLevel(bDef)) {
-          crownedCount += 1;
-        }
-      }
-      if (crownedCount > 0) {
-        ctx.mulMult(Number((1 + 0.5 * crownedCount).toFixed(2)), "Astrolabe");
-      }
-    },
-  }),
+  // ON HOLD — may receive changes later: astrolabe
+  // defineCharm({
+  //   id: "astrolabe",
+  //   name: "Astrolabe",
+  //   trigger: "beacon",
+  //   effect: "mult",
+  //   description:
+  //     "All mounted {beacon:beacons} act as {count:+1} level. Each crowned {beacon:beacon} gives {mult:+0.5× mult}.",
+  //   keywords: ["beacon"],
+  //   tags: ["beacon", "charm", "mult", "mythic", "xmult"],
+  //   rarity: "mythic",
+  //   cost: 15,
+  //   copyable: true,
+  //   blacklistedForCopy: false,
+  //   visual: {
+  //     icon: "i-material-symbols-orbit",
+  //     charmShape: "dial",
+  //   },
+  //   onScoreLine(ctx) {
+  //     const astrolabeBonus = hasActiveCharm(ctx.state, "astrolabe") ? 1 : 0;
+  //     let crownedCount = 0;
+  //     for (const lineId of LINE_ORDER) {
+  //       const b = ctx.state.beacons[lineId];
+  //       if (!b) continue;
+  //       const bDef = getBeaconDef(b.defId);
+  //       if (!bDef) continue;
+  //       const effLevel = getEffectiveBeaconLevel(
+  //         b,
+  //         bDef,
+  //         ctx.state.crowningActiveThisSession,
+  //         astrolabeBonus,
+  //       );
+  //       if (effLevel > getBeaconMaxUpgradeLevel(bDef)) {
+  //         crownedCount += 1;
+  //       }
+  //     }
+  //     if (crownedCount > 0) {
+  //       ctx.mulMult(Number((1 + 0.5 * crownedCount).toFixed(2)), "Astrolabe");
+  //     }
+  //   },
+  // }),
   // --- V16 Dilution Charms (15) ---
   defineCharm({
     id: "meridian",
@@ -3528,28 +3468,29 @@ export const CHARMS = [
       if (ctx.line.cells.includes(4)) ctx.mulMult(1.5, "Meridian");
     },
   }),
-  defineCharm({
-    id: "diagonal_pin",
-    name: "Diagonal Pin",
-    trigger: "line",
-    effect: "base",
-    description:
-      "{base:+50 base} on {diagonal:diagonal} {formation:formations}.",
-    keywords: ["diagonal"],
-    tags: ["base", "charm", "common", "diagonal", "line"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    visual: { icon: "i-material-symbols-north-east", charmShape: "banner" },
-    onScoreLine(ctx) {
-      const formations = getEffectiveFormationsForLine(
-        ctx.line,
-        false,
-        hasActiveCharm(ctx.state, "rotunda"),
-      );
-      if (formations.includes("diagonal")) ctx.addBase(50, "Diagonal Pin");
-    },
-  }),
+  // ON HOLD — may receive changes later: diagonal_pin
+  // defineCharm({
+  //   id: "diagonal_pin",
+  //   name: "Diagonal Pin",
+  //   trigger: "line",
+  //   effect: "base",
+  //   description:
+  //     "{base:+50 base} on {diagonal:diagonal} {formation:formations}.",
+  //   keywords: ["diagonal"],
+  //   tags: ["base", "charm", "common", "diagonal", "line"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   visual: { icon: "i-material-symbols-north-east", charmShape: "banner" },
+  //   onScoreLine(ctx) {
+  //     const formations = getEffectiveFormationsForLine(
+  //       ctx.line,
+  //       false,
+  //       hasActiveCharm(ctx.state, "rotunda"),
+  //     );
+  //     if (formations.includes("diagonal")) ctx.addBase(50, "Diagonal Pin");
+  //   },
+  // }),
   defineCharm({
     id: "border_patrol",
     name: "Border Patrol",
@@ -3600,27 +3541,28 @@ export const CHARMS = [
       }
     },
   }),
-  defineCharm({
-    id: "bookend",
-    name: "Bookend",
-    trigger: "line",
-    effect: "base",
-    description: "{base:+60 base} if finishing piece is in a corner.",
-    keywords: [],
-    tags: ["base", "charm", "common", "corner", "line"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: { icon: "i-material-symbols-view-column", charmShape: "tag" },
-    onScoreLine(ctx) {
-      if (
-        ctx.state.lastPlacedCell !== null &&
-        CORNER_CELLS.includes(ctx.state.lastPlacedCell)
-      ) {
-        ctx.addBase(60, "Bookend");
-      }
-    },
-  }),
+  // LEGACY / UNUSED: bookend
+  // defineCharm({
+  //   id: "bookend",
+  //   name: "Bookend",
+  //   trigger: "line",
+  //   effect: "base",
+  //   description: "{base:+60 base} if finishing piece is in a corner.",
+  //   keywords: [],
+  //   tags: ["base", "charm", "common", "corner", "line"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: { icon: "i-material-symbols-view-column", charmShape: "tag" },
+  //   onScoreLine(ctx) {
+  //     if (
+  //       ctx.state.lastPlacedCell !== null &&
+  //       CORNER_CELLS.includes(ctx.state.lastPlacedCell)
+  //     ) {
+  //       ctx.addBase(60, "Bookend");
+  //     }
+  //   },
+  // }),
   defineCharm({
     id: "anchor_bolt",
     name: "Anchor Bolt",
@@ -3642,48 +3584,50 @@ export const CHARMS = [
       }
     },
   }),
-  defineCharm({
-    id: "clean_sweep",
-    name: "Clean Sweep",
-    trigger: "combat",
-    effect: "base",
-    description:
-      "{trigger:If 1 or fewer enemy pieces are on board:} {base:+80 base}",
-    keywords: [],
-    tags: ["base", "charm", "combat", "common"],
-    rarity: "common",
-    cost: 3,
-    copyable: true,
-    visual: { icon: "i-material-symbols-cleaning-services" },
-    onScoreLine(ctx) {
-      const enemyCount = ctx.state.grid.filter(
-        (p) => p?.owner === "enemy",
-      ).length;
-      if (enemyCount <= 1) ctx.addBase(80, "Clean Sweep");
-    },
-  }),
-  defineCharm({
-    id: "against_the_wall",
-    name: "Against the Wall",
-    trigger: "combat",
-    effect: "mult",
-    description:
-      "{mult:+2 / +4 / +8... mult} scaling exponentially with enemy pieces on board.",
-    keywords: [],
-    tags: ["charm", "combat", "common", "mult"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: { icon: "i-material-symbols-brick", charmShape: "crest" },
-    onScoreLine(ctx) {
-      const enemyCount = ctx.state.grid.filter(
-        (p) => p?.owner === "enemy",
-      ).length;
-      if (enemyCount >= 1) {
-        ctx.addMult(2 * Math.pow(2, enemyCount - 1), "Against the Wall");
-      }
-    },
-  }),
+  // ON HOLD — may receive changes later: clean_sweep
+  // defineCharm({
+  //   id: "clean_sweep",
+  //   name: "Clean Sweep",
+  //   trigger: "combat",
+  //   effect: "base",
+  //   description:
+  //     "{trigger:If 1 or fewer enemy pieces are on board:} {base:+80 base}",
+  //   keywords: [],
+  //   tags: ["base", "charm", "combat", "common"],
+  //   rarity: "common",
+  //   cost: 3,
+  //   copyable: true,
+  //   visual: { icon: "i-material-symbols-cleaning-services" },
+  //   onScoreLine(ctx) {
+  //     const enemyCount = ctx.state.grid.filter(
+  //       (p) => p?.owner === "enemy",
+  //     ).length;
+  //     if (enemyCount <= 1) ctx.addBase(80, "Clean Sweep");
+  //   },
+  // }),
+  // LEGACY / UNUSED: against_the_wall
+  // defineCharm({
+  //   id: "against_the_wall",
+  //   name: "Against the Wall",
+  //   trigger: "combat",
+  //   effect: "mult",
+  //   description:
+  //     "{mult:+2 / +4 / +8... mult} scaling exponentially with enemy pieces on board.",
+  //   keywords: [],
+  //   tags: ["charm", "combat", "common", "mult"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: { icon: "i-material-symbols-brick", charmShape: "crest" },
+  //   onScoreLine(ctx) {
+  //     const enemyCount = ctx.state.grid.filter(
+  //       (p) => p?.owner === "enemy",
+  //     ).length;
+  //     if (enemyCount >= 1) {
+  //       ctx.addMult(2 * Math.pow(2, enemyCount - 1), "Against the Wall");
+  //     }
+  //   },
+  // }),
   defineCharm({
     id: "tight_quarters",
     name: "Tight Quarters",
@@ -3718,29 +3662,30 @@ export const CHARMS = [
       if (ctx.state.discardsRemaining === 0) ctx.addMult(8, "Empty Hands");
     },
   }),
-  defineCharm({
-    id: "bottom_of_the_bag",
-    name: "Bottom of the Bag",
-    trigger: "passive",
-    effect: "mult",
-    description: "{mult:+2 mult} per permanent piece in bag above {count:16}.",
-    keywords: [],
-    tags: ["bag", "charm", "common", "mult", "passive"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: { icon: "i-material-symbols-work", charmShape: "pouch" },
-    onScoreLine(ctx) {
-      const extra = Math.max(0, countPermanentBagPieces(ctx.run) - 16);
-      if (extra > 0) ctx.addMult(extra * 2, "Bottom of the Bag");
-    },
-  }),
+  // LEGACY / UNUSED: bottom_of_the_bag
+  // defineCharm({
+  //   id: "bottom_of_the_bag",
+  //   name: "Bottom of the Bag",
+  //   trigger: "passive",
+  //   effect: "mult",
+  //   description: "{mult:+2 mult} per permanent piece in bag above {count:16}.",
+  //   keywords: [],
+  //   tags: ["bag", "charm", "common", "mult", "passive"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: { icon: "i-material-symbols-work", charmShape: "pouch" },
+  //   onScoreLine(ctx) {
+  //     const extra = Math.max(0, countPermanentBagPieces(ctx.run) - 16);
+  //     if (extra > 0) ctx.addMult(extra * 2, "Bottom of the Bag");
+  //   },
+  // }),
   defineCharm({
     id: "coupon_book",
     name: "Coupon Book",
     trigger: "currency",
     effect: "utility",
-    description: "Base shop reroll cost becomes {coins:$3}.",
+    description: "Base shop reroll cost becomes {coins:$1}.",
     keywords: [],
     tags: ["charm", "coins", "common", "currency", "shop", "utility"],
     rarity: "common",
@@ -3818,130 +3763,35 @@ export const CHARMS = [
     },
   }),
   // --- v20 Plan B: 3 Protected Charms (Task 30a) ---
-  defineCharm({
-    id: "wax_seal",
-    name: "Wax Seal",
-    trigger: "place",
-    effect: "survival",
-    description:
-      "First piece played in center each round becomes {protected:protected}.",
-    keywords: ["protected"],
-    tags: ["center", "charm", "common", "place", "protected", "survival"],
-    rarity: "common",
-    cost: 4,
-    copyable: false,
-    blacklistedForCopy: true,
-    initRuntime: () => ({ usedThisRound: false }),
-    visual: {
-      icon: "i-material-symbols-bookmark-added",
-      charmShape: "seal",
-    },
-    onCombatStart(_ctx, item) {
-      item.runtime.usedThisRound = false;
-    },
-    onPiecePlaced(ctx, item) {
-      if (!item.runtime.usedThisRound && ctx.cell === 4) {
-        item.runtime.usedThisRound = true;
-        ctx.piece.protected = true;
-        ctx.events.push({
-          type: "TRIGGER_BADGE",
-          source: "Wax Seal",
-          label: "Protected",
-          cell: ctx.cell,
-          tone: "count",
-        });
-      }
-    },
-  }),
-  defineCharm({
-    id: "shatterguard",
-    name: "Shatterguard",
-    trigger: "combat",
-    effect: "base",
-    description:
-      "{trigger:On piece loses} {protected:protected}{trigger::} Permanently gains {base:+4 base} ",
-    keywords: ["protected"],
-    tags: ["base", "charm", "combat", "protected", "uncommon"],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: true,
-    initRuntime: () => ({ bonusBase: 0 }),
-    visual: {
-      icon: "i-material-symbols-shield-with-house",
-      charmShape: "crest",
-    },
-    onPieceLostProtected(ctx, item) {
-      if (ctx.isPrismCopy) return;
-      const next = Number(item.runtime.bonusBase ?? 0) + 4;
-      item.runtime.bonusBase = next;
-      ctx.events.push({
-        type: "TRIGGER_BADGE",
-        source: "Shatterguard",
-        label: "+4 Base",
-        cell: ctx.cell,
-        value: 4,
-        tone: "base",
-      });
-    },
-    onScoreLine(ctx, item) {
-      const b = Number(item.runtime.bonusBase ?? 0);
-      if (b > 0) ctx.addBase(b, "Shatterguard");
-    },
-    getLiveBadge(item) {
-      const b = Number(item.runtime.bonusBase ?? 0);
-      return b > 0 ? `+${b}` : undefined;
-    },
-  }),
-  defineCharm({
-    id: "reliquary",
-    name: "Reliquary",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "{trigger:On} {protected:protected} {trigger:piece scored:} {mult:+3 mult}.",
-    keywords: ["protected"],
-    tags: ["charm", "enhancement", "mult", "protected", "uncommon"],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-enhanced-encryption",
-      charmShape: "gem",
-    },
-    onScorePiece(ctx) {
-      if (ctx.piece.protected) {
-        ctx.addMult(3, "Reliquary");
-      }
-    },
-  }),
   // --- v20 Plan B: 19 Engraving Charms (Task 30b) ---
   // Blazing (3)
-  defineCharm({
-    id: "bellows",
-    name: "Bellows",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "{blazing:Blazing} piece gets {mult:+3 mult} per adjacent {blazing:blazing} piece.",
-    keywords: ["blazing"],
-    tags: ["blazing", "charm", "common", "engraving", "enhancement", "mult"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-air",
-      charmShape: "quatrefoil",
-    },
-    onScorePiece(ctx) {
-      if (ctx.piece.engraving !== "blazing") return;
-      let adj = 0;
-      for (const n of getOrthogonalNeighbors(ctx.cell)) {
-        const p = ctx.state.grid[n];
-        if (p && p.owner === "player" && p.engraving === "blazing") adj += 1;
-      }
-      if (adj > 0) ctx.addMult(3 * adj, "Bellows");
-    },
-  }),
+  // ON HOLD — may receive changes later: bellows
+  // defineCharm({
+  //   id: "bellows",
+  //   name: "Bellows",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description:
+  //     "{blazing:Blazing} piece gets {mult:+3 mult} per adjacent {blazing:blazing} piece.",
+  //   keywords: ["blazing"],
+  //   tags: ["blazing", "charm", "common", "engraving", "enhancement", "mult"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-air",
+  //     charmShape: "quatrefoil",
+  //   },
+  //   onScorePiece(ctx) {
+  //     if (ctx.piece.engraving !== "blazing") return;
+  //     let adj = 0;
+  //     for (const n of getOrthogonalNeighbors(ctx.cell)) {
+  //       const p = ctx.state.grid[n];
+  //       if (p && p.owner === "player" && p.engraving === "blazing") adj += 1;
+  //     }
+  //     if (adj > 0) ctx.addMult(3 * adj, "Bellows");
+  //   },
+  // }),
   defineCharm({
     id: "ember_ash",
     name: "Ember Ash",
@@ -4016,394 +3866,211 @@ export const CHARMS = [
         label: "Wildfire: Blazing",
         engraving: "blazing",
       });
+      notifyPieceUpgraded(ctx.run, 1, ctx.state, ctx.events, third.cell);
     },
   }),
   // Wandering (3)
-  defineCharm({
-    id: "wayfinders_map",
-    name: "Wayfinder's Map",
-    trigger: "enhancement",
-    effect: "base",
-    description:
-      "Line with {count:2+} {wandering:wandering} pieces: each {wandering:wandering} piece grows twice.",
-    keywords: ["wandering"],
-    tags: [
-      "base",
-      "charm",
-      "common",
-      "engraving",
-      "enhancement",
-      "growth",
-      "wandering",
-    ],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-map",
-      charmShape: "tag",
-    },
-  }),
-  defineCharm({
-    id: "travelers_pack",
-    name: "Traveler's Pack",
-    trigger: "enhancement",
-    effect: "base",
-    description:
-      "When you {discard:discard} a {wandering:wandering} piece from hand, it triggers its permanent {base:base} growth.",
-    keywords: ["discard", "wandering"],
-    tags: [
-      "base",
-      "charm",
-      "discard",
-      "engraving",
-      "enhancement",
-      "growth",
-      "uncommon",
-      "wandering",
-    ],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-luggage",
-      charmShape: "pouch",
-    },
-    onDiscardAll(ctx) {
-      for (const p of ctx.discardedPieces) {
-        if (p.engraving === "wandering") {
-          growWanderingPiece(p, ctx.state, ctx.events);
-        }
-      }
-    },
-  }),
-  defineCharm({
-    id: "milestone",
-    name: "Milestone",
-    trigger: "enhancement",
-    effect: "base",
-    description:
-      "On {wandering:wandering} piece with {base:+20} or more {wandering:wandering} base scored: reset its growth to {base:0} and permanently gain half of the removed {base:base}.",
-    keywords: ["wandering"],
-    tags: [
-      "base",
-      "charm",
-      "engraving",
-      "enhancement",
-      "growth",
-      "uncommon",
-      "wandering",
-    ],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: true,
-    initRuntime: () => ({ bonusBase: 0 }),
-    visual: {
-      icon: "i-material-symbols-flag",
-      charmShape: "banner",
-    },
-    onScoreLine(ctx, item) {
-      const b = Number(item.runtime.bonusBase ?? 0);
-      if (b > 0) ctx.addBase(b, "Milestone");
-    },
-    onScoringSession(ctx, item) {
-      if (ctx.isPrismCopy) return;
-      for (const cell of ctx.scoredCells) {
-        const p = ctx.state.grid[cell];
-        if (!p || p.owner !== "player" || p.engraving !== "wandering") continue;
-        const wb = p.wanderingBase ?? 0;
-        if (wb >= 20) {
-          const gained = Math.floor(wb / 2);
-          p.wanderingBase = 0;
-          item.runtime.bonusBase = Number(item.runtime.bonusBase ?? 0) + gained;
-          ctx.events.push({
-            type: "TRIGGER_BADGE",
-            source: "Milestone",
-            label: `+${gained} Base`,
-            cell,
-            value: gained,
-            tone: "base",
-          });
-        }
-      }
-    },
-    getLiveBadge(item) {
-      const b = Number(item.runtime.bonusBase ?? 0);
-      return b > 0 ? `+${b}` : undefined;
-    },
-  }),
   // Resonant (1)
-  defineCharm({
-    id: "tuning_crystal",
-    name: "Tuning Crystal",
-    trigger: "enhancement",
-    effect: "retrigger",
-    description:
-      "{resonant:Resonant} pieces on an empty cell copy {count:1} random installed {tile:tile} on the board.",
-    keywords: ["resonant", "tile"],
-    tags: [
-      "charm",
-      "common",
-      "engraving",
-      "enhancement",
-      "resonant",
-      "retrigger",
-      "tile",
-    ],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-graphic-eq",
-      charmShape: "gem",
-    },
-  }),
+  // LEGACY / UNUSED: tuning_crystal
+  // defineCharm({
+  //   id: "tuning_crystal",
+  //   name: "Tuning Crystal",
+  //   trigger: "enhancement",
+  //   effect: "retrigger",
+  //   description:
+  //     "{resonant:Resonant} pieces on an empty cell copy {count:1} random installed {tile:tile} on the board.",
+  //   keywords: ["resonant", "tile"],
+  //   tags: [
+  //     "charm",
+  //     "common",
+  //     "engraving",
+  //     "enhancement",
+  //     "resonant",
+  //     "retrigger",
+  //     "tile",
+  //   ],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-graphic-eq",
+  //     charmShape: "gem",
+  //   },
+  // }),
   // Fated (2)
-  defineCharm({
-    id: "destinys_thread",
-    name: "Destiny's Thread",
-    trigger: "enhancement",
-    effect: "utility",
-    description: "On {fated:fated} roll success: trigger both effects.",
-    keywords: ["fated"],
-    tags: [
-      "chance",
-      "charm",
-      "engraving",
-      "enhancement",
-      "fated",
-      "probability",
-      "uncommon",
-      "utility",
-    ],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-mediation",
-      charmShape: "seal",
-    },
-  }),
-  defineCharm({
-    id: "gamblers_ledger",
-    name: "Gambler's Ledger",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "{trigger:On} {fated:fated} {trigger:or} {destined:destined} {trigger:triggered:} Permanently gain {mult:+3 mult} if it gives {base:+25 base}, and {mult:-2 mult} when it gives {coins:+$4} (min {mult:0}).",
-    keywords: ["fated", "destined"],
-    tags: [
-      "chance",
-      "charm",
-      "destined",
-      "engraving",
-      "enhancement",
-      "fated",
-      "mult",
-      "rare",
-    ],
-    rarity: "rare",
-    cost: 8,
-    copyable: true,
-    initRuntime: () => ({ bonusMult: 0 }),
-    visual: {
-      icon: "i-material-symbols-menu-book",
-      charmShape: "tag",
-    },
-    onScoreLine(ctx, item) {
-      const m = Number(item.runtime.bonusMult ?? 0);
-      if (m > 0) ctx.addMult(m, "Gambler's Ledger");
-    },
-    getLiveBadge(item) {
-      const m = Number(item.runtime.bonusMult ?? 0);
-      return m > 0 ? `+${m}` : undefined;
-    },
-  }),
+  // ON HOLD — may receive changes later: destinys_thread
+  // defineCharm({
+  //   id: "destinys_thread",
+  //   name: "Destiny's Thread",
+  //   trigger: "enhancement",
+  //   effect: "utility",
+  //   description: "On {fated:fated} roll success: trigger both effects.",
+  //   keywords: ["fated"],
+  //   tags: [
+  //     "chance",
+  //     "charm",
+  //     "engraving",
+  //     "enhancement",
+  //     "fated",
+  //     "probability",
+  //     "uncommon",
+  //     "utility",
+  //   ],
+  //   rarity: "uncommon",
+  //   cost: 6,
+  //   copyable: false,
+  //   visual: {
+  //     icon: "i-material-symbols-mediation",
+  //     charmShape: "seal",
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: gamblers_ledger
+  // defineCharm({
+  //   id: "gamblers_ledger",
+  //   name: "Gambler's Ledger",
+  //   trigger: "enhancement",
+  //   effect: "mult",
+  //   description:
+  //     "{trigger:On} {fated:fated} {trigger:or} {destined:destined} {trigger:triggered:} Permanently gain {mult:+3 mult} if it gives {base:+25 base}, and {mult:-2 mult} when it gives {coins:+$4} (min {mult:0}).",
+  //   keywords: ["fated", "destined"],
+  //   tags: [
+  //     "chance",
+  //     "charm",
+  //     "destined",
+  //     "engraving",
+  //     "enhancement",
+  //     "fated",
+  //     "mult",
+  //     "rare",
+  //   ],
+  //   rarity: "rare",
+  //   cost: 8,
+  //   copyable: true,
+  //   initRuntime: () => ({ bonusMult: 0 }),
+  //   visual: {
+  //     icon: "i-material-symbols-menu-book",
+  //     charmShape: "tag",
+  //   },
+  //   onScoreLine(ctx, item) {
+  //     const m = Number(item.runtime.bonusMult ?? 0);
+  //     if (m > 0) ctx.addMult(m, "Gambler's Ledger");
+  //   },
+  //   getLiveBadge(item) {
+  //     const m = Number(item.runtime.bonusMult ?? 0);
+  //     return m > 0 ? `+${m}` : undefined;
+  //   },
+  // }),
   // Swift (3)
-  defineCharm({
-    id: "slipstream_stone",
-    name: "Slipstream Stone",
-    trigger: "place",
-    effect: "action",
-    description:
-      "On {swift:swift} piece played: {advance:advance} {count:10%}.",
-    keywords: ["swift", "advance"],
-    tags: [
-      "action",
-      "advance",
-      "charm",
-      "common",
-      "engraving",
-      "place",
-      "swift",
-      "tempo",
-    ],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-keyboard-double-arrow-right",
-      charmShape: "tag",
-    },
-    onPiecePlaced(ctx) {
-      if (ctx.piece.engraving !== "swift") return;
-      advancePlayerGauge(
-        ctx.state,
-        10,
-        ctx.config,
-        ctx.events,
-        "Slipstream Stone",
-        { cell: ctx.cell, run: ctx.run, fromSwift: true },
-      );
-    },
-  }),
-  defineCharm({
-    id: "momentum_vault",
-    name: "Momentum Vault",
-    trigger: "tempo",
-    effect: "action",
-    description:
-      "{advance:Advance} from {swift:swift} pieces is always {count:100%} efficient.",
-    keywords: ["swift", "advance"],
-    tags: [
-      "action",
-      "advance",
-      "charm",
-      "engraving",
-      "swift",
-      "tempo",
-      "uncommon",
-    ],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-shutter-speed",
-      charmShape: "crest",
-    },
-  }),
-  defineCharm({
-    id: "afterimage",
-    name: "Afterimage",
-    trigger: "tempo",
-    effect: "utility",
-    description:
-      "{trigger:On round start and after scoring:} guaranteed to draw {count:1} {swift:swift} piece from draw pile if available.",
-    keywords: ["swift"],
-    tags: ["charm", "draw", "engraving", "rare", "swift", "tempo", "utility"],
-    rarity: "rare",
-    cost: 8,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-blur-on",
-      charmShape: "quatrefoil",
-    },
-  }),
+  // LEGACY / UNUSED: slipstream_stone
+  // defineCharm({
+  //   id: "slipstream_stone",
+  //   name: "Slipstream Stone",
+  //   trigger: "place",
+  //   effect: "action",
+  //   description:
+  //     "On {swift:swift} piece played: {advance:advance} {count:10%}.",
+  //   keywords: ["swift", "advance"],
+  //   tags: [
+  //     "action",
+  //     "advance",
+  //     "charm",
+  //     "common",
+  //     "engraving",
+  //     "place",
+  //     "swift",
+  //     "tempo",
+  //   ],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-keyboard-double-arrow-right",
+  //     charmShape: "tag",
+  //   },
+  //   onPiecePlaced(ctx) {
+  //     if (ctx.piece.engraving !== "swift") return;
+  //     advancePlayerGauge(
+  //       ctx.state,
+  //       10,
+  //       ctx.config,
+  //       ctx.events,
+  //       "Slipstream Stone",
+  //       { cell: ctx.cell, run: ctx.run, fromSwift: true },
+  //     );
+  //   },
+  // }),
+  // LEGACY / UNUSED: momentum_vault
+  // defineCharm({
+  //   id: "momentum_vault",
+  //   name: "Momentum Vault",
+  //   trigger: "tempo",
+  //   effect: "action",
+  //   description:
+  //     "{advance:Advance} from {swift:swift} pieces is always {count:100%} efficient.",
+  //   keywords: ["swift", "advance"],
+  //   tags: [
+  //     "action",
+  //     "advance",
+  //     "charm",
+  //     "engraving",
+  //     "swift",
+  //     "tempo",
+  //     "uncommon",
+  //   ],
+  //   rarity: "uncommon",
+  //   cost: 6,
+  //   copyable: false,
+  //   visual: {
+  //     icon: "i-material-symbols-shutter-speed",
+  //     charmShape: "crest",
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: afterimage
+  // defineCharm({
+  //   id: "afterimage",
+  //   name: "Afterimage",
+  //   trigger: "tempo",
+  //   effect: "utility",
+  //   description:
+  //     "{trigger:On round start and after scoring:} guaranteed to draw {count:1} {swift:swift} piece from draw pile if available.",
+  //   keywords: ["swift"],
+  //   tags: ["charm", "draw", "engraving", "rare", "swift", "tempo", "utility"],
+  //   rarity: "rare",
+  //   cost: 8,
+  //   copyable: false,
+  //   visual: {
+  //     icon: "i-material-symbols-blur-on",
+  //     charmShape: "quatrefoil",
+  //   },
+  // }),
   // Chilling (2)
-  defineCharm({
-    id: "frostbite",
-    name: "Frostbite",
-    trigger: "enhancement",
-    effect: "mult",
-    description:
-      "On {chilling:chilling} piece scored while enemy is {stagger:staggered}: {base:+20 base} and {mult:+2 mult}.",
-    keywords: ["chilling", "stagger"],
-    tags: [
-      "base",
-      "charm",
-      "chilling",
-      "common",
-      "engraving",
-      "enhancement",
-      "mult",
-      "stagger",
-    ],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-weather-snowy",
-      charmShape: "gem",
-    },
-    onScorePiece(ctx) {
-      if (
-        ctx.piece.engraving === "chilling" &&
-        (ctx.state.enemyStaggerRemaining ?? 0) > 0
-      ) {
-        ctx.addBase(20, "Frostbite");
-        ctx.addMult(2, "Frostbite");
-      }
-    },
-  }),
-  defineCharm({
-    id: "icicle_shard",
-    name: "Icicle Shard",
-    trigger: "enhancement",
-    effect: "action",
-    description:
-      "{chilling:Chilling} pieces double their {stagger:stagger} when scored on a corner.",
-    keywords: ["chilling", "stagger"],
-    tags: [
-      "action",
-      "charm",
-      "chilling",
-      "corner",
-      "engraving",
-      "enhancement",
-      "stagger",
-      "uncommon",
-    ],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-ice-skating",
-      charmShape: "gem",
-    },
-  }),
   // Crowning (2)
-  defineCharm({
-    id: "royal_decree",
-    name: "Royal Decree",
-    trigger: "beacon",
-    effect: "utility",
-    description:
-      "A line with a {crowning:crowning} piece always triggers the {crowning:crowning} effect.",
-    keywords: ["crowning"],
-    tags: ["beacon", "charm", "common", "crowning", "engraving", "utility"],
-    rarity: "common",
-    cost: 4,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-crown",
-      charmShape: "crest",
-    },
-  }),
-  defineCharm({
-    id: "coronation",
-    name: "Coronation",
-    trigger: "beacon",
-    effect: "utility",
-    description:
-      "On {crowning:crowning} triggered: {chance:1/3} chance to permanently add {count:+1} copy to {count:1} random triggered {beacon:beacon}.",
-    keywords: ["beacon", "crowning"],
-    tags: [
-      "beacon",
-      "chance",
-      "charm",
-      "crowning",
-      "engraving",
-      "uncommon",
-      "utility",
-    ],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-award-star",
-      charmShape: "seal",
-    },
-  }),
+  // ON HOLD — may receive changes later: coronation
+  // defineCharm({
+  //   id: "coronation",
+  //   name: "Coronation",
+  //   trigger: "beacon",
+  //   effect: "utility",
+  //   description:
+  //     "On {crowning:crowning} triggered: {chance:1/3} chance to permanently add {count:+1} copy to {count:1} random triggered {beacon:beacon}.",
+  //   keywords: ["beacon", "crowning"],
+  //   tags: [
+  //     "beacon",
+  //     "chance",
+  //     "charm",
+  //     "crowning",
+  //     "engraving",
+  //     "uncommon",
+  //     "utility",
+  //   ],
+  //   rarity: "uncommon",
+  //   cost: 5,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-award-star",
+  //     charmShape: "seal",
+  //   },
+  // }),
   // Warding (3)
   defineCharm({
     id: "mending_ward",
@@ -4432,142 +4099,121 @@ export const CHARMS = [
       charmShape: "cross",
     },
   }),
-  defineCharm({
-    id: "bastion_anchor",
-    name: "Bastion Anchor",
-    trigger: "place",
-    effect: "survival",
-    description:
-      "{warding:Warding} pieces become {protected:protected} when placed.",
-    keywords: ["warding", "protected"],
-    tags: [
-      "charm",
-      "engraving",
-      "place",
-      "protected",
-      "survival",
-      "uncommon",
-      "warding",
-    ],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-fence",
-      charmShape: "crest",
-    },
-  }),
-  defineCharm({
-    id: "sanctuary_bell",
-    name: "Sanctuary Bell",
-    trigger: "combat",
-    effect: "survival",
-    description:
-      "On losing {shield:shield}: {stagger:stagger} enemy {count:25%}. If you took damage this round, heal {hp:+1 HP} (1/round).",
-    keywords: ["shield", "stagger"],
-    tags: [
-      "charm",
-      "combat",
-      "heal",
-      "rare",
-      "shield",
-      "stagger",
-      "survival",
-      "warding",
-    ],
-    rarity: "rare",
-    cost: 8,
-    copyable: true,
-    visual: {
-      icon: "i-material-symbols-notifications-active",
-      charmShape: "seal",
-    },
-  }),
+  // ON HOLD — may receive changes later: sanctuary_bell
+  // defineCharm({
+  //   id: "sanctuary_bell",
+  //   name: "Sanctuary Bell",
+  //   trigger: "combat",
+  //   effect: "survival",
+  //   description:
+  //     "On losing {shield:shield}: {stagger:stagger} enemy {count:25%}. If you took damage this round, heal {hp:+1 HP} (1/round).",
+  //   keywords: ["shield", "stagger"],
+  //   tags: [
+  //     "charm",
+  //     "combat",
+  //     "heal",
+  //     "rare",
+  //     "shield",
+  //     "stagger",
+  //     "survival",
+  //     "warding",
+  //   ],
+  //   rarity: "rare",
+  //   cost: 8,
+  //   copyable: true,
+  //   visual: {
+  //     icon: "i-material-symbols-notifications-active",
+  //     charmShape: "seal",
+  //   },
+  // }),
   // --- v20 Plan B: 4 Formation Charms (Task 30c) ---
-  defineCharm({
-    id: "drafting_mastery",
-    name: "Drafting Mastery",
-    trigger: "passive",
-    effect: "mult",
-    description:
-      "{trigger:On upgrading} {formation:formation}{trigger::} Permanently gains {mult:+1 mult}.",
-    keywords: ["formation"],
-    tags: ["charm", "common", "formation", "mult", "passive"],
-    rarity: "common",
-    cost: 4,
-    copyable: true,
-    initRuntime: () => ({ bonusMult: 0 }),
-    visual: {
-      icon: "i-material-symbols-design-services",
-      charmShape: "tag",
-    },
-    onScoreLine(ctx, item) {
-      const m = Number(item.runtime.bonusMult ?? 0);
-      if (m > 0) ctx.addMult(m, "Drafting Mastery");
-    },
-    getLiveBadge(item) {
-      const m = Number(item.runtime.bonusMult ?? 0);
-      return m > 0 ? `+${m}` : undefined;
-    },
-  }),
-  defineCharm({
-    id: "master_key",
-    name: "Master Key",
-    trigger: "passive",
-    effect: "utility",
-    description:
-      "{formation:Blueprint packs} always include your most-played {formation:formation}.",
-    keywords: ["formation"],
-    tags: ["charm", "formation", "passive", "uncommon", "utility"],
-    rarity: "uncommon",
-    cost: 5,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-vpn-key",
-      charmShape: "tag",
-    },
-  }),
-  defineCharm({
-    id: "rotunda",
-    name: "Rotunda",
-    trigger: "line",
-    effect: "utility",
-    description:
-      "{horizontal:Horizontal} and {vertical:vertical} {formation:formations} are equivalent; {diagonal:diagonal} and {cross:cross} {formation:formations} are equivalent.",
-    keywords: ["formation", "horizontal", "vertical", "diagonal", "cross"],
-    tags: ["charm", "formation", "line", "uncommon", "utility"],
-    rarity: "uncommon",
-    cost: 6,
-    copyable: false,
-    visual: {
-      icon: "i-material-symbols-rotate-90-degrees-ccw",
-      charmShape: "quatrefoil",
-    },
-  }),
+  // ON HOLD — may receive changes later: drafting_mastery
+  // defineCharm({
+  //   id: "drafting_mastery",
+  //   name: "Drafting Mastery",
+  //   trigger: "passive",
+  //   effect: "mult",
+  //   description:
+  //     "{trigger:On upgrading} {formation:formation}{trigger::} Permanently gains {mult:+1 mult}.",
+  //   keywords: ["formation"],
+  //   tags: ["charm", "common", "formation", "mult", "passive"],
+  //   rarity: "common",
+  //   cost: 4,
+  //   copyable: true,
+  //   initRuntime: () => ({ bonusMult: 0 }),
+  //   visual: {
+  //     icon: "i-material-symbols-design-services",
+  //     charmShape: "tag",
+  //   },
+  //   onScoreLine(ctx, item) {
+  //     const m = Number(item.runtime.bonusMult ?? 0);
+  //     if (m > 0) ctx.addMult(m, "Drafting Mastery");
+  //   },
+  //   getLiveBadge(item) {
+  //     const m = Number(item.runtime.bonusMult ?? 0);
+  //     return m > 0 ? `+${m}` : undefined;
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: master_key
+  // defineCharm({
+  //   id: "master_key",
+  //   name: "Master Key",
+  //   trigger: "passive",
+  //   effect: "utility",
+  //   description:
+  //     "{formation:Blueprint packs} always include your most-played {formation:formation}.",
+  //   keywords: ["formation"],
+  //   tags: ["charm", "formation", "passive", "uncommon", "utility"],
+  //   rarity: "uncommon",
+  //   cost: 5,
+  //   copyable: false,
+  //   visual: {
+  //     icon: "i-material-symbols-vpn-key",
+  //     charmShape: "tag",
+  //   },
+  // }),
+  // ON HOLD — may receive changes later: rotunda
+  // defineCharm({
+  //   id: "rotunda",
+  //   name: "Rotunda",
+  //   trigger: "line",
+  //   effect: "utility",
+  //   description:
+  //     "{horizontal:Horizontal} and {vertical:vertical} {formation:formations} are equivalent; {diagonal:diagonal} and {cross:cross} {formation:formations} are equivalent.",
+  //   keywords: ["formation", "horizontal", "vertical", "diagonal", "cross"],
+  //   tags: ["charm", "formation", "line", "uncommon", "utility"],
+  //   rarity: "uncommon",
+  //   cost: 6,
+  //   copyable: false,
+  //   visual: {
+  //     icon: "i-material-symbols-rotate-90-degrees-ccw",
+  //     charmShape: "quatrefoil",
+  //   },
+  // }),
   defineCharm({
     id: "treasure_trove",
     name: "Treasure Trove",
     trigger: "line",
-    effect: "base",
+    effect: "mult",
     description:
-      "Permanently gains {base:+5 base} every scoring session that includes your most-played {formation:formation}; resets otherwise.",
+      "Permanently gains {mult:+2 mult} every scoring session that includes your most-played {formation:formation}; resets otherwise.",
     keywords: ["formation"],
-    tags: ["base", "charm", "formation", "line", "rare"],
+    tags: ["mult", "charm", "formation", "line", "rare"],
     rarity: "rare",
     cost: 8,
     copyable: true,
-    initRuntime: () => ({ bonusBase: 0 }),
+    initRuntime: () => ({ bonusMult: 0 }),
     visual: {
       icon: "i-material-symbols-redeem",
       charmShape: "gem",
     },
     onScoreLine(ctx, item) {
-      const b = Number(item.runtime.bonusBase ?? 0);
-      if (b > 0) ctx.addBase(b, "Treasure Trove");
+      const m = Number(item.runtime.bonusMult ?? 0);
+      if (m > 0) ctx.addMult(m, "Treasure Trove");
     },
     getLiveBadge(item) {
-      const b = Number(item.runtime.bonusBase ?? 0);
-      return b > 0 ? `+${b}` : undefined;
+      const m = Number(item.runtime.bonusMult ?? 0);
+      return m > 0 ? `+${m}` : undefined;
     },
   }),
 ];

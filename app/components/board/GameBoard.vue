@@ -195,8 +195,7 @@ function getBeaconLevelBadge(lineId: LineId): {
   const def = getBeaconDef(b.defId);
   if (!def) return null;
   const storedLvl = getBeaconLevel(b);
-  const crowned = Boolean(runStore.run?.combat?.crowningActiveThisSession);
-  const lvl = getEffectiveBeaconLevel(b, def, crowned);
+  const lvl = getEffectiveBeaconLevel(b, def, false);
   const maxUpgradeLvl = getBeaconMaxUpgradeLevel(def);
   const isEnhanced = lvl > maxUpgradeLvl;
   const isMax = storedLvl >= maxUpgradeLvl || lvl >= maxUpgradeLvl;
@@ -506,9 +505,7 @@ const MIRROR_GLOW_COLORS: Partial<Record<MaterialId, string>> = {
   fiberglass: "rgba(103,232,249,0.55)",
   jade: "rgba(52,211,153,0.55)",
   clear_jade: "rgba(52,211,153,0.55)",
-  obsidian: "rgba(192,132,252,0.55)",
   amber: "rgba(251,146,60,0.55)",
-  copper: "rgba(45,212,191,0.55)",
   neon: "rgba(244,114,182,0.55)",
 };
 
@@ -1516,21 +1513,7 @@ onBeforeUnmount(() => {
               :size="compact ? 'sm' : 'lg'"
               :pop-seq="cellPopSeq((rIdx * 3 + cIdx - 1) as CellIndex)"
               :suppress-floating-tooltip="true"
-            >
-              <template #overlay>
-                <!-- Protected Status Indicator (hidden once spent) -->
-                <span
-                  v-if="grid[rIdx * 3 + cIdx - 1]!.protected"
-                  class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
-                  title="Protected: stays on board through 1 clear or wipe"
-                >
-                  <UIcon
-                    name="i-material-symbols-hourglass-top"
-                    class="text-xs text-purple-300"
-                  />
-                </span>
-              </template>
-            </CommonAppIcon>
+            />
           </div>
 
           <!-- Piece Remove Ghost (fades out while moving up) -->
@@ -1556,19 +1539,7 @@ onBeforeUnmount(() => {
               :volatile="ex.piece.isVolatile"
               :size="compact ? 'sm' : 'lg'"
               :suppress-floating-tooltip="true"
-            >
-              <template #overlay>
-                <span
-                  v-if="ex.piece.protected"
-                  class="pointer-events-none absolute -top-1 -left-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-purple-400/90 bg-slate-950/95 shadow"
-                >
-                  <UIcon
-                    name="i-material-symbols-hourglass-top"
-                    class="text-xs text-purple-300"
-                  />
-                </span>
-              </template>
-            </CommonAppIcon>
+            />
           </div>
 
           <!-- Shift+1..9 Key Number Overlay -->

@@ -77,8 +77,8 @@ const SEARCHABLE_KEYWORDS: readonly string[] = [
   'line', 'fork', 'place', 'enhancement', 'currency', 'tempo', 'combat', 'passive',
   'base', 'mult', 'xmult', 'retrigger', 'action', 'survival', 'utility',
   'shield', 'advance', 'stagger', 'tension', 'rage', 'discard', 'break', 'remove', 'plain', 'wipe',
-  'vanishing', 'protected', 'disabled', 'anchoring', 'everlasting', 'rental',
-  'amber', 'copper', 'jade', 'glass', 'gold', 'steel', 'obsidian', 'neon', 'minor', 'major'
+  'vanishing', 'disabled', 'anchoring', 'everlasting', 'rental',
+  'amber', 'jade', 'glass', 'gold', 'steel', 'neon', 'minor', 'major'
 ]
 
 function toggleBeaconSort(mode: BeaconSortMode) {
@@ -646,7 +646,6 @@ const KEYWORD_CHIP: Record<string, string> = {
   material: 'border-amber-400/70 bg-amber-950/60 text-amber-300',
   engraving: 'border-sky-400/70 bg-sky-950/60 text-sky-300',
   vanishing: 'border-np-usugaki/70 bg-np-kyara/40 text-np-usugaki',
-  protected: 'border-np-fuji/70 bg-np-tetsukon/60 text-np-fuji',
   disabled: 'border-rose-400/70 bg-rose-950/60 text-rose-300',
   wipe: 'border-orange-400/70 bg-orange-950/60 text-orange-300',
   anchoring: 'border-slate-400/70 bg-slate-800/80 text-slate-200',

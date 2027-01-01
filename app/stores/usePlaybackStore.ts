@@ -690,9 +690,7 @@ export const usePlaybackStore = defineStore('playback', () => {
               lineId: ev.lineId,
               charmIndex: ev.charmIndex
             }
-        const isCrowning = ev.label === '[Crowning!]'
-        const crowningColor = isCrowning ? (getPieceUpgrade('crowning')?.visual.iconColorClass ?? 'text-np-yamabuki') : ''
-        const cls = isCrowning ? `${crowningColor} font-extrabold` : `${toneToClass(ev.tone)} font-extrabold`
+        const cls = `${toneToClass(ev.tone)} font-extrabold`
         if (!isBalance) {
           const popupCell = ev.targetKind === 'beacon' && ev.popupCell !== undefined
             ? ev.popupCell
@@ -711,7 +709,7 @@ export const usePlaybackStore = defineStore('playback', () => {
           id: nextId++,
           source: ev.source,
           label: ev.label,
-          className: isCrowning ? crowningColor : toneToClass(ev.tone)
+          className: toneToClass(ev.tone)
         })
         const nextTotal = Math.floor(ev.currentBase * ev.currentMult * tally.value.forkMult)
         tally.value = {
@@ -764,22 +762,6 @@ export const usePlaybackStore = defineStore('playback', () => {
 
       case 'TRIGGER_BADGE': {
         const tgt = resolveTriggerTarget(ev)
-        // Live update grown stats on pieces (Jade +Mult -> jadeMult, Wandering +Base -> wanderingBase)
-        if (ev.cell !== undefined && displayGrid.value && ev.value && ev.label.startsWith('Grew ')) {
-          const next = displayGrid.value.slice()
-          const targetPiece = next[ev.cell]
-          if (targetPiece) {
-            const updated: PieceInstance = {
-              ...targetPiece,
-              wanderingBase: ev.tone === 'base' ? (targetPiece.wanderingBase ?? 0) + ev.value : targetPiece.wanderingBase,
-              jadeMult: ev.tone === 'mult' ? (targetPiece.jadeMult ?? 0) + ev.value : targetPiece.jadeMult
-            }
-            next[ev.cell] = updated
-            activePieceLookup[updated.uid] = updated
-            displayGrid.value = next
-            mutatedCellSeq.value = { cell: ev.cell, seq: popSeqCounter++ }
-          }
-        }
         pushPopup(
           tgt?.cell ?? 'global',
           `${ev.label}`,
@@ -1094,7 +1076,7 @@ export const usePlaybackStore = defineStore('playback', () => {
         const isTriggerBadgeDuplicate =
           ev.type === 'TRIGGER_BADGE'
           && !ev.label.startsWith('Grew ')
-          && (ev.label.includes('Base') || ev.label.includes('Mult') || ev.label.includes('Dmg') || ev.label === 'Echo!' || ev.label === 'Resonate!' || ev.label === 'Amplify!' || ev.label === '[Crowning!]')
+          && (ev.label.includes('Base') || ev.label.includes('Mult') || ev.label.includes('Dmg') || ev.label === 'Echo!' || ev.label === 'Resonate!' || ev.label === 'Amplify!')
         if (isTriggerBadgeDuplicate) continue
 
         if (ev.type === 'LINE_DETECTED') {

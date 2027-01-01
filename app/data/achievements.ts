@@ -66,22 +66,24 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "solar_dial",
   },
-  {
-    id: "surgical_strike",
-    name: "Surgical Strike",
-    description: "Win a run with fewer than 50 lines scored.",
-    icon: "i-material-symbols-gps-fixed",
-    category: "unlock_charm",
-    unlocksCharmId: "brass_metronome",
-  },
-  {
-    id: "chain_reaction",
-    name: "Chain Reaction",
-    description: "Trigger 8+ retriggers in a single scoring session.",
-    icon: "i-material-symbols-repeat",
-    category: "unlock_charm",
-    unlocksCharmId: "echo_chamber",
-  },
+  // LEGACY: surgical_strike
+  // {
+  //   id: "surgical_strike",
+  //   name: "Surgical Strike",
+  //   description: "Win a run with fewer than 50 lines scored.",
+  //   icon: "i-material-symbols-gps-fixed",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "brass_metronome",
+  // },
+  // LEGACY: chain_reaction
+  // {
+  //   id: "chain_reaction",
+  //   name: "Chain Reaction",
+  //   description: "Trigger 8+ retriggers in a single scoring session.",
+  //   icon: "i-material-symbols-repeat",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "echo_chamber",
+  // },
   {
     id: "golden_vault",
     name: "Golden Vault",
@@ -90,14 +92,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "gilded_boot",
   },
-  {
-    id: "beacon_keeper",
-    name: "Beacon Keeper",
-    description: "Upgrade any Beacon to Max Level.",
-    icon: "i-material-symbols-upgrade",
-    category: "unlock_charm",
-    unlocksCharmId: "signal_registry",
-  },
+  // LEGACY: beacon_keeper
+  // {
+  //   id: "beacon_keeper",
+  //   name: "Beacon Keeper",
+  //   description: "Upgrade any Beacon to Max Level.",
+  //   icon: "i-material-symbols-upgrade",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "signal_registry",
+  // },
   {
     id: "coup_de_grace",
     name: "Coup de Grâce",
@@ -114,15 +117,16 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "empty_holster",
   },
-  {
-    id: "obsidian_wall",
-    name: "Obsidian Wall",
-    description:
-      "Have Obsidian pieces survive 5+ clears or Wipes in a single combat.",
-    icon: "i-material-symbols-security",
-    category: "unlock_charm",
-    unlocksCharmId: "obsidian_fang",
-  },
+  // LEGACY: obsidian_wall
+  // {
+  //   id: "obsidian_wall",
+  //   name: "Obsidian Wall",
+  //   description:
+  //     "Have Obsidian pieces survive 5+ clears or Wipes in a single combat.",
+  //   icon: "i-material-symbols-security",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "obsidian_fang",
+  // },
   {
     id: "focal_convergence",
     name: "Focal Convergence",
@@ -181,15 +185,16 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "wildfire",
   },
-  {
-    id: "ivory_dice",
-    name: "Ivory Dice",
-    description:
-      "Have both effects of a fated piece succeed on the same trigger.",
-    icon: "i-material-symbols-casino",
-    category: "unlock_charm",
-    unlocksCharmId: "gamblers_ledger",
-  },
+  // LEGACY: ivory_dice
+  // {
+  //   id: "ivory_dice",
+  //   name: "Ivory Dice",
+  //   description:
+  //     "Have both effects of a fated piece succeed on the same trigger.",
+  //   icon: "i-material-symbols-casino",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "gamblers_ledger",
+  // },
   {
     id: "architectural_drafting",
     name: "Architectural Drafting",
@@ -200,14 +205,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   },
 
   // --- Common Charm Unlocks (16) ---
-  {
-    id: "full_metal_line",
-    name: "Full Metal Alchemist",
-    description: "Score a line made of 3 Steel pieces (Neon counts).",
-    icon: "i-material-symbols-hardware",
-    category: "unlock_charm",
-    unlocksCharmId: "iron_ingot",
-  },
+  // LEGACY: full_metal_line
+  // {
+  //   id: "full_metal_line",
+  //   name: "Full Metal Alchemist",
+  //   description: "Score a line made of 3 Steel pieces (Neon counts).",
+  //   icon: "i-material-symbols-hardware",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "iron_ingot",
+  // },
   {
     id: "shattered_dreams",
     name: "Shattered Dreams",
@@ -218,14 +224,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     statKey: "glassShattered",
     target: 5,
   },
-  {
-    id: "heirloom",
-    name: "Heirloom",
-    description: "Grow a single Jade piece to +5.0 Mult or higher.",
-    icon: "i-material-symbols-diamond",
-    category: "unlock_charm",
-    unlocksCharmId: "jade_seal",
-  },
+  // LEGACY: heirloom
+  // {
+  //   id: "heirloom",
+  //   name: "Heirloom",
+  //   description: "Grow a single Jade piece to +5.0 Mult or higher.",
+  //   icon: "i-material-symbols-diamond",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "jade_seal",
+  // },
   {
     id: "encased_in_time",
     name: "Encased in Time",
@@ -234,34 +241,37 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "amber_matrix",
   },
-  {
-    id: "flash_in_the_pan",
-    name: "Flash in the Pan",
-    description: "Score a line made of 3 Volatiles.",
-    icon: "i-material-symbols-whatshot",
-    category: "unlock_charm",
-    unlocksCharmId: "smugglers_pocket",
-  },
-  {
-    id: "upcycler",
-    name: "Upcycler",
-    description: "Sell 10+ Volatiles or Tricks.",
-    icon: "i-material-symbols-recycling",
-    category: "unlock_charm",
-    unlocksCharmId: "pawn_ticket",
-    statKey: "volatilesAndTricksSold",
-    target: 10,
-  },
-  {
-    id: "big_spender",
-    name: "Big Spender",
-    description: "Spend $100+ in Shops.",
-    icon: "i-material-symbols-shopping-bag",
-    category: "unlock_charm",
-    unlocksCharmId: "merchants_receipt",
-    statKey: "coinsSpentInShops",
-    target: 100,
-  },
+  // LEGACY: flash_in_the_pan
+  // {
+  //   id: "flash_in_the_pan",
+  //   name: "Flash in the Pan",
+  //   description: "Score a line made of 3 Volatiles.",
+  //   icon: "i-material-symbols-whatshot",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "smugglers_pocket",
+  // },
+  // LEGACY: upcycler
+  // {
+  //   id: "upcycler",
+  //   name: "Upcycler",
+  //   description: "Sell 10+ Volatiles or Tricks.",
+  //   icon: "i-material-symbols-recycling",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "pawn_ticket",
+  //   statKey: "volatilesAndTricksSold",
+  //   target: 10,
+  // },
+  // LEGACY: big_spender
+  // {
+  //   id: "big_spender",
+  //   name: "Big Spender",
+  //   description: "Spend $100+ in Shops.",
+  //   icon: "i-material-symbols-shopping-bag",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "merchants_receipt",
+  //   statKey: "coinsSpentInShops",
+  //   target: 100,
+  // },
   {
     id: "cash_flow",
     name: "Cash Flow",
@@ -298,20 +308,21 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "master_scribe",
     name: "Master Scribe",
-    description: "Hold 6+ unique Engravings in your Permanent Bag.",
+    description: "Hold 4+ unique Engravings in your Permanent Bag.",
     icon: "i-material-symbols-edit-note",
     category: "unlock_charm",
     unlocksCharmId: "scribes_nib",
   },
-  {
-    id: "blank_slate",
-    name: "Blank Slate",
-    description:
-      "Apply 8+ Engravings via Chisel Packs or Great Magician in a single run.",
-    icon: "i-material-symbols-draw",
-    category: "unlock_charm",
-    unlocksCharmId: "etchers_loupe",
-  },
+  // LEGACY: blank_slate
+  // {
+  //   id: "blank_slate",
+  //   name: "Blank Slate",
+  //   description:
+  //     "Apply 8+ Engravings via Chisel Packs or Great Magician in a single run.",
+  //   icon: "i-material-symbols-draw",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "etchers_loupe",
+  // },
   {
     id: "double_imprint",
     name: "Double Imprint",
@@ -330,14 +341,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     statKey: "forksTriggered",
     target: 10,
   },
-  {
-    id: "blinding_light",
-    name: "Blinding Light",
-    description: "Trigger a Lv 3+ Radiant Beacon 3+ times in 1 session.",
-    icon: "i-material-symbols-brightness-7",
-    category: "unlock_charm",
-    unlocksCharmId: "ruby_brooch",
-  },
+  // LEGACY: blinding_light
+  // {
+  //   id: "blinding_light",
+  //   name: "Blinding Light",
+  //   description: "Trigger a Lv 3+ Radiant Beacon 3+ times in 1 session.",
+  //   icon: "i-material-symbols-brightness-7",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "ruby_brooch",
+  // },
 
   // --- Uncommon Charm Unlocks (7) ---
   {
@@ -356,14 +368,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "torus_lens",
   },
-  {
-    id: "fresh_draw",
-    name: "Fresh Draw",
-    description: "Use Discard All 3+ times in a single combat.",
-    icon: "i-material-symbols-refresh",
-    category: "unlock_charm",
-    unlocksCharmId: "tally_chalk",
-  },
+  // LEGACY: fresh_draw
+  // {
+  //   id: "fresh_draw",
+  //   name: "Fresh Draw",
+  //   description: "Use Discard All 3+ times in a single combat.",
+  //   icon: "i-material-symbols-refresh",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "tally_chalk",
+  // },
   {
     id: "ace_up_your_sleeve",
     name: "Ace Up Your Sleeve",
@@ -372,14 +385,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "reserve_weight",
   },
-  {
-    id: "well_traveled",
-    name: "Well-Traveled",
-    description: "Grow a single Wandering piece to +20 Base.",
-    icon: "i-material-symbols-explore",
-    category: "unlock_charm",
-    unlocksCharmId: "drafting_compass",
-  },
+  // LEGACY: well_traveled
+  // {
+  //   id: "well_traveled",
+  //   name: "Well-Traveled",
+  //   description: "Grow a single Wandering piece to +20 Base.",
+  //   icon: "i-material-symbols-explore",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "drafting_compass",
+  // },
   {
     id: "trim_the_fat",
     name: "Trim the Fat",
@@ -388,14 +402,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     category: "unlock_charm",
     unlocksCharmId: "abyssal_kiln",
   },
-  {
-    id: "steady_shield",
-    name: "Steady Shield",
-    description: "End a combat at max shield without taking any HP damage.",
-    icon: "i-material-symbols-shield",
-    category: "unlock_charm",
-    unlocksCharmId: "bastion_anchor",
-  },
+  // LEGACY: steady_shield
+  // {
+  //   id: "steady_shield",
+  //   name: "Steady Shield",
+  //   description: "End a combat at max shield without taking any HP damage.",
+  //   icon: "i-material-symbols-shield",
+  //   category: "unlock_charm",
+  //   unlocksCharmId: "bastion_anchor",
+  // },
 
   // --- Beacon Unlocks (7) ---
   {
@@ -427,7 +442,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "midas_touch",
     name: "Midas Touch",
-    description: "Earn $10+ from Gold pieces in a single combat.",
+    description: "Earn $5+ from Gold pieces in a single combat.",
     icon: "i-material-symbols-paid",
     category: "unlock_beacon",
     unlocksBeaconId: "toll_lantern",
@@ -612,7 +627,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "set_collector",
     name: "Set Collector",
-    description: "Win a run with all 6 Sets (any Difficulty).",
+    description: "Win a run with all 5 Sets (any Difficulty).",
     hiddenDescription: "Master all the Tic-tac-toe sets.",
     icon: "i-material-symbols-workspaces",
     category: "prestige",
@@ -644,7 +659,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: "grand_master",
     name: "Grand Master",
-    description: "Win a run on Difficulty Lv 12 with all 6 Sets.",
+    description: "Win a run on Difficulty Lv 12 with all 5 Sets.",
     hiddenDescription:
       "Become the Grandmaster of Tic-tac-toe in all its forms.",
     icon: "i-material-symbols-workspace-premium",

@@ -131,9 +131,7 @@ export interface PieceUpgradeDef {
   tags?: string[];
   visual: VisualToken;
   isWildMaterial?: boolean;
-  survivesFirstClearOrWipe?: boolean;
   cannotCompleteLine?: boolean;
-  triggersConnectedCopperTiles?: boolean;
   excludeFromVolatile?: boolean;
   volatileOnly?: boolean;
   cannotShatter?: boolean;
@@ -284,14 +282,6 @@ export interface CharmDef {
   getSellValue?: (item: OwnedItemState, config: GameConfig) => number;
   onCombatStart?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onPiecePlaced?: (ctx: PiecePlacedCtx, item: OwnedItemState) => void;
-  onPieceLostProtected?: (
-    ctx: HookBaseCtx & {
-      cell: CellIndex;
-      piece: PieceInstance;
-      reason: "score" | "wipe";
-    },
-    item: OwnedItemState,
-  ) => void;
   onEnemyTurnTaken?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onEnemyLineScored?: (ctx: HookBaseCtx, item: OwnedItemState) => void;
   onTurnElapsed?: (

@@ -33,6 +33,7 @@ import {
   isBeaconMaxed,
   isCharmActive,
   isItemPurifiable,
+  notifyPieceUpgraded,
   resolveMergedBeaconTag,
 } from "./effects";
 import {
@@ -219,7 +220,7 @@ export function getShopRerollCost(run: RunState): number {
     (c) => c.defId === "coupon_book" && !c.locked,
   );
   const rawBase = hasCouponBook
-    ? Math.min(3, config.economy.baseRerollCost)
+    ? Math.min(1, config.economy.baseRerollCost)
     : config.economy.baseRerollCost;
   const base = Math.max(1, rawBase - run.wholesaleDiscounts);
   const used = run.shop?.rerollsUsed ?? 0;
@@ -531,7 +532,7 @@ export function generateShop(run: RunState, guaranteeRare = false): ShopState {
       charm.defId === "corner_mirror" ||
       charm.defId === "tribute_chute" ||
       charm.defId === "scribes_nib" ||
-      charm.defId === "wax_seal"
+      charm.defId === "midas_ring"
     ) {
       charm.runtime.usedThisRound = false;
     } else if (charm.defId === "pendulum_weight") {
@@ -1177,6 +1178,7 @@ export function pickPackOption(
     }
     applyMaterialToPiece(piece, opt.defId as MaterialId);
     syncPieceToPreviewHand(run, piece);
+    notifyPieceUpgraded(run, 1);
   } else if (opt.kind === "engraving_imbue") {
     if (!target?.pieceUid) {
       return { ok: false, error: "Select a piece from the pack tray" };
@@ -1191,6 +1193,7 @@ export function pickPackOption(
     }
     applyEngravingToPiece(piece, opt.defId as EngravingId);
     syncPieceToPreviewHand(run, piece);
+    notifyPieceUpgraded(run, 1);
     run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + 1;
     for (const charm of run.charms) {
       getCharmDef(charm.defId)?.onEngravingApplied?.({
@@ -1753,10 +1756,6 @@ function clonePieceExact(run: RunState, src: PieceInstance): PieceInstance {
     baseValue: src.baseValue,
     bonusBase: src.bonusBase,
     bonusMult: src.bonusMult,
-    ...(src.jadeMult !== undefined ? { jadeMult: src.jadeMult } : {}),
-    ...(src.wanderingBase !== undefined
-      ? { wanderingBase: src.wanderingBase }
-      : {}),
     ...(src.temperCount !== undefined ? { temperCount: src.temperCount } : {}),
     ...(src.material ? { material: src.material } : {}),
     ...(src.engraving ? { engraving: src.engraving } : {}),
@@ -1773,8 +1772,6 @@ function syncPieceToBag(run: RunState, piece: PieceInstance): void {
   bagPiece.engraving = piece.engraving;
   bagPiece.bonusBase = piece.bonusBase;
   bagPiece.bonusMult = piece.bonusMult;
-  bagPiece.jadeMult = piece.jadeMult;
-  bagPiece.wanderingBase = piece.wanderingBase;
   bagPiece.temperCount = piece.temperCount;
 }
 
@@ -1785,8 +1782,6 @@ function syncPieceToPreviewHand(run: RunState, piece: PieceInstance): void {
   handPiece.engraving = piece.engraving;
   handPiece.bonusBase = piece.bonusBase;
   handPiece.bonusMult = piece.bonusMult;
-  handPiece.jadeMult = piece.jadeMult;
-  handPiece.wanderingBase = piece.wanderingBase;
   handPiece.temperCount = piece.temperCount;
 }
 
@@ -2210,6 +2205,7 @@ function executeGreatMagicianSpell(
         randomizedPieces.push({ before, after });
       }
       run.engravingImbuesThisRun = (run.engravingImbuesThisRun ?? 0) + count;
+      notifyPieceUpgraded(run, 4);
       return {
         ok: true,
         message: `Etched ${count} Bag piece${count === 1 ? "" : "s"} with ${getPieceUpgrade(eng)?.name ?? eng}`,
@@ -2242,6 +2238,7 @@ function executeGreatMagicianSpell(
         };
         randomizedPieces.push({ before, after });
       }
+      notifyPieceUpgraded(run, 4);
       return {
         ok: true,
         message: `Transmuted ${count} Bag piece${count === 1 ? "" : "s"} to ${getPieceUpgrade(mat)?.name ?? mat}`,
@@ -2267,9 +2264,7 @@ function executeGreatMagicianSpell(
         const roll = nextFloat(run.rngState);
         if (roll < 0.1) {
           p.material = undefined;
-          p.jadeMult = 0;
           p.engraving = undefined;
-          p.wanderingBase = 0;
         } else if (roll < 0.4) {
           const engPool = stdEngs.filter((e) => e !== p.engraving);
           const eng = pickRandom(engPool, run.rngState);
@@ -2293,6 +2288,7 @@ function executeGreatMagicianSpell(
         };
         randomizedPieces.push({ before, after });
       }
+      notifyPieceUpgraded(run, 4);
       return {
         ok: true,
         message: `Randomized ${targets.length} Bag piece${targets.length === 1 ? "" : "s"}`,

@@ -220,7 +220,28 @@ export const useRunStore = defineStore('run', () => {
       loaded.chaoticGridKeyMap = [1, 2, 3, 4, 5, 6, 7, 8, 9]
     }
     if (typeof loaded.difficultyTier !== 'number') loaded.difficultyTier = 0
-    if (!loaded.setId) loaded.setId = 'standard'
+    if (!loaded.setId || (loaded.setId as string) === 'artisan') loaded.setId = 'standard'
+    const REMOVED_MATERIALS = new Set(['obsidian', 'copper'])
+    const REMOVED_ENGRAVINGS = new Set(['wandering', 'seasoned', 'chilling', 'crowning'])
+    const sanitizePiece = (p: PieceInstance | null | undefined) => {
+      if (!p) return
+      const legacy = p as PieceInstance & Record<string, unknown>
+      if (typeof legacy.material === 'string' && REMOVED_MATERIALS.has(legacy.material)) {
+        delete p.material
+      }
+      if (typeof legacy.tempMaterial === 'string' && REMOVED_MATERIALS.has(legacy.tempMaterial)) {
+        delete p.tempMaterial
+      }
+      if (typeof legacy.engraving === 'string' && REMOVED_ENGRAVINGS.has(legacy.engraving)) {
+        delete p.engraving
+      }
+      delete legacy.protected
+      delete legacy.obsidianSurviveUsed
+      delete legacy.jadeMult
+      delete legacy.wanderingBase
+    }
+    if (Array.isArray(loaded.permanentBag)) loaded.permanentBag.forEach(sanitizePiece)
+    if (Array.isArray(loaded.volatileTray)) loaded.volatileTray.forEach(sanitizePiece)
     if (typeof loaded.totalTurns !== 'number') loaded.totalTurns = 0
     if (typeof loaded.biggestFork !== 'number') loaded.biggestFork = 0
     if (typeof loaded.mostCoinsHeld !== 'number') loaded.mostCoinsHeld = loaded.coins ?? 0
@@ -260,7 +281,12 @@ export const useRunStore = defineStore('run', () => {
       }
       if (typeof loaded.combat.enemyStaggerRemaining !== 'number') loaded.combat.enemyStaggerRemaining = 0
       if (typeof loaded.combat.tookHpDamageThisCombat !== 'boolean') loaded.combat.tookHpDamageThisCombat = false
-      if (!loaded.combat.setId) loaded.combat.setId = loaded.setId
+      if (!loaded.combat.setId || (loaded.combat.setId as string) === 'artisan') loaded.combat.setId = loaded.setId
+      if (Array.isArray(loaded.combat.grid)) loaded.combat.grid.forEach(sanitizePiece)
+      if (Array.isArray(loaded.combat.hand)) loaded.combat.hand.forEach(sanitizePiece)
+      if (Array.isArray(loaded.combat.drawPile)) loaded.combat.drawPile.forEach(sanitizePiece)
+      if (Array.isArray(loaded.combat.discardPile)) loaded.combat.discardPile.forEach(sanitizePiece)
+      if (Array.isArray(loaded.combat.volatileTray)) loaded.combat.volatileTray.forEach(sanitizePiece)
       const cfg = getEffectiveConfig(loaded.difficultyTier, loaded.setId)
       if (typeof loaded.combat.tension !== 'number') loaded.combat.tension = 0
       if (typeof loaded.combat.tensionMax !== 'number') loaded.combat.tensionMax = cfg.tensionBaseMax
@@ -274,7 +300,6 @@ export const useRunStore = defineStore('run', () => {
       if (typeof loaded.combat.solarDialTurns !== 'number') loaded.combat.solarDialTurns = 0
       if (typeof loaded.combat.usedOnlyPlainPiecesThisFight !== 'boolean') loaded.combat.usedOnlyPlainPiecesThisFight = true
       if (typeof loaded.combat.usedOnlyVolatilesThisFight !== 'boolean') loaded.combat.usedOnlyVolatilesThisFight = true
-      if (typeof loaded.combat.obsidianSurvivesThisCombat !== 'number') loaded.combat.obsidianSurvivesThisCombat = 0
       if (typeof loaded.combat.damageBlockedThisCombat !== 'number') loaded.combat.damageBlockedThisCombat = 0
       if (typeof loaded.combat.goldCoinsEarnedThisCombat !== 'number') loaded.combat.goldCoinsEarnedThisCombat = 0
       if (typeof loaded.combat.friendlyRollsPassedThisCombat !== 'number') loaded.combat.friendlyRollsPassedThisCombat = 0
@@ -287,8 +312,6 @@ export const useRunStore = defineStore('run', () => {
       if (typeof loaded.combat.retriggersThisSession !== 'number') loaded.combat.retriggersThisSession = 0
       if (typeof loaded.combat.coinsEarnedThisRound !== 'number') loaded.combat.coinsEarnedThisRound = 0
       if (typeof loaded.combat.paperLanternBurnedThisSession !== 'boolean') loaded.combat.paperLanternBurnedThisSession = false
-      if (typeof loaded.combat.copperOutOfLineTileTriggered !== 'boolean') loaded.combat.copperOutOfLineTileTriggered = false
-      if (typeof loaded.combat.copperChainTilesThisScore !== 'number') loaded.combat.copperChainTilesThisScore = 0
       if (typeof loaded.combat.conveyorToConveyorTriggered !== 'boolean') loaded.combat.conveyorToConveyorTriggered = false
       if (typeof loaded.combat.fossilizedNineAmberTriggered !== 'boolean') loaded.combat.fossilizedNineAmberTriggered = false
       if (typeof loaded.combat.liveWireTriggered !== 'boolean') loaded.combat.liveWireTriggered = false
@@ -325,6 +348,8 @@ export const useRunStore = defineStore('run', () => {
       if (typeof loaded.shop.spentThisVisit !== 'number') loaded.shop.spentThisVisit = 0
       if (!Array.isArray(loaded.shop.previewHand)) {
         loaded.shop.previewHand = loaded.permanentBag.slice(0, getEffectiveConfig(loaded.difficultyTier, loaded.setId).handSize)
+      } else {
+        loaded.shop.previewHand.forEach(sanitizePiece)
       }
       if (!Array.isArray(loaded.shop.forgeSlots)) {
         loaded.shop.forgeSlots = []
@@ -1057,14 +1082,11 @@ export const useRunStore = defineStore('run', () => {
     baseValue: number
     bonusBase: number
     bonusMult: number
-    jadeMult: number
-    wanderingBase: number
     material?: MaterialId
     engraving?: EngravingId
     volatileTrait?: VolatileId
     isAnchor?: boolean
     isVanishing?: boolean
-    obsidianSurviveUsed?: boolean
   }
 
   type DevPieceZone = 'hand' | 'draw' | 'discard' | 'board' | 'bag'
@@ -1588,8 +1610,6 @@ export const useRunStore = defineStore('run', () => {
     target.baseValue = Math.max(0, Math.round(cfg.baseValue))
     target.bonusBase = Math.round(cfg.bonusBase)
     target.bonusMult = Number(cfg.bonusMult.toFixed(2))
-    target.jadeMult = cfg.jadeMult > 0 ? Number(cfg.jadeMult.toFixed(2)) : 0
-    target.wanderingBase = cfg.wanderingBase > 0 ? Math.round(cfg.wanderingBase) : 0
     target.material = cfg.material || undefined
     target.engraving = cfg.engraving || undefined
     target.volatileTrait = cfg.isVolatile ? (cfg.volatileTrait || undefined) : undefined
@@ -1598,9 +1618,6 @@ export const useRunStore = defineStore('run', () => {
       target.isAnchor = cfg.isAnchor ? true : undefined
     }
     target.isVanishing = cfg.isVanishing ? true : undefined
-    if (cfg.obsidianSurviveUsed !== undefined) {
-      target.obsidianSurviveUsed = cfg.obsidianSurviveUsed
-    }
   }
 
   function devAddPieceToBag(cfg: DevPieceConfig): DevActionResult {
@@ -1663,7 +1680,6 @@ export const useRunStore = defineStore('run', () => {
     delete clone.placedThisTurn
     delete clone.movedThisTurn
     delete clone.placedTurn
-    delete clone.obsidianSurviveUsed
     return clone
   }
 

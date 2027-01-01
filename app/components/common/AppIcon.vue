@@ -285,8 +285,6 @@ const silhouetteClass = computed(() => {
   if (isPieceKind.value) {
     const dashed = effectiveKind.value === 'volatile' ? 'border-dashed' : 'border-solid'
     switch (activePieceShape.value) {
-      case 'rounded_square':
-        return `rounded-xl border ${dashed}`
       case 'clockface':
         return `rounded-full border-2 ${dashed}`
       case 'checker_square':
@@ -311,8 +309,6 @@ const silhouetteClass = computed(() => {
 const shimmerClipClass = computed(() => {
   if (isPieceKind.value) {
     switch (activePieceShape.value) {
-      case 'rounded_square':
-        return 'rounded-xl'
       case 'checker_square':
         return 'rounded-md'
       case 'clockface':
@@ -572,13 +568,6 @@ onBeforeUnmount(() => {
             vector-effect="non-scaling-stroke"
           />
         </svg>
-        <!-- Artisan Set: Double thin inner border -->
-        <span
-          v-else-if="isPieceKind && activePieceShape === 'rounded_square'"
-          class="pointer-events-none absolute inset-[3px] rounded-[9px] border opacity-60"
-          :style="{ borderColor: polygonStroke }"
-          aria-hidden="true"
-        />
         <!-- Mosaic Set: Subtle 3x3 checkerboard dimming overlay -->
         <span
           v-else-if="isPieceKind && activePieceShape === 'checker_square'"

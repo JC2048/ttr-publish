@@ -85,12 +85,9 @@ import {
 
 const ALL_STANDARD_ENGRAVINGS: readonly EngravingId[] = [
   "blazing",
-  "wandering",
   "resonant",
   "fated",
   "swift",
-  "chilling",
-  "crowning",
   "warding",
 ] as const;
 
@@ -194,8 +191,6 @@ function clonePieceForCombat(piece: PieceInstance): PieceInstance {
     ...piece,
     placedThisTurn: false,
     movedThisTurn: false,
-    protected: false,
-    obsidianSurviveUsed: false,
     disabledThisRound: false,
     tempMaterial: undefined,
     runtime: piece.runtime ? { ...piece.runtime } : {},
@@ -242,8 +237,6 @@ function syncRunFromCombat(run: RunState, state: CombatState): void {
     tempMaterial: undefined,
     placedThisTurn: false,
     movedThisTurn: false,
-    protected: false,
-    obsidianSurviveUsed: false,
     disabledThisRound: false,
   }));
   // Deduplicate by uid defensively
@@ -299,8 +292,6 @@ export function drawOnePiece(
   }
   const [drawn] = state.drawPile.splice(pickIdx, 1);
   if (!drawn) return null;
-  drawn.protected = false;
-  drawn.obsidianSurviveUsed = false;
   state.hand[targetSlot] = drawn;
   events.push({
     type: "PIECE_DRAWN",
@@ -547,7 +538,6 @@ export function initCombat(
     tookHpDamageThisCombat: false,
     enemyBaseSpeed,
     enemySpeedPenaltyTurns: 0,
-    crowningActiveThisSession: false,
     pillarPinUsedByUid: [],
     discardsRemaining: getDiscardCap({ charms: run.charms }, config),
     solarDialLineId: run.solarDialLineId ?? null,
@@ -595,7 +585,6 @@ export function initCombat(
     lastLine: null,
     usedOnlyPlainPiecesThisFight: true,
     usedOnlyVolatilesThisFight: true,
-    obsidianSurvivesThisCombat: 0,
     damageBlockedThisCombat: 0,
     goldCoinsEarnedThisCombat: 0,
     friendlyRollsPassedThisCombat: 0,
@@ -609,8 +598,6 @@ export function initCombat(
     retriggersThisSession: 0,
     coinsEarnedThisRound: 0,
     paperLanternBurnedThisSession: false,
-    copperOutOfLineTileTriggered: false,
-    copperChainTilesThisScore: 0,
     conveyorToConveyorTriggered: false,
     fossilizedNineAmberTriggered: false,
     liveWireTriggered: false,
@@ -1090,43 +1077,6 @@ function notifyPlayerPieceRemovedFromBoard(
   }
 }
 
-function fireOnPieceLostProtected(
-  run: RunState,
-  state: CombatState,
-  config: GameConfig,
-  events: GameEvent[],
-  cell: CellIndex,
-  piece: PieceInstance,
-  reason: "score" | "wipe",
-): void {
-  const snapshots = resolveCopySnapshots(state);
-  const ctxBase = {
-    run,
-    state,
-    config,
-    rngState: run.rngState,
-    events,
-    cell,
-    piece,
-    reason,
-  };
-  for (let i = 0; i < state.charms.length; i++) {
-    const charm = state.charms[i]!;
-    if (!isCharmActive(state, charm.uid)) continue;
-    getCharmDef(charm.defId)?.onPieceLostProtected?.(
-      { ...ctxBase, isPrismCopy: false, actorUid: charm.uid },
-      charm,
-    );
-    const copied = snapshots.charmCopies.get(i);
-    if (copied) {
-      getCharmDef(copied.defId)?.onPieceLostProtected?.(
-        { ...ctxBase, isPrismCopy: true, actorUid: charm.uid },
-        copied,
-      );
-    }
-  }
-}
-
 export function resolveBoardWipe(
   run: RunState,
   placedBy: "player" | "enemy",
@@ -1206,7 +1156,7 @@ export function resolveBoardWipe(
     });
   }
 
-  // Clear all pieces (including X*; excluding Obsidian 1-wipe survival)
+  // Clear all pieces (including X*)
   if (
     state.grid.every(
       (p) =>
@@ -1224,27 +1174,6 @@ export function resolveBoardWipe(
     if (!piece) continue;
 
     if (piece.owner === "player") {
-      if (piece.protected) {
-        piece.protected = false;
-        piece.obsidianSurviveUsed = true;
-        state.obsidianSurvivesThisCombat =
-          (state.obsidianSurvivesThisCombat ?? 0) + 1;
-        events.push({
-          type: "TRIGGER_BADGE",
-          source: "Protected",
-          label: "Survived Wipe",
-          cell,
-          tone: "count",
-        });
-        fireOnPieceLostProtected(run, state, config, events, cell, piece, "wipe");
-        continue;
-      }
-
-      // Gold gives +1c when cleared by Wipe
-      if (getEffectiveMaterial(piece) === "gold") {
-        addCoins(state, 1, events, "Gold (Wipe)");
-      }
-
       // Fire piece cleared hooks (Jagged, Splintering)
       getPieceUpgrade(piece.engraving)?.onPieceCleared?.({
         ...baseCtx,
@@ -1280,8 +1209,6 @@ export function resolveBoardWipe(
         }
         if (!piece.isVanishing) {
           piece.tempMaterial = undefined;
-          piece.protected = false;
-          piece.obsidianSurviveUsed = false;
           state.discardPile.push(piece);
         } else {
           run.piecesDestroyedOrVanishedThisRun =
@@ -1494,15 +1421,6 @@ export function placePlayerPiece(
   ) as CellIndex;
   const finalPlacedCtx = { ...placedCtx, cell: placedCellFinal };
 
-  // Obsidian (or mirrored Obsidian) or Bastion Anchor + Warding grants protected status when placed.
-  if (
-    getEffectiveMaterial(piece) === "obsidian" ||
-    getMirroredMaterialForCell(state, placedCellFinal) === "obsidian" ||
-    (piece.engraving === "warding" && hasActiveCharm(state, "bastion_anchor"))
-  ) {
-    piece.protected = true;
-  }
-
   // Placement Beacon hooks in LINE_ORDER
   const silencerBlocksPlacementBeacon =
     getEffectiveBossRuleId(state) === "silencer" && isPlainPiece(piece);
@@ -1625,23 +1543,7 @@ export function placePlayerPiece(
       if (!p) continue;
       if (p.owner === "enemy" && !includeEnemyOs && !trojanEnemyCells.has(cell))
         continue;
-      if (p.owner === "player") {
-        if (p.protected) {
-          p.protected = false;
-          p.obsidianSurviveUsed = true;
-          state.obsidianSurvivesThisCombat =
-            (state.obsidianSurvivesThisCombat ?? 0) + 1;
-          events.push({
-            type: "TRIGGER_BADGE",
-            source: "Protected",
-            label: "Survived Clear",
-            cell,
-            tone: "count",
-          });
-          fireOnPieceLostProtected(run, state, config, events, cell, p, "score");
-          continue;
-        }
-      } else {
+      if (p.owner === "enemy") {
         // Enemy O removed by Shattering (unscored)
         notifyEnemyRemovedUnscored(run, state, config, events);
       }
@@ -1674,8 +1576,6 @@ export function placePlayerPiece(
         fin.tempMaterial = undefined;
         fin.engraving = undefined;
         fin.bonusMult = 0;
-        fin.jadeMult = 0;
-        fin.wanderingBase = 0;
         events.push({
           type: "BOSS_EVENT",
           bossRule: "rustmonger",
@@ -1766,7 +1666,7 @@ export function placePlayerPiece(
       if ((effMat === "glass" || forceShatter) && !matDef?.cannotShatter) {
         const wantsShatter =
           forceShatter ||
-          rollChance(1, 3, state, run.rngState, {
+          rollChance(1, 4, state, run.rngState, {
             isHazard: true,
             hasGuidingStar,
             rabbitsFootMode: "prevent_hazard",
@@ -1810,7 +1710,7 @@ export function placePlayerPiece(
         effMat !== "fiberglass"
       ) {
         if (
-          rollChance(1, 3, state, run.rngState, {
+          rollChance(1, 4, state, run.rngState, {
             isHazard: true,
             hasGuidingStar,
             rabbitsFootMode: "prevent_hazard",
@@ -1847,8 +1747,6 @@ export function placePlayerPiece(
 
       if (!shattered && !clearedPiece.isVanishing) {
         clearedPiece.tempMaterial = undefined;
-        clearedPiece.protected = false;
-        clearedPiece.obsidianSurviveUsed = false;
         state.discardPile.push(clearedPiece);
       } else {
         run.piecesDestroyedOrVanishedThisRun =
@@ -1908,7 +1806,7 @@ export function placePlayerPiece(
             const effLvl = getEffectiveBeaconLevel(
               beacon,
               bDef,
-              state.crowningActiveThisSession,
+              false,
               hasActiveCharm(state, "astrolabe") ? 1 : 0,
             );
             const beforeEvents = events.length;
@@ -2004,13 +1902,11 @@ export function placePlayerPiece(
     linesToScore: CompletedLine[],
     opts: { isShatter: boolean; includeEnemyOs: boolean; labelSuffix?: string },
   ): boolean => {
-    state.crowningActiveThisSession = false;
     state.pillarPinUsedThisSession = false;
     state.pillarPinUsedByUid = [];
     state.momentumFlareDoubledThisSession = false;
     state.retriggersThisSession = 0;
     state.paperLanternBurnedThisSession = false;
-    state.copperChainTilesThisScore = 0;
     state.scoringSessions += 1;
 
     const snapshots = resolveCopySnapshots(state);
@@ -2067,21 +1963,21 @@ export function placePlayerPiece(
     for (const fId of sessionFormations) {
       formationsState[fId].playCount += 1;
     }
-    // Treasure Trove: +5 Base if session includes most-played Formation (ties count, incl. all 0s); resets otherwise.
+    // Treasure Trove: +2 Mult if session includes most-played Formation (ties count, incl. all 0s); resets otherwise.
     for (const charm of state.charms) {
       if (charm.defId !== "treasure_trove" || !isCharmActive(state, charm.uid)) continue;
       if (matchedMostPlayed) {
-        const next = Number(charm.runtime.bonusBase ?? 0) + 5;
-        charm.runtime.bonusBase = next;
+        const next = Number(charm.runtime.bonusMult ?? 0) + 2;
+        charm.runtime.bonusMult = next;
         events.push({
           type: "TRIGGER_BADGE",
           source: "Treasure Trove",
-          label: "+5 Base",
-          value: 5,
-          tone: "base",
+          label: "+2 Mult",
+          value: 2,
+          tone: "mult",
         });
-      } else if (Number(charm.runtime.bonusBase ?? 0) > 0) {
-        charm.runtime.bonusBase = 0;
+      } else if (Number(charm.runtime.bonusMult ?? 0) > 0) {
+        charm.runtime.bonusMult = 0;
         events.push({
           type: "TRIGGER_BADGE",
           source: "Treasure Trove",
@@ -2525,58 +2421,6 @@ export function placePlayerPiece(
     const extraPhysicalLines = Math.max(0, linesToScore.length - 1);
     if (extraPhysicalLines > 0) {
       staggerEnemyGauge(state, extraPhysicalLines * 10, events, "Fork Stagger");
-    }
-
-    // Coronation: when Crowning triggers, 1/3 chance per active copy (+ Prism) to add +1 copy to 1 random non-maxed triggered Beacon.
-    if (state.crowningActiveThisSession) {
-      const triggeredLines = Array.from(
-        new Set(lineResults.flatMap((r) => r.triggeredBeaconLines)),
-      );
-      if (triggeredLines.length > 0) {
-        const corSnapshots = resolveCopySnapshots(state);
-        for (let i = 0; i < state.charms.length; i++) {
-          const charm = state.charms[i]!;
-          if (!isCharmActive(state, charm.uid)) continue;
-          const copied = corSnapshots.charmCopies.get(i);
-          let rolls = 0;
-          if (charm.defId === "coronation") rolls += 1;
-          if (copied?.defId === "coronation") rolls += 1;
-          for (let r = 0; r < rolls; r++) {
-            const upgradeable = triggeredLines.filter((lId) => {
-              const b = state.beacons[lId];
-              const bDef = b ? getBeaconDef(b.defId) : undefined;
-              return Boolean(b && bDef && !isBeaconMaxed(b, bDef));
-            });
-            if (upgradeable.length === 0) break;
-            if (
-              rollChance(1, 3, state, run.rngState, {
-                rabbitsFootMode: "positive_reroll",
-              })
-            ) {
-              const pickedLine = pickRandom(upgradeable, run.rngState);
-              const b = pickedLine ? state.beacons[pickedLine] : null;
-              const bDef = b ? getBeaconDef(b.defId) : undefined;
-              if (pickedLine && b && bDef) {
-                const res = addBeaconUpgradeStep(b, bDef);
-                events.push({
-                  type: "BEACON_UPGRADED",
-                  lineId: pickedLine,
-                  defId: b.defId,
-                  level: res.newLevel,
-                  progress: res.progress,
-                  required: res.required,
-                });
-                events.push({
-                  type: "TRIGGER_BADGE",
-                  source: "Coronation",
-                  label: `${bDef.name} +1`,
-                  tone: "count",
-                });
-              }
-            }
-          }
-        }
-      }
     }
 
     if (crucibleHitDefeatedPlayer || state.playerHp <= 0) {

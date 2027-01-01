@@ -319,9 +319,9 @@ export const TILES = [
     name: "Foundry Tile",
     category: "Tile · Growth",
     description:
-      "{steel:Steel} {trigger:or} {copper:copper} {trigger:scored here:} tile permanently gains {base:+5 base}.",
-    keywords: ["steel", "copper"],
-    tags: ["base", "copper", "growth", "steel", "tile"],
+      "{steel:Steel} {trigger:scored here:} tile permanently gains {base:+5 base}.",
+    keywords: ["steel"],
+    tags: ["base", "growth", "steel", "tile"],
     cost: 5,
     initRuntime: () => ({ bonusBase: 0 }),
     visual: {
@@ -337,7 +337,6 @@ export const TILES = [
       if (
         getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, [
           "steel",
-          "copper",
         ])
       ) {
         const next = cur + 5;
@@ -382,9 +381,9 @@ export const TILES = [
     name: "Kiln Tile",
     category: "Tile · Conditional",
     description:
-      "{obsidian:Obsidian} {trigger:or} {volatile:volatile} {trigger:played here:} tile permanently gains {mult:+0.5 mult} (max {count:2}/score).",
-    keywords: ["obsidian", "volatile"],
-    tags: ["conditional", "growth", "mult", "obsidian", "tile", "volatile"],
+      "{volatile:Volatile} {trigger:played here:} tile permanently gains {mult:+0.5 mult} (max {count:2}/score).",
+    keywords: ["volatile"],
+    tags: ["conditional", "growth", "mult", "tile", "volatile"],
     cost: 5,
     initRuntime: () => ({ bonusMult: 0, placeGrows: 0 }),
     visual: {
@@ -394,9 +393,7 @@ export const TILES = [
       iconColorClass: "text-np-nadeshiko",
     },
     onPiecePlaced(ctx, item) {
-      const qualifies =
-        Boolean(ctx.piece.isVolatile) ||
-        getMaterialMatchesAt(ctx.state, ctx.cell, ctx.piece, ["obsidian"]);
+      const qualifies = Boolean(ctx.piece.isVolatile);
       if (!qualifies) return;
       const grows =
         typeof item.runtime.placeGrows === "number"

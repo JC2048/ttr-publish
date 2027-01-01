@@ -24,8 +24,6 @@ const editingLabel = ref<string>("");
 const baseValue = ref(10);
 const bonusBase = ref(0);
 const bonusMult = ref(0);
-const jadeMult = ref(0);
-const wanderingBase = ref(0);
 const material = ref<"" | MaterialId>("");
 const engraving = ref<"" | EngravingId>("");
 const volatileTrait = ref<VolatileId>("smoldering");
@@ -69,8 +67,6 @@ function loadVolatileForEdit(index: number, piece: PieceInstance) {
   baseValue.value = piece.baseValue;
   bonusBase.value = piece.bonusBase;
   bonusMult.value = piece.bonusMult;
-  jadeMult.value = piece.jadeMult ?? 0;
-  wanderingBase.value = piece.wanderingBase ?? 0;
   material.value = piece.material ?? "";
   engraving.value = piece.engraving ?? "";
   volatileTrait.value = piece.volatileTrait ?? "smoldering";
@@ -84,8 +80,6 @@ function resetForm() {
   baseValue.value = runStore.effectiveConfig.basePieceValue;
   bonusBase.value = 0;
   bonusMult.value = 0;
-  jadeMult.value = 0;
-  wanderingBase.value = 0;
   material.value = "";
   engraving.value = "";
   volatileTrait.value = "smoldering";
@@ -99,8 +93,6 @@ function buildConfig() {
     baseValue: Number(baseValue.value) || 0,
     bonusBase: Number(bonusBase.value) || 0,
     bonusMult: Number(bonusMult.value) || 0,
-    jadeMult: Number(jadeMult.value) || 0,
-    wanderingBase: Number(wanderingBase.value) || 0,
     material: material.value || undefined,
     engraving: engraving.value || undefined,
     volatileTrait: volatileTrait.value,
@@ -137,7 +129,7 @@ function formatVolatileSummary(p: PieceInstance): string {
     : "Volatile";
   const parts: string[] = [
     traitName,
-    `B${p.baseValue + p.bonusBase + (p.wanderingBase ?? 0)}`,
+    `B${p.baseValue + p.bonusBase}`,
   ];
   if (p.material) parts.push(getPieceUpgrade(p.material)?.name ?? p.material);
   if (p.engraving)
@@ -296,61 +288,6 @@ function formatVolatileSummary(p: PieceInstance): string {
         </div>
 
         <!-- Jade Growth Stage -->
-        <div
-          class="rounded-lg border p-2 flex flex-col gap-1.5"
-          :class="
-            material === 'jade' || material === 'clear_jade'
-              ? 'border-emerald-500/50 bg-emerald-950/20'
-              : 'border-slate-800 bg-slate-900/50'
-          "
-        >
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="font-bold text-emerald-300">Jade Growth (+Mult)</span>
-            <span class="text-[10px] text-slate-400 tabular-nums">
-              Stage: {{ Math.round(jadeMult / 0.5) }} (+{{ jadeMult }} Mult)
-            </span>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <input
-              v-model.number="jadeMult"
-              type="number"
-              min="0"
-              step="0.5"
-              class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-            />
-            <button
-              v-for="preset in [0, 0.5, 1, 2.5, 5]"
-              :key="preset"
-              type="button"
-              class="rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 cursor-pointer"
-              @click="jadeMult = preset"
-            >
-              +{{ preset }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Wandering Growth -->
-        <div
-          class="rounded-lg border p-2 flex items-center justify-between gap-2"
-          :class="
-            engraving === 'wandering'
-              ? 'border-sky-500/50 bg-sky-950/20'
-              : 'border-slate-800 bg-slate-900/50'
-          "
-        >
-          <span class="text-[11px] font-bold text-sky-300"
-            >Wandering Growth (+Base)</span
-          >
-          <input
-            v-model.number="wanderingBase"
-            type="number"
-            min="0"
-            step="5"
-            class="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-slate-100 tabular-nums"
-          />
-        </div>
-
         <!-- Flags -->
         <div class="flex items-center gap-4 pt-1 text-xs text-slate-300">
           <label class="flex items-center gap-1.5 cursor-pointer">
@@ -434,12 +371,9 @@ function formatVolatileSummary(p: PieceInstance): string {
               ({{ selectedVolatileDef?.name ?? volatileTrait }})
             </span>
             <span class="text-sky-300 tabular-nums">
-              Base {{ baseValue + bonusBase + wanderingBase }}
-              <template v-if="bonusMult + jadeMult !== 0">
-                · +{{
-                  Number((bonusMult + jadeMult).toFixed(2))
-                }}
-                Mult</template
+              Base {{ baseValue + bonusBase }}
+              <template v-if="bonusMult !== 0">
+                · +{{ Number(bonusMult.toFixed(2)) }} Mult</template
               >
             </span>
           </div>

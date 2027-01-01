@@ -8,7 +8,6 @@ import type { GameConfig } from './config'
 import {
   addCoins,
   areTilesDisabledByShroud,
-  getConnectedCopperTileCells,
   getEffectiveBeaconLevel,
   getEffectiveBossRuleId,
   getEffectiveMaterial,
@@ -326,23 +325,9 @@ export function scoreCompletedLine(opts: {
   const watchedBeacon = line.beaconLineId ? state.beacons[line.beaconLineId] : null
   const watchedBeaconDef = watchedBeacon ? getBeaconDef(watchedBeacon.defId) : undefined
 
-  // Crowning check (non-stacking): if finishing piece has Crowning engraving (or Royal Decree + any Crowning piece in line), all Beacons in this scoring instance act as +1 Level.
-  const hasRoyalDecree = hasActiveCharm(state, 'royal_decree')
-  const crowningPiece = (
-    state.lastPlacedCell !== null
-    && linePieces.find(lp => lp.cell === state.lastPlacedCell && lp.piece.engraving === 'crowning')
-  ) || (hasRoyalDecree ? linePieces.find(lp => lp.piece.engraving === 'crowning') : undefined)
-  if (crowningPiece) {
-    if (!state.crowningActiveThisSession) {
-      state.crowningActiveThisSession = true
-      events.push({ type: 'TRIGGER_BADGE', source: 'Crowning', label: '[Crowning!]', cell: crowningPiece.cell, tone: 'count' })
-      emitStep('[Crowning!]', 'Crowning', 'count', undefined, { targetKind: 'piece', cell: crowningPiece.cell })
-    }
-  }
-
   const astrolabeBonus = hasActiveCharm(state, 'astrolabe') ? 1 : 0
   const watchedEffLevel = watchedBeacon && watchedBeaconDef
-    ? getEffectiveBeaconLevel(watchedBeacon, watchedBeaconDef, state.crowningActiveThisSession, astrolabeBonus)
+    ? getEffectiveBeaconLevel(watchedBeacon, watchedBeaconDef, false, astrolabeBonus)
     : 1
 
   const allPlain = linePieces.every(lp => isPlainPiece(lp.piece))
@@ -382,7 +367,6 @@ export function scoreCompletedLine(opts: {
 
   const pieceExecutions: Record<number, number> = {}
   let lineRetriggerCount = 0
-  const copperConductedCells = new Set<CellIndex>()
   const triggeredBeaconLines = new Set<LineId>()
   const guidingStarNotifiedLines = new Set<LineId>()
   const guidingStarTriggeredCells = new Set<CellIndex>()
@@ -574,6 +558,10 @@ export function scoreCompletedLine(opts: {
         externalRetriggers += crossroadSignCount
       }
     }
+    // Resonant: retrigger the whole piece (base/mult, engraving, tile, material, volatile, per-piece charms) +1 time.
+    if (piece.engraving === 'resonant' && eraserCell !== cell) {
+      externalRetriggers += 1
+    }
 
     const totalCycles = Math.max(1, 1 + externalRetriggers)
     let executionsForPiece = 0
@@ -590,9 +578,7 @@ export function scoreCompletedLine(opts: {
       let rouletteUsedThisCycle = false
 
       let allowEchoing = true
-      let allowResonant = true
       let echoingQueued = false
-      let resonantQueued = false
 
       const makePieceCtx = (kind: 'piece' | 'tile', targetOverride?: StepTarget): ScorePieceCtx => {
         const resolvedTarget = targetOverride ?? { targetKind: kind, cell }
@@ -623,15 +609,7 @@ export function scoreCompletedLine(opts: {
               emitStep('Echo!', src, 'count', 1, resolvedTarget)
             }
           },
-          triggerInternalTileRetrigger: (flagKey, src) => {
-            if (flagKey === 'resonant') {
-              if (!allowResonant || resonantQueued) return
-              if (tilesDisabledByShroud) return
-              resonantQueued = true
-              events.push({ type: 'TRIGGER_BADGE', source: src, label: 'Resonate!', cell, tone: 'count' })
-              emitStep('Resonate!', src, 'count', 1, resolvedTarget)
-            }
-          }
+          triggerInternalTileRetrigger: () => {}
         }
       }
 
@@ -714,59 +692,10 @@ export function scoreCompletedLine(opts: {
         activeLogNode = null
       }
 
-      const runCopperConductivity = () => {
-        if (tilesDisabledByShroud) return
-        const effMatForCopper = getEffectiveMaterial(piece)
-        const mirroredForCopper = getMirroredMaterialForCell(state, cell)
-        if (
-          !getPieceUpgrade(effMatForCopper)?.triggersConnectedCopperTiles
-          && !getPieceUpgrade(mirroredForCopper ?? undefined)?.triggersConnectedCopperTiles
-        ) return
-        if (copperConductedCells.has(cell)) return
-        copperConductedCells.add(cell)
-        const connectedCells = getConnectedCopperTileCells(state, cell)
-        let firedCopperCount = 0
-        for (const cCell of connectedCells) {
-          const cTile = state.tiles[cCell]
-          const cTileDef = cTile && !isTileDisabled(cTile) ? getTileDef(cTile.defId) : undefined
-          if (!cTile || !cTileDef?.onScorePiece) continue
-          let cAllowed = true
-          if (effectiveBossRule === 'tollbooth') {
-            if (state.coins >= 1) {
-              addCoins(state, -1, events, 'Tollbooth', true)
-            } else {
-              events.push({ type: 'BOSS_EVENT', bossRule: 'tollbooth', message: 'Tile suppressed (need $1)', cell: cCell })
-              cAllowed = false
-            }
-          }
-          if (cAllowed) {
-            firedCopperCount += 1
-            if (!line.cells.includes(cCell)) {
-              state.copperOutOfLineTileTriggered = true
-            }
-            const cLog = makeLogNode('copper_tile', `Copper → ${cTileDef.name} @ Cell ${cCell}`, cTile.defId)
-            activeLogGroup = 'pieces_tiles'
-            activeLogNode = cLog
-            pushLogNode('pieces_tiles', cLog)
-            events.push({ type: 'TRIGGER_BADGE', source: 'Copper', label: 'Conducted!', cell: cCell, tone: 'count' })
-            const conductedCtx: ScorePieceCtx = {
-              ...makePieceCtx('tile', { targetKind: 'tile', cell: cCell }),
-              cell: cCell
-            }
-            cTileDef.onScorePiece(conductedCtx, cTile)
-            if (cTile.defId === 'roulette_tile' && cellHasGuidingStar) rouletteUsedThisCycle = true
-            activeLogNode = null
-          }
-        }
-        if (firedCopperCount > (state.copperChainTilesThisScore ?? 0)) {
-          state.copperChainTilesThisScore = firedCopperCount
-        }
-      }
-
       const runPieceAndUpgrades = (
         passLabel?: string,
         isRetriggerPass = false,
-        opts: { runTile?: boolean; runCopper?: boolean } = { runTile: true, runCopper: true }
+        opts: { runTile?: boolean } = { runTile: true }
       ) => {
         if (executionsForPiece >= config.retriggerHardCap) return
         executionsForPiece += 1
@@ -789,12 +718,12 @@ export function scoreCompletedLine(opts: {
         })
 
         // 1. Piece Base & Grown Stats
-        const totalBase = piece.baseValue + piece.bonusBase + (piece.wanderingBase ?? 0)
+        const totalBase = piece.baseValue + piece.bonusBase
         lineBase += totalBase
         recordLogDelta('deltaBase', totalBase)
         emitStep(`+${totalBase}`, piece.isAnchor ? 'X*' : 'X', 'base', totalBase, { targetKind: 'piece', cell })
 
-        const totalBonusMult = piece.bonusMult + (piece.jadeMult ?? 0)
+        const totalBonusMult = piece.bonusMult
         if (totalBonusMult !== 0) {
           lineMult += totalBonusMult
           recordLogDelta('deltaMult', totalBonusMult)
@@ -831,18 +760,10 @@ export function scoreCompletedLine(opts: {
           }
         }
 
-        // 5. Tile Beneath + Copper Conductivity + Resonant
+        // 5. Tile Beneath
         if (opts.runTile) {
           activeLogNode = null
           runTileBeneathCore()
-          if (opts.runCopper) {
-            runCopperConductivity()
-          }
-          if (resonantQueued) {
-            resonantQueued = false
-            lineRetriggerCount += 1
-            runTileBeneathCore()
-          }
           activeLogGroup = 'pieces_tiles'
           activeLogNode = pieceLog
         }
@@ -853,7 +774,7 @@ export function scoreCompletedLine(opts: {
         const postTileCtx = getPieceCtx()
         const matDef = getPieceUpgrade(mat)
         matDef?.onScore?.(postTileCtx)
-        if (mirroredMat && mirroredMat !== 'jade') {
+        if (mirroredMat) {
           const mirrorMatDef = getPieceUpgrade(mirroredMat)
           if (mirrorMatDef?.onScore) {
             events.push({
@@ -905,11 +826,10 @@ export function scoreCompletedLine(opts: {
 
       // Tier 1 — External Charm Cycle
       allowEchoing = true
-      allowResonant = true
       runPieceAndUpgrades(
         cycle > 0 ? `Retrigger ${cycle} @ Cell ${cell}` : undefined,
         cycle > 0,
-        { runTile: true, runCopper: true }
+        { runTile: true }
       )
 
       // Echo Chamber: randomly retrigger Material, Engraving, or Tile beneath (no nested retriggers)
@@ -991,8 +911,7 @@ export function scoreCompletedLine(opts: {
         echoingQueued = false
         lineRetriggerCount += 1
         allowEchoing = false
-        allowResonant = false
-        runPieceAndUpgrades(`Echoing @ Cell ${cell}`, true, { runTile: false, runCopper: false })
+        runPieceAndUpgrades(`Echoing @ Cell ${cell}`, true, { runTile: false })
       }
 
       if (cellHasGuidingStar && (friendlyRollTotal() > rollsBeforeCycle || rouletteUsedThisCycle)) {
@@ -1031,7 +950,7 @@ export function scoreCompletedLine(opts: {
         if (!bItem) continue
         const bDef = getBeaconDef(bItem.defId)
         if (!bDef?.onPieceScoredOnLine) continue
-        const effLvl = getEffectiveBeaconLevel(bItem, bDef, state.crowningActiveThisSession, astrolabeBonus)
+        const effLvl = getEffectiveBeaconLevel(bItem, bDef, false, astrolabeBonus)
         pieceBeacons.push({ bLineId, bItem, bDef, effLvl })
       }
       pieceBeacons.sort((a, b) => LINE_ORDER.indexOf(a.bLineId) - LINE_ORDER.indexOf(b.bLineId))
@@ -1086,7 +1005,7 @@ export function scoreCompletedLine(opts: {
     if (!bDef) return
     triggeredBeaconLines.add(bLineId)
     recordMountedBeacon(bItem, bDef.beaconCategory)
-    const effLvl = getEffectiveBeaconLevel(bItem, bDef, state.crowningActiveThisSession, astrolabeBonus)
+    const effLvl = getEffectiveBeaconLevel(bItem, bDef, false, astrolabeBonus)
     const bTarget: StepTarget = { targetKind: 'beacon', lineId: bLineId }
     const runBeaconOnce = (fromRubyBrooch: boolean) => {
       if (bDef.beaconCategory === 'radiant' && effLvl >= 3) {
@@ -1144,7 +1063,7 @@ export function scoreCompletedLine(opts: {
       recordMountedBeacon(gsItem, gsDef.beaconCategory)
       if (!guidingStarNotifiedLines.has(gsLineId)) {
         guidingStarNotifiedLines.add(gsLineId)
-        const gsEffLvl = getEffectiveBeaconLevel(gsItem, gsDef, state.crowningActiveThisSession, astrolabeBonus)
+        const gsEffLvl = getEffectiveBeaconLevel(gsItem, gsDef, false, astrolabeBonus)
         notifyBeaconCharms(gsLineId, gsItem, gsDef, gsEffLvl, gsCell)
       }
     }

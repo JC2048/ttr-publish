@@ -200,14 +200,12 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
 
     if ((combat.retriggersThisSession ?? 0) >= 8) meta.unlockAchievement('chain_reaction')
     if ((combat.maxRadiantLv3TriggersInSession ?? 0) >= 3) meta.unlockAchievement('blinding_light')
-    if ((combat.copperChainTilesThisScore ?? 0) >= 3) meta.unlockAchievement('live_circuit')
     if (sessionHadFork && combat.forksThisRound >= 3) meta.unlockAchievement('crossroads')
 
     // --- 3. Board / Combat Checks ---
-    if ((combat.obsidianSurvivesThisCombat ?? 0) >= 5) meta.unlockAchievement('obsidian_wall')
     if (combat.fossilizedNineAmberTriggered) meta.unlockAchievement('fossilized')
     if (combat.conveyorToConveyorTriggered) meta.unlockAchievement('assembly_line')
-    if ((combat.goldCoinsEarnedThisCombat ?? 0) >= 10) meta.unlockAchievement('midas_touch')
+    if ((combat.goldCoinsEarnedThisCombat ?? 0) >= 5) meta.unlockAchievement('midas_touch')
     if ((combat.friendlyRollsPassedThisCombat ?? 0) >= 5) meta.unlockAchievement('lucky_streak')
     if ((combat.discardsUsedThisRound ?? 0) >= 3) meta.unlockAchievement('fresh_draw')
     if ((combat.volatilesPlayedThisTurn ?? 0) >= 3) meta.unlockAchievement('chain_ignition')
@@ -270,12 +268,8 @@ export function evaluateAchievements(ctx: AchievementEvalContext): void {
     meta.unlockAchievement('legacy_of_the_six')
   }
   if (countPermanentBagPieces(run) >= 20) meta.unlockAchievement('heavy_pouch')
-  if (getUniqueEngravingsInPermanentBag(run).length >= 6) meta.unlockAchievement('master_scribe')
+  if (getUniqueEngravingsInPermanentBag(run).length >= 4) meta.unlockAchievement('master_scribe')
   if (run.coins >= 500 || run.mostCoinsHeld >= 500) meta.unlockAchievement('golden_vault')
-
-  const allPlayerPieces = collectAllPlayerPieces(run)
-  if (allPlayerPieces.some(p => (p.jadeMult ?? 0) >= 5)) meta.unlockAchievement('heirloom')
-  if (allPlayerPieces.some(p => (p.wanderingBase ?? 0) >= 20)) meta.unlockAchievement('well_traveled')
 
   const comboCounts = new Map<string, number>()
   for (const p of collectAllPermanentBagPieces(run)) {

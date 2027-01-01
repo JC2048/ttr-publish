@@ -11,15 +11,13 @@ import { defineTrick } from "../engine/factories";
 import { pickRandom } from "../engine/rng";
 import { VOLATILE_IDS, type MaterialId } from "../engine/types";
 
-// Amber is excluded from Volatile material rolls (V6 Rule 3A). Copper IS included.
+// Amber is excluded from Volatile material rolls (V6 Rule 3A).
 const BASE_MATERIAL_IDS: readonly MaterialId[] = [
   "steel",
   "gold",
   "glass",
   "jade",
-  "obsidian",
   "neon",
-  "copper",
 ] as const;
 
 // TODO: Confirm provisional Trick prices, rarities, and Material Symbols icons.
@@ -322,8 +320,6 @@ export const TRICKS = [
       slot1.baseValue = template.baseValue;
       slot1.bonusBase = template.bonusBase;
       slot1.bonusMult = template.bonusMult;
-      slot1.jadeMult = template.jadeMult;
-      slot1.wanderingBase = template.wanderingBase;
       slot1.material = template.material;
       slot1.tempMaterial = template.tempMaterial;
       slot1.engraving = template.engraving;

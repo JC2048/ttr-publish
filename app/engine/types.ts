@@ -25,25 +25,21 @@ export const STANDARD_LINES: Readonly<Record<LineId, readonly [CellIndex, CellIn
 export const CORNER_CELLS: readonly CellIndex[] = [0, 2, 6, 8] as const
 export const EDGE_CELLS: readonly CellIndex[] = [1, 3, 5, 7] as const
 
-export type MaterialId = 'steel' | 'gold' | 'glass' | 'jade' | 'obsidian' | 'neon' | 'amber' | 'copper' | 'clear_jade' | 'fiberglass'
+export type MaterialId = 'steel' | 'gold' | 'glass' | 'jade' | 'neon' | 'amber' | 'clear_jade' | 'fiberglass'
 export type BeaconCategory = 'radiant' | 'vanguard' | 'kinetic' | 'fortune' | 'typeless'
 export type TypedBeaconCategory = Exclude<BeaconCategory, 'typeless'>
 
 export type EngravingId =
   | 'blazing'
-  | 'wandering'
   | 'vampiric'
   | 'anchored'
   | 'resonant'
   | 'spreading'
   | 'solitary'
   | 'homing'
-  | 'crowning'
   | 'fated'
   | 'swift'
-  | 'chilling'
   | 'destined'
-  | 'seasoned'
   | 'warding'
 export const VOLATILE_IDS = [
   'smoldering',
@@ -109,8 +105,6 @@ export interface PieceInstance {
   baseValue: number
   bonusBase: number
   bonusMult: number
-  jadeMult?: number
-  wanderingBase?: number
   material?: MaterialId
   tempMaterial?: MaterialId
   engraving?: EngravingId
@@ -118,9 +112,6 @@ export interface PieceInstance {
   placedThisTurn?: boolean
   movedThisTurn?: boolean
   placedTurn?: number
-  protected?: boolean
-  /** @deprecated Replaced by general `protected` status in v20 Plan B. */
-  obsidianSurviveUsed?: boolean
   disabledThisRound?: boolean
   temperCount?: number
   /** Plain JSON metadata for upgrade-specific counters. */
@@ -261,11 +252,10 @@ export interface LastLineBreakdown {
   cells: CellIndex[]
 }
 
-export type SetId = 'standard' | 'gilded' | 'artisan' | 'clockwork' | 'mosaic' | 'alchemist'
+export type SetId = 'standard' | 'gilded' | 'clockwork' | 'mosaic' | 'alchemist'
 export type SetPieceShape =
   | 'circle'
   | 'octagon'
-  | 'rounded_square'
   | 'clockface'
   | 'checker_square'
   | 'reuleaux_triangle'
@@ -329,7 +319,6 @@ export interface CombatState {
   playerBonusSpeedThisRound: number
   enemyBaseSpeed: number
   enemySpeedPenaltyTurns: number
-  crowningActiveThisSession: boolean
   momentumFlareDoubledThisSession?: boolean
   pillarPinUsedThisSession?: boolean
   pillarPinUsedByUid?: string[]
@@ -376,7 +365,6 @@ export interface CombatState {
   lastLine: LastLineBreakdown | null
   usedOnlyPlainPiecesThisFight?: boolean
   usedOnlyVolatilesThisFight?: boolean
-  obsidianSurvivesThisCombat?: number
   damageBlockedThisCombat?: number
   goldCoinsEarnedThisCombat?: number
   friendlyRollsPassedThisCombat?: number
@@ -390,8 +378,6 @@ export interface CombatState {
   retriggersThisSession?: number
   coinsEarnedThisRound?: number
   paperLanternBurnedThisSession?: boolean
-  copperOutOfLineTileTriggered?: boolean
-  copperChainTilesThisScore?: number
   conveyorToConveyorTriggered?: boolean
   fossilizedNineAmberTriggered?: boolean
   liveWireTriggered?: boolean
@@ -661,7 +647,7 @@ export type GameEvent =
 
 export type ScoreLogCategory =
   | 'session' | 'line' | 'group' | 'piece' | 'retrigger'
-  | 'tile' | 'copper_tile' | 'beacon_piece'
+  | 'tile' | 'beacon_piece'
   | 'beacon_line' | 'charm' | 'boss' | 'fork'
 
 export interface ScoreLogNode {

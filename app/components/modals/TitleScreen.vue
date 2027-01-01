@@ -55,12 +55,6 @@ const SET_PREVIEW_VISUALS: Readonly<Record<SetId, VisualToken>> = {
     borderClass: "border-np-yamabuki",
     iconColorClass: "text-np-yamabuki",
   },
-  artisan: {
-    icon: "i-material-symbols-close",
-    bgClass: "bg-np-tetsukon/80",
-    borderClass: "border-np-fuji",
-    iconColorClass: "text-np-fuji",
-  },
   clockwork: {
     icon: "i-material-symbols-close",
     bgClass: "bg-np-keshizumi/75",

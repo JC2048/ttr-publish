@@ -34,8 +34,7 @@ export function normalizeVolatileMaterial(mat: MaterialId): MaterialId {
 }
 
 export const VOLATILE_ENGRAVING_SUBS: Partial<Record<EngravingId, EngravingId>> = {
-  fated: 'destined',
-  wandering: 'seasoned'
+  fated: 'destined'
 }
 
 export function substituteForVolatile(opts: {
@@ -93,25 +92,48 @@ export function createVolatilePiece(
 }
 
 /**
- * Centralized Material overwrite helper:
- * Replacing a piece's Material resets only its Material growth state (jadeMult = 0).
+ * Centralized Material overwrite helper.
  */
 export function applyMaterialToPiece(piece: PieceInstance, newMaterial: MaterialId): void {
-  if (piece.material !== undefined && piece.material !== newMaterial) {
-    piece.jadeMult = 0
-  }
   piece.material = newMaterial
 }
 
 /**
- * Centralized Engraving overwrite helper:
- * Replacing a piece's Engraving resets only its Engraving growth state (wanderingBase = 0).
+ * Centralized Engraving overwrite helper.
  */
 export function applyEngravingToPiece(piece: PieceInstance, newEngraving: EngravingId): void {
-  if (piece.engraving !== undefined && piece.engraving !== newEngraving) {
-    piece.wanderingBase = 0
-  }
   piece.engraving = newEngraving
+}
+
+/**
+ * Notifies active Amber Censer charms when a piece is upgraded (coating or engraving applied).
+ * Each upgrade permanently grants +2 Mult (+8 Mult for Great Magician spells passing count = 4).
+ */
+export function notifyPieceUpgraded(
+  run: RunState,
+  count = 1,
+  state?: CombatState | null,
+  events?: GameEvent[],
+  cell?: CellIndex
+): void {
+  if (count <= 0) return
+  const charms = state ? state.charms : run.charms
+  const gain = 2 * count
+  for (const charm of charms) {
+    if (charm.defId !== 'amber_censer') continue
+    if (state && !isCharmActive(state, charm.uid)) continue
+    if (!state && typeof charm.brittleRoundsLeft === 'number' && charm.brittleRoundsLeft <= 0) continue
+    const cur = typeof charm.runtime.bonusMult === 'number' ? charm.runtime.bonusMult : 0
+    charm.runtime.bonusMult = cur + gain
+    events?.push({
+      type: 'TRIGGER_BADGE',
+      source: 'Amber Censer',
+      label: `Grew +${gain} Mult`,
+      cell,
+      value: gain,
+      tone: 'mult'
+    })
+  }
 }
 
 export function getMaterialMatches(piece: PieceInstance, targets: readonly MaterialId[]): boolean {
@@ -163,26 +185,6 @@ export function getActiveCharmCountWithPrism(state: CombatState, defId: string):
     }
   }
   return count
-}
-
-export function growWanderingPiece(
-  piece: PieceInstance,
-  state: CombatState,
-  events: GameEvent[],
-  cell?: CellIndex
-): number {
-  const compassCount = getActiveCharmCountWithPrism(state, 'drafting_compass')
-  const gain = 2 + 4 * compassCount
-  piece.wanderingBase = (piece.wanderingBase ?? 0) + gain
-  events.push({
-    type: 'TRIGGER_BADGE',
-    source: 'Wandering',
-    label: `Grew +${gain} Base`,
-    cell,
-    value: gain,
-    tone: 'base'
-  })
-  return gain
 }
 
 export function notifyGamblersLedger(
@@ -535,15 +537,6 @@ export function getClearJadeMultValue(run: RunState, state?: CombatState | null)
   return Number((5 + 0.5 * roundMult * round).toFixed(2))
 }
 
-export function getSeasonedBaseValue(run: RunState, state?: CombatState | null): number {
-  const round = state?.round ?? run.round
-  const charms = state?.charms ?? run.charms
-  const hasCompass = charms.some(
-    c => c.defId === 'drafting_compass' && (!state || isCharmActive(state, c.uid))
-  )
-  return 50 + (hasCompass ? 8 : 4) * round
-}
-
 export function isCharmActive(state: CombatState, charmUid: string): boolean {
   if (state.lockedCharmUids.includes(charmUid)) return false
   if (state.titheDisabledCharmUid === charmUid) return false
@@ -668,28 +661,6 @@ export function countPermanentMaterial(
       ]
     : run.permanentBag
   return list.filter(p => getMaterialMatches(p, [target])).length
-}
-
-export function getConnectedCopperTileCells(state: CombatState, startCell: CellIndex): CellIndex[] {
-  const visited = new Set<number>([startCell])
-  const queue: CellIndex[] = [startCell]
-  const result: CellIndex[] = []
-  while (queue.length > 0) {
-    const cur = queue.shift()!
-    for (const next of getOrthogonalNeighbors(cur)) {
-      if (visited.has(next)) continue
-      const p = state.grid[next]
-      if (!p || p.owner !== 'player') continue
-      if (!getMaterialMatchesAt(state, next, p, ['copper'])) continue
-      visited.add(next)
-      queue.push(next)
-      if (state.tiles[next] !== null) {
-        result.push(next)
-      }
-    }
-  }
-  result.sort((a, b) => a - b)
-  return result
 }
 
 export function getVolatileTrayCap(state: { charms: { defId: string; uid: string; brittleRoundsLeft?: number }[]; lockedCharmUids?: string[] }, config: GameConfig): number {
@@ -860,7 +831,7 @@ export function getGuidingStarRollsForCell(
     const effLvl = getEffectiveBeaconLevel(
       b,
       bDef,
-      state.crowningActiveThisSession,
+      false,
       hasActiveCharm(state, 'astrolabe') ? 1 : 0
     )
     const rolls = [2, 3, 4, 5][Math.max(0, Math.min(3, effLvl - 1))] ?? 2
