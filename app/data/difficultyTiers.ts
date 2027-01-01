@@ -101,7 +101,10 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 2",
     name: "Cups & Balls",
     description:
-      "Previous modifiers apply. Enemy HP increases faster. All enemies {count:+10%} Speed.",
+      "Previous modifiers apply. Starting {tension:tension} cap reduced to {count:10}. All enemies {count:+10%} Speed.",
+    tooltips: {
+      tension: SHARED_DIFFICULTY_TOOLTIPS.tension,
+    },
     visual: {
       icon: "i-material-symbols-speed",
       bgClass: "bg-slate-800",
@@ -130,10 +133,9 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 4",
     name: "Cut & Restored",
     description:
-      "Previous modifiers apply. Charms can be everlasting. Starting {tension:tension} cap reduced to {count:10}.",
+      "Previous modifiers apply. Charms can be everlasting. Enemy HP increases faster.",
     tooltips: {
       everlasting: SHARED_DIFFICULTY_TOOLTIPS.everlasting,
-      tension: SHARED_DIFFICULTY_TOOLTIPS.tension,
     },
     visual: {
       icon: "i-material-symbols-all-inclusive",
@@ -147,7 +149,7 @@ export const DIFFICULTY_TIERS: readonly DifficultyTierDef[] = [
     label: "Lv 5",
     name: "Ambitious Card",
     description:
-      "Previous modifiers apply. Enemy HP increases faster. All enemies {count:+20%} Speed.",
+      "Previous modifiers apply. All enemies {count:+20%} Speed.",
     visual: {
       icon: "i-material-symbols-style",
       bgClass: "bg-slate-800",

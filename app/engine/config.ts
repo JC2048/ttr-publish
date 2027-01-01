@@ -78,7 +78,7 @@ export interface ShopTuningConfig {
   };
 }
 
-export type HpCurveTier = 1 | 2 | 5 | 10;
+export type HpCurveTier = 1 | 2 | 5; // | 10
 
 export interface GameConfig {
   handSize: number;
@@ -148,11 +148,11 @@ export const ROUND_HP_TABLES: Readonly<Record<HpCurveTier, readonly number[]>> =
       34000, 49000, 69000, 96000, 132000, 180000, 250000, 330000, 440000,
       600000, 770000, 1000000,
     ],
-    10: [
-      250, 420, 700, 1150, 1900, 3000, 4700, 7400, 11500, 17600, 26600, 40000,
-      58800, 86000, 124000, 177000, 250000, 350000, 480000, 650000, 880000,
-      1200000, 1550000, 2000000,
-    ],
+    // 10: [
+    //   250, 420, 700, 1150, 1900, 3000, 4700, 7400, 11500, 17600, 26600, 40000,
+    //   58800, 86000, 124000, 177000, 250000, 350000, 480000, 650000, 880000,
+    //   1200000, 1550000, 2000000,
+    // ],
   } as const;
 
 export const BASE_ROUND_HP: readonly number[] = ROUND_HP_TABLES[1];
@@ -173,9 +173,9 @@ export const HP_CURVE_MULTIPLIERS: Readonly<
   5: ROUND_HP_TABLES[5].map((v, i) =>
     Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)),
   ),
-  10: ROUND_HP_TABLES[10].map((v, i) =>
-    Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)),
-  ),
+  // 10: ROUND_HP_TABLES[10].map((v, i) =>
+  //   Number((v / ROUND_HP_TABLES[1][i]!).toFixed(2)),
+  // ),
 } as const;
 
 export const ENDLESS_CONFIG = {
@@ -402,8 +402,7 @@ export function getEffectiveConfig(
     tier >= 7
       ? Math.max(1, base.economy.baseClearReward - 1)
       : base.economy.baseClearReward;
-  const hpCurveTier: HpCurveTier =
-    tier >= 10 ? 10 : tier >= 5 ? 5 : tier >= 2 ? 2 : 1;
+  const hpCurveTier: HpCurveTier = tier >= 10 ? 5 : tier >= 4 ? 2 : 1;
   const enemyBaseSpeed = tier >= 5 ? 65 : tier >= 2 ? 60 : base.enemyBaseSpeed;
   const defaultWipeBasePlayerDmg =
     tier >= 3 ? 2 : base.defaultWipeBasePlayerDmg;
@@ -417,7 +416,7 @@ export function getEffectiveConfig(
   const handSize = tier >= 8 ? Math.max(1, base.handSize - 1) : base.handSize;
   const defaultBossWipePct = tier >= 8 ? 0.06 : base.defaultBossWipePct;
   const rentalEnabled = tier >= 9;
-  const tensionBaseMax = tier >= 12 ? 9 : tier >= 4 ? 10 : base.tensionBaseMax;
+  const tensionBaseMax = tier >= 12 ? 9 : tier >= 2 ? 10 : base.tensionBaseMax;
   const tensionDecayStep = tier >= 9 ? 3 : base.tensionDecayStep;
   const rageSpeedBonusPct = tier >= 12 ? 0.3 : base.rageSpeedBonusPct;
   const bossCadence = tier >= 11 ? 3 : base.bossCadence;
